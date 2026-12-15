@@ -97,7 +97,7 @@
 
 ## Milestones
 
-- **M0** Repo + tooling ✅ (engine: Unity, from scratch)
+- **M0** Repo + tooling ✅ (from scratch; engine: Unity recommended)
 - **M1** Movement prototype on Quest 3S (single player): arm locomotion, gravity, collision feel good
 - **M2** Grey-box Backrooms maze + scrolls + escape (single player)
 - **M3** Multiplayer: lobby, join, monster selection, catching, full round loop  ← **CORE complete**
