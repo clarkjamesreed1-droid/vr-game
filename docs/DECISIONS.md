@@ -24,3 +24,4 @@
 | 2026-12-15 | "Locate" theme = scrolls + escape (previous Be the Monster rules); "Survival" theme = survive the timer | User decision |
 | 2026-12-15 | Everything built so far (lobby, votes, Infection/One/Two monster options, Survival/Locate themes) is **inside the Be the Monster game mode**; other top-level modes (e.g. Shapeshifter) are separate | User clarification |
 | 2026-12-15 | Players choose a top-level mode in a **main hub** with doors/portals to each mode's lobby | User decision |
+| 2026-12-15 | Main hub theme: **abandoned factory** | Distinct from the Backrooms maps |
