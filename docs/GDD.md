@@ -35,6 +35,8 @@
 | Gravity; pushing off the ground launches you upward | CORE |
 | Solid collision: hands/body can't pass through floors or walls | CORE |
 | Arms can be ripped off (with controller vibration) | ADD-ON |
+| With one arm missing, player moves using only the remaining arm | ADD-ON |
+| Players can reattach their own arm, or **another player's** arm | ADD-ON |
 | Ripped arms stay in world and can be picked up | ADD-ON |
 | Arms regenerate after 30 s | ADD-ON |
 
@@ -45,7 +47,8 @@
 | Lobby spawn → monster chosen → teleport to random spawn points | CORE |
 | Survivors collect 10 scrolls within **2:30** | CORE |
 | All scrolls collected → red alarm → escape at monster's spawn | CORE |
-| Monster catches/grabs survivors | CORE |
+| Monster grabs survivors and can carry them anywhere | CORE |
+| Monster can dismember grabbed survivors: pull off arms, pull off head, rip in half (gore level TBD) | CORE (grab + kill) / ADD-ON (full dismemberment visuals) |
 | Round ends → everyone back to lobby | CORE |
 | Escaped players go to trophy room | ADD-ON |
 
