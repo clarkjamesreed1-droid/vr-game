@@ -52,18 +52,26 @@ function floorTex() {
 }
 
 // ---- Poster icons -----------------------------------------------------------
-function spider(g, x, y, s) {
-  g.strokeStyle = '#000'; g.lineWidth = 3 * s;
-  for (let side of [-1, 1]) for (let k = 0; k < 4; k++) {
-    const a = -0.9 + k * 0.6;
-    g.beginPath(); g.moveTo(x, y);
-    g.quadraticCurveTo(x + side * 40 * s, y - 30 * s + k * 18 * s, x + side * 62 * s, y + (k * 22 - 20) * s + a * 10);
-    g.stroke();
+// Pale monster face: grey skull, glowing white eyes, gaping toothed mouth.
+function paleFace(g, x, y, s) {
+  g.fillStyle = '#9a96a0';
+  g.beginPath(); g.ellipse(x, y, 42 * s, 58 * s, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#050405';
+  for (const dx of [-16, 16]) { g.beginPath(); g.ellipse(x + dx * s, y - 14 * s, 11 * s, 9 * s, 0, 0, Math.PI * 2); g.fill(); }
+  g.beginPath(); g.ellipse(x, y + 26 * s, 16 * s, 26 * s, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffffff';
+  for (const dx of [-16, 16]) { g.beginPath(); g.arc(x + dx * s, y - 14 * s, 3.5 * s, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#d8d2c0';
+  for (let k = -2; k <= 2; k++) {
+    g.beginPath(); g.moveTo(x + k * 6 * s - 3 * s, y + 2 * s); g.lineTo(x + k * 6 * s + 3 * s, y + 2 * s); g.lineTo(x + k * 6 * s, y + 12 * s); g.fill();
+    g.beginPath(); g.moveTo(x + k * 6 * s - 3 * s, y + 50 * s); g.lineTo(x + k * 6 * s + 3 * s, y + 50 * s); g.lineTo(x + k * 6 * s, y + 40 * s); g.fill();
   }
-  g.fillStyle = '#000';
-  g.beginPath(); g.ellipse(x, y, 24 * s, 30 * s, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#c01818';
-  g.beginPath(); g.arc(x, y + 6 * s, 7 * s, 0, Math.PI * 2); g.fill();
+  // Long clawed fingers gripping the head.
+  g.strokeStyle = '#8a8690'; g.lineWidth = 5 * s; g.lineCap = 'round';
+  for (const side of [-1, 1]) for (let f = 0; f < 4; f++) {
+    g.beginPath(); g.moveTo(x + side * 70 * s, y + 40 * s);
+    g.quadraticCurveTo(x + side * 60 * s, y - 30 * s, x + side * (30 + f * 6) * s, y - (50 + f * 8) * s); g.stroke();
+  }
 }
 
 const ICONS = {
@@ -80,10 +88,10 @@ const ICONS = {
     g.fillStyle = '#3cbf3c';
     g.beginPath(); g.arc(cx, cy - 10, 70, 0, Math.PI * 2); g.fill();
     for (const dx of [-40, 0, 35]) { g.fillRect(cx + dx - 8, cy + 30, 16, 50 + (dx === 0 ? 30 : 0)); }
-    spider(g, cx, cy - 10, 0.7);
+    paleFace(g, cx, cy - 10, 0.75);
   },
-  one(g, cx, cy) { spider(g, cx, cy, 1.3); },
-  two(g, cx, cy) { spider(g, cx - 60, cy, 0.9); spider(g, cx + 60, cy, 0.9); },
+  one(g, cx, cy) { paleFace(g, cx, cy, 1.3); },
+  two(g, cx, cy) { paleFace(g, cx - 75, cy, 0.85); paleFace(g, cx + 75, cy, 0.85); },
   survival(g, cx, cy) {
     g.strokeStyle = '#2a1a08'; g.lineWidth = 10;
     g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.stroke();

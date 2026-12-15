@@ -26,3 +26,5 @@
 | 2026-12-15 | Players choose a top-level mode in a **main hub** with doors/portals to each mode's lobby | User decision |
 | 2026-12-15 | Main hub theme: **abandoned factory** | Distinct from the Backrooms maps |
 | 2026-12-15 | Solo lobby (1 player): 50/50 roll for monster vs survivor. Survivor → AI monster that kills on touch. Monster → AI survivor to hunt | User design; makes the game playable alone before multiplayer |
+| 2026-12-15 | Monster look changed from black spider to a pale, gaunt **top-half-only** humanoid with glowing white eyes, gaping jaw and long clawed arms (original model inspired by user's reference art) | User reference image |
+| 2026-12-15 | Monster kills by **grab + dismember**: hold the survivor in one hand, pull the head off or rip them in half with the other. Gore is stylized (dark goo) | User design; keeps rating options open |

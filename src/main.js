@@ -17,9 +17,10 @@ import { buildLobby } from './lobby.js';
 import { VoteCycle } from './vote.js';
 import { buildHub } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
-import { makeSpider, makeSurvivor } from './creatures.js';
+import { makePaleMonster, makeSurvivor, makeClawHand } from './creatures.js';
+import { Gore } from './gore.js';
 
-export const BUILD = 'Solo vs AI - build 6';
+export const BUILD = 'Pale monster + grab - build 7';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -82,6 +83,16 @@ const deathFx = new THREE.Mesh(
 deathFx.renderOrder = 20;
 camera.add(deathFx);
 let deathFade = 0;
+let killHow = '';            // 'head' | 'half' | 'touch'
+const gore = TEST_ROOM ? null : new Gore(scene, world.colliders);
+
+// Grabbing (when you are the monster).
+const RIP_DISTANCE = 0.35;   // pull a part this far from where you grabbed it
+const grab = { hold: -1, pull: -1, part: null, grabPoint: new THREE.Vector3(), carried: [] };
+const lastGrab = [false, false];
+const lastHandPos = [new THREE.Vector3(), new THREE.Vector3()];
+const handVel = [new THREE.Vector3(), new THREE.Vector3()];
+const handQuats = [new THREE.Quaternion(), new THREE.Quaternion()];
 
 if (TEST_ROOM) {
   const sign = makeSign([
@@ -123,6 +134,12 @@ const handMeshes = [0, 1].map(() => {
   scene.add(m);
   return m;
 });
+const clawHands = [0, 1].map(() => {
+  const c = makeClawHand(1.15);
+  c.visible = false;
+  scene.add(c);
+  return c;
+});
 const armGeo = new THREE.CylinderGeometry(0.035, 0.045, 1, 10);
 armGeo.translate(0, 0.5, 0); // pivot at the shoulder end
 const armMeshes = [0, 1].map(() => {
@@ -137,7 +154,10 @@ function pulse(slot, strength, ms) {
   if (act?.pulse) act.pulse(Math.min(1, strength), ms);
 }
 const pulseBoth = (s, ms) => { pulse(0, s, ms); pulse(1, s, ms); };
+// Test hook: automated checks can fake controllers outside VR (players never use this).
+let debugInput = null; // { hands: [Vector3|null, Vector3|null] (rig-local), buttons: [[...bools], [...bools]] }
 function pressed(slot, button) {
+  if (debugInput) return !!debugInput.buttons?.[slot]?.[button];
   return !!sources[slot]?.gamepad?.buttons?.[button]?.pressed;
 }
 const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
@@ -148,14 +168,17 @@ function clearAI() {
   monsters = [];
   if (bot) bot.model.removeFrom(scene);
   bot = null;
+  for (const c of grab.carried) scene.remove(c.obj);
+  grab.carried = []; grab.hold = grab.pull = -1; grab.part = null;
+  gore?.clear();
   frozenAt = null;
   setPlayerLook('survivor');
 }
 
+let playerLook = 'survivor';
 function setPlayerLook(r) {
-  handMat.color.setHex(r === 'monster' ? 0x0b0b0c : 0x2a2a2a);
-  armMat.color.setHex(r === 'monster' ? 0x111112 : 0x3a3a3a);
-  handMat.emissive?.setHex(r === 'monster' ? 0x300000 : 0x000000);
+  playerLook = r;
+  armMat.color.setHex(r === 'monster' ? 0xa6a2ac : 0x3a3a3a); // long pale arms
 }
 
 function goHub() {
@@ -197,7 +220,7 @@ function startRound(setup) {
     const count = setup.mode.id === 'two' ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const start = world.exit.clone().add(new THREE.Vector3(i ? 0.8 : 0, 0, 0));
-      const model = makeSpider();
+      const model = makePaleMonster();
       model.addTo(scene);
       monsters.push({ ai: new MonsterAI(grid, start), model, skitter: sound.attachSkitter(model.root) });
     }
@@ -211,28 +234,29 @@ function startRound(setup) {
     frozenAt = loco.rig.clone();
     const model = makeSurvivor();
     model.addTo(scene);
-    bot = { ai: new SurvivorAI(grid, randomSpawn().setY(0)), model };
+    bot = { ai: new SurvivorAI(grid, randomSpawn().setY(0)), model, held: false, stun: 0 };
     // The AI can't climb, so its scrolls are on the floor.
     if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots.filter((sp) => !sp.high), round.needed));
     else scrolls.clear();
-    hud.announce(['YOU ARE THE MONSTER', 'Touch the survivor to kill them', `Released in ${COUNTDOWN_PLUS_RELEASE()} seconds`], 5, '#ff5040');
+    hud.announce(['YOU ARE THE MONSTER', 'Grab the survivor (trigger), pull off', 'its head or rip it in half with your other hand'], 6, '#ff5040');
   }
 }
 const COUNTDOWN_PLUS_RELEASE = () => Math.ceil(round.countdown + releaseIn);
 
 // Monster caught the survivor (you, or the AI).
-function killSurvivor() {
+function killSurvivor(how = 'touch') {
   const ev = round.killed();
   if (!ev.length) return;
+  killHow = how;
   if (role === 'survivor') {
     sound.screech();
     pulseBoth(1, 600);
     deathFade = 1;
     loco.velocity.set(0, 0, 0);
   } else {
-    sound.growl();
+    sound.screech();
     pulseBoth(1, 300);
-    if (bot) { bot.model.removeFrom(scene); bot = null; }
+    bot = null; // its body is now in your hands (see grab.carried)
   }
   handleEvents(ev);
 }
@@ -289,12 +313,99 @@ function handleEvents(events) {
       case 'killed':
         sound.stopSiren();
         world.setMode('dark');
-        if (role === 'monster') hud.announce(['YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
+        if (role === 'monster') hud.announce([killHow === 'head' ? 'YOU TORE THEIR HEAD OFF' : killHow === 'half' ? 'YOU RIPPED THEM IN HALF' : 'YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
         else hud.announce(['YOU DIED', 'Back to the lobby...'], 4, '#ff3030');
         break;
       case 'over':
         goLobby();
         break;
+    }
+  }
+}
+
+// ---- Grab, carry and tear (you are the monster) ------------------------------
+const grabPressed = (i) => pressed(i, BTN.trigger) || pressed(i, BTN.grip);
+
+function updateGrab(dt, loose, headWorld) {
+  const down = [false, false];
+  for (let i = 0; i < 2; i++) {
+    const p = !!handLocals[i] && grabPressed(i);
+    down[i] = p && !lastGrab[i];
+    lastGrab[i] = p;
+    const v = loco.hands[i].visual;
+    handVel[i].subVectors(v, lastHandPos[i]).divideScalar(Math.max(dt, 1e-3));
+    lastHandPos[i].copy(v);
+  }
+  const hand = (i) => loco.hands[i].visual;
+
+  // Torn parts (and bodies) stay in your hand until you let go.
+  grab.carried = grab.carried.filter((c) => {
+    if (!handLocals[c.hand] || !grabPressed(c.hand)) {
+      gore.drop(c.obj, handVel[c.hand].clone().clampLength(0, 6), c.lift);
+      return false;
+    }
+    c.obj.position.copy(hand(c.hand)).add(c.offset);
+    return true;
+  });
+
+  if (!bot || !loose) return;
+  const m = bot.model;
+  const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+
+  if (grab.hold < 0) {
+    for (let i = 0; i < 2; i++) {
+      if (!down[i]) continue;
+      const v = hand(i);
+      if (v.distanceTo(m.worldPoint('chest')) < 0.45 || v.distanceTo(m.worldPoint('head')) < 0.3 || v.distanceTo(m.worldPoint('hips')) < 0.35) {
+        grab.hold = i;
+        bot.held = true;
+        pulse(i, 0.9, 120);
+        sound.growl();
+        hud.announce(['GOT THEM', 'Other hand: grab the HEAD or HIPS and pull'], 3, '#ff5040');
+        break;
+      }
+    }
+    return;
+  }
+
+  const h = grab.hold, j = 1 - h;
+  if (!handLocals[h] || !grabPressed(h)) {
+    // Dropped: it falls where you let go, dazed for a moment, then runs.
+    grab.hold = grab.pull = -1;
+    bot.held = false;
+    bot.stun = 1.2;
+    m.resetPull();
+    const [cx, cy] = grid.nearestWalkable(hand(h));
+    bot.ai.pos.copy(grid.center(cx, cy));
+    return;
+  }
+  m.setHeld(hand(h), yaw + Math.PI);
+  bot.ai.pos.set(hand(h).x, 0, hand(h).z);
+
+  if (grab.pull < 0 && down[j]) {
+    const v = hand(j);
+    if (v.distanceTo(m.worldPoint('head')) < 0.35) grab.part = 'head';
+    else if (v.distanceTo(m.worldPoint('hips')) < 0.38) grab.part = 'lower';
+    else grab.part = null;
+    if (grab.part) { grab.pull = j; grab.grabPoint.copy(v); pulse(j, 0.6, 60); }
+  }
+  if (grab.pull >= 0) {
+    if (!handLocals[j] || !grabPressed(j)) { grab.pull = -1; m.resetPull(); return; }
+    const stretch = m.pull(grab.part, hand(j), grab.grabPoint);
+    pulse(j, Math.min(1, 0.2 + stretch * 2), 20);
+    pulse(h, Math.min(1, stretch * 1.5), 20);
+    if (stretch > RIP_DISTANCE) {
+      const part = grab.part;
+      const piece = m.detach(part, scene);
+      const at = piece.getWorldPosition(new THREE.Vector3());
+      gore.splash(at, 30, 2.2);
+      gore.drip(m.parts.upper, part === 'head' ? new THREE.Vector3(0, 1.0, 0.04) : new THREE.Vector3(0, 0.62, 0), 5);
+      gore.drip(piece, new THREE.Vector3(0, part === 'head' ? -0.15 : 0.6, 0), 4);
+      grab.carried.push({ obj: piece, hand: j, offset: piece.position.clone().sub(hand(j)), lift: part === 'head' ? 0.15 : 0.02 });
+      grab.carried.push({ obj: m.root, hand: h, offset: m.root.position.clone().sub(hand(h)), lift: 0.02 });
+      grab.hold = grab.pull = -1;
+      pulseBoth(1, 400);
+      killSurvivor(part === 'head' ? 'head' : 'half');
     }
   }
 }
@@ -319,9 +430,12 @@ function frame(time) {
 
   headLocal.copy(camera.position);
   handLocals[0] = handLocals[1] = null;
+  if (!inVR && debugInput) {
+    debugInput.hands.forEach((h, i) => { handLocals[i] = h ? h.clone() : null; });
+  }
   if (inVR) {
     for (const g of grips) {
-      if (g.userData.slot !== undefined) handLocals[g.userData.slot] = g.position.clone();
+      if (g.userData.slot !== undefined) { handLocals[g.userData.slot] = g.position.clone(); handQuats[g.userData.slot].copy(g.quaternion); }
     }
   }
 
@@ -412,14 +526,15 @@ function frame(time) {
       if (loose) {
         const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && p.y - loco.rig.y < 4;
         const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, 0.65, m.ai.pos.z)) < 0.55);
-        if (touch(headWorld) || handTouch) killSurvivor();
+        if (touch(headWorld) || handTouch) killSurvivor('touch');
       }
     }
 
-    // AI survivor: collects scrolls, flees, escapes. You kill it by touch.
+    // AI survivor: collects scrolls, flees, escapes. Grab it to kill it.
     if (bot) {
       let busy = false;
-      if (live) {
+      if (bot.stun > 0) { bot.stun -= dt; bot.ai.moving = 0; }
+      else if (live && !bot.held) {
         const r = bot.ai.update(dt, {
           monster: headWorld, scrolls: scrolls.available(), alarm: round.state === 'escape',
           exit: world.exit, theme: round.theme,
@@ -428,14 +543,10 @@ function frame(time) {
         if (r.collected) { scrolls.take(r.collected); handleEvents(round.collectScroll()); }
         if (round.state === 'escape' && Math.hypot(bot.ai.pos.x - world.exit.x, bot.ai.pos.z - world.exit.z) < 0.9) handleEvents(round.escaped());
       } else bot.ai.moving = 0;
-      bot?.model.update(dt, bot.ai.pos, bot.ai.heading, bot.ai.moving, busy);
-      if (bot && loose) {
-        _bodyPoint.set(bot.ai.pos.x, 0.7, bot.ai.pos.z);
-        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint) < 0.5);
-        const bodyTouch = Math.hypot(headWorld.x - bot.ai.pos.x, headWorld.z - bot.ai.pos.z) < 0.6;
-        if (handTouch || bodyTouch) killSurvivor();
-      }
+      bot?.model.update(dt, bot.ai.pos, bot.ai.heading, bot.ai.moving, bot.held ? 'held' : busy ? 'collect' : 'walk');
     }
+    if (role === 'monster') updateGrab(dt, loose, headWorld);
+    gore.update(dt);
 
     scrolls.update(dt, role === 'survivor' ? hands : [null, null], {
       canCollect: round.state === 'collect',
@@ -459,9 +570,13 @@ function frame(time) {
   for (let i = 0; i < 2; i++) {
     const h = loco.hands[i];
     const visible = !!handLocals[i];
-    handMeshes[i].visible = armMeshes[i].visible = visible;
+    armMeshes[i].visible = visible;
+    handMeshes[i].visible = visible && playerLook !== 'monster';
+    clawHands[i].visible = visible && playerLook === 'monster';
     if (!visible) continue;
     handMeshes[i].position.copy(h.visual);
+    clawHands[i].position.copy(h.visual);
+    clawHands[i].quaternion.copy(handQuats[i]);
     const shoulder = new THREE.Vector3(i === 0 ? -0.18 : 0.18, -0.28, 0)
       .applyAxisAngle(up, yaw)
       .add(headWorld);
@@ -500,4 +615,4 @@ window.addEventListener('resize', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; } };
+window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; } };

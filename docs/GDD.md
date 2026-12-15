@@ -55,7 +55,9 @@
 | All required scrolls collected → red alarm → escape at monster's spawn | CORE |
 | Escape uses **whatever time is left** on the 2:30 clock; survivors not out when it hits 0 lose | CORE |
 | During the alarm/escape the monster moves **10% faster** | CORE |
-| Monster grabs survivors and can carry them anywhere | CORE |
+| Monster **grabs a survivor with one hand** (trigger or grip) and can carry them anywhere | CORE ✅ (vs AI survivor) |
+| While holding, the **other hand** grabs the head and **pulls it off**, or grabs the hips and **rips them in half** | CORE ✅ (vs AI survivor) |
+| Torn parts stay in your hands until you let go, then drop; dark stylized gore | CORE ✅ |
 | Monster can dismember grabbed survivors: pull off arms, pull off head, rip in half (gore level TBD) | CORE (grab + kill) / ADD-ON (full dismemberment visuals) |
 | Killed survivors are **out for the round** (spectator; possibly a ghost, TBD) | CORE |
 | **Monster wins** by killing all survivors; **survivors win** by escaping | CORE |
@@ -68,7 +70,7 @@
 | Feature | Tier |
 |---|---|
 | Monster uses same arm movement (tuned speed) | CORE |
-| Black spider with red accents (placeholder model OK for core) | CORE (placeholder) / ADD-ON (final art) |
+| **Pale, gaunt humanoid — top half only**: grey skin, sunken glowing white eyes, gaping toothed jaw, very long clawed arms; drags itself on its arms (replaces the spider) | CORE ✅ (procedural model; final art later) |
 | Warning banner when monster spawns | CORE |
 | Scary monster introduction sequence | ADD-ON |
 | Level-up system unlocking abilities | ADD-ON |
