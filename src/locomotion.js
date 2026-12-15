@@ -1,0 +1,250 @@
+// HUSH: arm-based locomotion ("push the world with your hands").
+//
+// Pure physics, no rendering, so it can be unit-tested in Node.
+// Coordinates: the player "rig" is a point in the world. Head and hand
+// positions come from the headset in rig-local space (rig never rotates;
+// the player turns their real body).
+//
+// How movement works:
+//  - When a hand touches a surface it sticks to that spot (the "anchor").
+//  - While stuck, moving your real hand moves your BODY the opposite way,
+//    so pulling a hand backwards along the floor pushes you forward and
+//    pushing down into the floor lifts you up.
+//  - Lifting the hand off the surface releases it. If no hand is touching,
+//    you keep the speed you had (that's the jump) and gravity pulls you down.
+//  - Your body (a capsule from your eyes down to roughly where your hands
+//    hang) collides with walls and floors so you can't pass through them.
+
+import { Vector3 } from '../lib/three/three.module.js';
+
+export const DEFAULTS = {
+  gravity: 9.8,            // m/s^2
+  handRadius: 0.07,        // m, size of the hand collider
+  headRadius: 0.17,        // m
+  bodyRadius: 0.16,        // m
+  bodyLength: 0.75,        // m from eyes down to bottom of body; calibratable
+  maxArmLength: 1.5,       // m, hand anchor further than this from head lets go
+  releaseDistance: 0.015,  // m, lift hand this far off a surface to let go
+  velocityFrames: 6,       // frames averaged for launch velocity
+  jumpMultiplier: 1.15,    // launch boost
+  maxJumpSpeed: 7.0,       // m/s
+  maxFallSpeed: 20,        // m/s
+  groundFriction: 8,       // how fast body sliding stops when resting on floor
+  respawnBelowY: -20,
+};
+
+const _v = new Vector3();
+const _q = new Vector3();
+
+// Push a sphere out of every box it overlaps. Returns the total push vector
+// (and fills `outNormal` with the direction of the biggest push).
+export function resolveSphere(center, radius, boxes, outNormal) {
+  const total = new Vector3();
+  let best = 0;
+  for (const b of boxes) {
+    _q.set(
+      Math.min(Math.max(center.x, b.min.x), b.max.x),
+      Math.min(Math.max(center.y, b.min.y), b.max.y),
+      Math.min(Math.max(center.z, b.min.z), b.max.z),
+    );
+    _v.subVectors(center, _q);
+    const d2 = _v.lengthSq();
+    if (d2 >= radius * radius) continue;
+    let push;
+    if (d2 > 1e-10) {
+      const d = Math.sqrt(d2);
+      push = _v.multiplyScalar((radius - d) / d).clone();
+    } else {
+      // Centre is inside the box: push out along the shallowest axis.
+      const opts = [
+        [b.max.x - center.x + radius, new Vector3(1, 0, 0)],
+        [center.x - b.min.x + radius, new Vector3(-1, 0, 0)],
+        [b.max.y - center.y + radius, new Vector3(0, 1, 0)],
+        [center.y - b.min.y + radius, new Vector3(0, -1, 0)],
+        [b.max.z - center.z + radius, new Vector3(0, 0, 1)],
+        [center.z - b.min.z + radius, new Vector3(0, 0, -1)],
+      ].sort((a, c) => a[0] - c[0]);
+      push = opts[0][1].multiplyScalar(opts[0][0]);
+    }
+    center.add(push);
+    total.add(push);
+    const len = push.length();
+    if (outNormal && len > best) {
+      best = len;
+      outNormal.copy(push).divideScalar(len);
+    }
+  }
+  return total;
+}
+
+export class Locomotion {
+  constructor(boxes, options = {}) {
+    this.boxes = boxes;
+    this.cfg = { ...DEFAULTS, ...options };
+    this.rig = new Vector3();
+    this.spawn = new Vector3();
+    this.velocity = new Vector3();
+    this.grounded = false;      // body resting on a floor
+    this.history = [];
+    this.hands = [0, 1].map(() => ({
+      tracked: false,
+      contact: false,
+      anchor: new Vector3(),
+      normal: new Vector3(),
+      visual: new Vector3(),     // where the hand is drawn (never inside walls)
+      last: new Vector3(),
+      justTouched: false,
+      impactSpeed: 0,
+    }));
+  }
+
+  setSpawn(p) {
+    this.spawn.copy(p);
+    this.respawn();
+  }
+
+  respawn() {
+    this.rig.copy(this.spawn);
+    this.velocity.set(0, 0, 0);
+    this.history.length = 0;
+    for (const h of this.hands) { h.contact = false; h.tracked = false; }
+  }
+
+  get anyContact() {
+    return this.hands.some((h) => h.contact);
+  }
+
+  // Set body length so that relaxed hanging hands sit at floor level.
+  calibrate(headLocal, handLocals) {
+    const ys = handLocals.filter(Boolean).map((h) => h.y);
+    if (!ys.length) return this.cfg.bodyLength;
+    const avg = ys.reduce((a, b) => a + b, 0) / ys.length;
+    this.cfg.bodyLength = Math.min(1.3, Math.max(0.35, headLocal.y - avg));
+    return this.cfg.bodyLength;
+  }
+
+  // dt: seconds. headLocal: Vector3. handLocals: [Vector3|null, Vector3|null].
+  update(dt, headLocal, handLocals) {
+    const c = this.cfg;
+    dt = Math.min(dt, 1 / 30); // avoid huge steps after a hitch
+    const before = this.rig.clone();
+    const wasContact = this.anyContact;
+
+    // 1. Free flight: gravity + momentum when no hand is holding on.
+    if (!wasContact) {
+      this.velocity.y = Math.max(this.velocity.y - c.gravity * dt, -c.maxFallSpeed);
+      if (this.grounded) {
+        const f = Math.exp(-c.groundFriction * dt);
+        this.velocity.x *= f;
+        this.velocity.z *= f;
+      }
+      this.rig.addScaledVector(this.velocity, dt);
+    }
+    this.resolveBody(headLocal);
+
+    // 2. Hands.
+    const head = this.rig.clone().add(headLocal);
+    const corr = new Vector3();
+    let n = 0;
+    for (let i = 0; i < 2; i++) {
+      const h = this.hands[i];
+      const local = handLocals[i];
+      h.justTouched = false;
+      if (!local) { h.tracked = false; h.contact = false; continue; }
+      const phys = this.rig.clone().add(local);
+      if (!h.tracked) { h.last.copy(phys); h.tracked = true; }
+
+      if (h.contact) {
+        _v.subVectors(phys, h.anchor);
+        if (_v.dot(h.normal) > c.releaseDistance || h.anchor.distanceTo(head) > c.maxArmLength) {
+          h.contact = false;
+        } else {
+          corr.add(h.anchor).sub(phys);
+          n++;
+          h.visual.copy(h.anchor);
+        }
+      }
+      if (!h.contact) {
+        const hit = this.sweepHand(h.last, phys);
+        if (hit) {
+          h.contact = true;
+          h.justTouched = true;
+          h.impactSpeed = h.last.distanceTo(phys) / dt;
+          h.anchor.copy(hit.pos);
+          h.normal.copy(hit.normal);
+          corr.add(hit.pos).sub(phys);
+          n++;
+          h.visual.copy(hit.pos);
+        } else {
+          h.visual.copy(phys);
+        }
+      }
+      h.last.copy(h.visual);
+    }
+
+    // 3. Move the body so stuck hands stay where they are.
+    if (n > 0) {
+      this.rig.addScaledVector(corr, 1 / n);
+      this.resolveBody(headLocal);
+    }
+
+    // 4. Track velocity; launch when the last hand lets go.
+    const frameVel = this.rig.clone().sub(before).divideScalar(dt);
+    if (this.anyContact) {
+      this.history.push(frameVel);
+      if (this.history.length > c.velocityFrames) this.history.shift();
+      this.velocity.set(0, 0, 0);
+    } else if (wasContact) {
+      const avg = new Vector3();
+      for (const v of this.history) avg.add(v);
+      if (this.history.length) avg.divideScalar(this.history.length);
+      avg.multiplyScalar(c.jumpMultiplier);
+      if (avg.length() > c.maxJumpSpeed) avg.setLength(c.maxJumpSpeed);
+      this.velocity.copy(avg);
+      this.history.length = 0;
+    }
+
+    if (this.rig.y + headLocal.y < c.respawnBelowY) this.respawn();
+  }
+
+  // Move a hand from `from` to `to`; return the first surface it touches.
+  sweepHand(from, to) {
+    const r = this.cfg.handRadius;
+    const dist = from.distanceTo(to);
+    const steps = Math.max(1, Math.ceil(dist / (r * 0.5)));
+    const p = new Vector3();
+    const normal = new Vector3();
+    for (let k = 1; k <= steps; k++) {
+      p.lerpVectors(from, to, k / steps);
+      const push = resolveSphere(p, r, this.boxes, normal);
+      if (push.lengthSq() > 0) return { pos: p.clone(), normal: normal.clone() };
+    }
+    return null;
+  }
+
+  // Keep the head and body capsule out of walls, floors and ceilings.
+  resolveBody(headLocal) {
+    const c = this.cfg;
+    this.grounded = false;
+    const head = this.rig.clone().add(headLocal);
+    const spheres = [
+      [0, c.headRadius],
+      [(c.bodyLength - c.bodyRadius) * 0.5, c.bodyRadius],
+      [c.bodyLength - c.bodyRadius, c.bodyRadius],
+    ];
+    const normal = new Vector3();
+    for (let pass = 0; pass < 2; pass++) {
+      for (const [down, r] of spheres) {
+        const p = head.clone();
+        p.y -= down;
+        const push = resolveSphere(p, r, this.boxes, normal);
+        if (push.lengthSq() === 0) continue;
+        this.rig.add(push);
+        head.add(push);
+        const into = this.velocity.dot(normal);
+        if (into < 0) this.velocity.addScaledVector(normal, -into);
+        if (normal.y > 0.7) this.grounded = true;
+      }
+    }
+  }
+}
