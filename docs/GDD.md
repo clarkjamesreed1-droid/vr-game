@@ -72,7 +72,7 @@
 | Feature | Tier |
 |---|---|
 | Monster uses same arm movement (tuned speed) | CORE |
-| **Pale, gaunt humanoid — top half only**: grey skin, sunken glowing white eyes, gaping toothed jaw, very long clawed arms; drags itself on its arms (replaces the spider) | CORE ✅ (procedural model; final art later) |
+| **Pale, emaciated humanoid — top half only**: skinny ribcage with ribs showing, **arched back with the spine poking out**, shoulder blades, mottled veiny skin, long skull with sunken pinpoint eyes, **mouth hanging far down** with teeth, very long sinewy clawed arms; drags itself on its arms | CORE ✅ (procedural model; final art later) |
 | Warning banner when monster spawns | CORE |
 | Scary monster introduction sequence | ADD-ON |
 | Level-up system unlocking abilities | ADD-ON |
