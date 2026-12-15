@@ -1,0 +1,76 @@
+// Run with: node tests/ai.test.mjs
+import assert from 'node:assert/strict';
+import { Vector3 } from '../lib/three/three.module.js';
+import { Grid, gridFromDef, MonsterAI, SurvivorAI, FLEE_RADIUS } from '../src/ai.js';
+import map from '../src/maps/backrooms1.js';
+
+let passed = 0;
+function test(name, fn) { fn(); passed++; console.log('  ok -', name); }
+const grid = new Grid(gridFromDef(map));
+const find = (ch) => {
+  const out = [];
+  grid.rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === ch) out.push(grid.center(x, y)); }));
+  return out;
+};
+const exit = find('S')[0];
+const spawns = find('P');
+
+test('every survivor spawn is reachable from the monster spawn', () => {
+  const f = grid.field(grid.cellOf(exit));
+  for (const p of spawns) {
+    const [x, y] = grid.cellOf(p);
+    assert.ok(Number.isFinite(f[y * grid.w + x]), `spawn ${x},${y}`);
+  }
+});
+
+test('AI monster reaches a far, still player without walking through walls', () => {
+  const m = new MonsterAI(grid, exit);
+  const target = spawns.reduce((a, b) => (a.distanceTo(exit) > b.distanceTo(exit) ? a : b));
+  let t = 0;
+  while (m.pos.distanceTo(target) > 0.5 && t < 120) {
+    m.update(1 / 30, target);
+    const [cx, cy] = grid.cellOf(m.pos);
+    assert.ok(grid.walkable(cx, cy), `monster inside wall at ${cx},${cy}`);
+    t += 1 / 30;
+  }
+  assert.ok(t < 120, 'monster arrived');
+  console.log(`     (took ${t.toFixed(1)} s to cross the map)`);
+});
+
+test('escape speed bonus makes the monster faster', () => {
+  const a = new MonsterAI(grid, exit), b = new MonsterAI(grid, exit);
+  const target = spawns[0];
+  for (let i = 0; i < 60; i++) { a.update(1 / 30, target, 1); b.update(1 / 30, target, 1.1); }
+  assert.ok(b.pos.distanceTo(target) < a.pos.distanceTo(target));
+});
+
+test('AI survivor collects scrolls then escapes when the alarm sounds', () => {
+  const s = new SurvivorAI(grid, spawns[0]);
+  const far = new Vector3(999, 0, 999);
+  const scrollSpots = find('s').slice(0, 2).map((pos, i) => ({ pos, id: i }));
+  let left = scrollSpots.slice();
+  let t = 0;
+  while (left.length && t < 200) {
+    const r = s.update(1 / 30, { monster: far, scrolls: left, alarm: false, exit, theme: 'locate' });
+    if (r.collected) left = left.filter((x) => x !== r.collected);
+    t += 1 / 30;
+  }
+  assert.equal(left.length, 0, 'collected both');
+  t = 0;
+  while (s.pos.distanceTo(exit) > 0.9 && t < 120) { s.update(1 / 30, { monster: far, scrolls: [], alarm: true, exit, theme: 'locate' }); t += 1 / 30; }
+  assert.ok(s.pos.distanceTo(exit) <= 0.9, 'reached exit');
+});
+
+test('AI survivor runs away from a nearby monster', () => {
+  const s = new SurvivorAI(grid, spawns[1]);
+  const monster = s.pos.clone().add(new Vector3(1.5, 0, 0));
+  const [mx, my] = grid.cellOf(monster);
+  if (!grid.walkable(mx, my)) monster.set(s.pos.x - 1.5, 0, s.pos.z);
+  const d0 = s.pos.distanceTo(monster);
+  for (let i = 0; i < 30; i++) s.update(1 / 30, { monster, scrolls: [], alarm: false, exit, theme: 'survival' });
+  assert.equal(s.task, 'flee');
+  assert.ok(s.pos.distanceTo(monster) > d0, 'got further away');
+  assert.ok(d0 < FLEE_RADIUS);
+});
+
+console.log(`${passed} tests passed`);

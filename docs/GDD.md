@@ -104,6 +104,16 @@ The Be the Monster lobby is where every round starts and ends, and where **dead 
 | Higher monster chance each round you aren't picked | ADD-ON |
 | CREATOR label above creator's name | ADD-ON |
 
+### 5a-2. Solo play (only one player in the lobby)
+| Feature | Tier |
+|---|---|
+| 50/50 roll: you are the monster or a survivor | CORE ✅ |
+| You're a survivor → **AI monster** (black spider) hunts you; **touching it kills you instantly** | CORE ✅ |
+| You're the monster → **AI survivor** that moves, collects scrolls (Locate), flees, and tries to escape | CORE ✅ |
+| Two Monsters vote in solo → two AI monsters | CORE ✅ |
+
+Solo details: monster is released 5 s after the round starts (survivor head start); AI monster speed 2.2 m/s (+10% in escape); AI survivor can't climb, so its scrolls spawn on the floor.
+
 ### 5b. Monster setups (voted)
 | Option | Tier |
 |---|---|

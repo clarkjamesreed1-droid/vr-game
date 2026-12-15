@@ -54,6 +54,67 @@ export class Sound {
     notes.forEach((f, i) => setTimeout(() => this.beep(f, 0.4, 0.15, lose ? 'sawtooth' : 'triangle'), i * 160));
   }
 
+  // Looping skittering-legs sound attached to a creature (louder up close).
+  attachSkitter(object3D) {
+    const sr = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, sr, sr);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < 26; i++) {
+      const at = Math.floor(Math.random() * (sr - 400));
+      const amp = 0.3 + Math.random() * 0.7;
+      for (let k = 0; k < 300; k++) d[at + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / 40);
+    }
+    const audio = new THREE.PositionalAudio(this.listener);
+    audio.setBuffer(buf);
+    audio.setLoop(true);
+    audio.setRefDistance(1.5);
+    audio.setRolloffFactor(1.4);
+    audio.setVolume(0);
+    object3D.add(audio);
+    audio.play();
+    return audio;
+  }
+
+  // Death scream: noise burst + falling howl.
+  screech() {
+    const t = this.ctx.currentTime;
+    const sr = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, sr, sr);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < sr; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.25));
+    const n = this.ctx.createBufferSource();
+    n.buffer = buf;
+    const o = this.ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(80, t + 1.2);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+    n.connect(g); o.connect(g);
+    g.connect(this.listener.getInput());
+    n.start(t); o.start(t); o.stop(t + 1.4);
+  }
+
+  // Low growl when the monster is released.
+  growl() {
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.linearRampToValueAtTime(45, t + 1.5);
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 18;
+    const lg = this.ctx.createGain();
+    lg.gain.value = 15;
+    lfo.connect(lg).connect(o.frequency);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+    o.connect(g).connect(this.listener.getInput());
+    o.start(t); lfo.start(t); o.stop(t + 1.7); lfo.stop(t + 1.7);
+  }
+
   // Wailing siren placed at `pos` in the world.
   startSiren(pos) {
     this.stopSiren();

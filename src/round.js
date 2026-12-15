@@ -77,6 +77,14 @@ export class Round {
     return ev;
   }
 
+  // The monster caught the (last) survivor.
+  killed() {
+    if (!['collect', 'escape', 'survive'].includes(this.state)) return [];
+    this.state = 'lost';
+    this.endTimer = 4;
+    return [{ type: 'killed' }];
+  }
+
   escaped() {
     if (this.state !== 'escape') return [];
     this.state = 'won';

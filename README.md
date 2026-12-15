@@ -14,6 +14,7 @@ Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and e
 - `src/hub.js`: main hub (abandoned factory) with doorway portals to each game mode
 - `src/lobby.js`: lobby room + poke-to-vote posters · `src/vote.js`: vote cycle (map → mode → theme)
 - `src/round.js`: round rules for Locate (scrolls, alarm, escape) and Survival themes
+- `src/ai.js`: grid pathfinding + AI monster / AI survivor brains · `src/creatures.js`: spider + survivor models
 - `src/scrolls.js`, `src/hud.js`, `src/audio.js`: scroll pickup, wrist display/announcements, synthesized sound
 - `lib/three/`: three.js r187 (vendored, MIT)
 - `tests/`: run `for t in tests/*.test.mjs; do node $t; done`
@@ -21,4 +22,4 @@ Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and e
 - `scripts/autocommit.sh`: auto commit + push
 
 ## Status
-Factory hub → Be the Monster lobby + voting → single-player round (Locate or Survival) → back to lobby. Add `?players=N` to the link to simulate a room of N players. Next: multiplayer + monster.
+Solo play: factory hub → Be the Monster lobby + voting → 50/50 role roll → round vs AI (spider monster that kills on touch, or an AI survivor you hunt) → lobby. Add `?role=monster` or `?role=survivor` to force a role. Next: multiplayer.

@@ -44,7 +44,7 @@ export class Scrolls {
       mesh.position.copy(p);
       mesh.rotation.y = Math.random() * Math.PI;
       this.scene.add(mesh);
-      this.items.push({ mesh, state: 'idle', held: 0, vy: 0, hand: -1, lastTick: 0 });
+      this.items.push({ mesh, pos: mesh.position, state: 'idle', held: 0, vy: 0, hand: -1, lastTick: 0 });
     }
   }
 
@@ -103,6 +103,17 @@ export class Scrolls {
       const g = this.groundUnder(it.mesh.position) + 0.045;
       if (it.mesh.position.y <= g) { it.mesh.position.y = g; it.state = 'idle'; it.vy = 0; }
     }
+  }
+
+  // Scrolls lying around that someone could pick up.
+  available() {
+    return this.items.filter((it) => it.state === 'idle');
+  }
+
+  // An AI survivor finished collecting this scroll.
+  take(it) {
+    it.state = 'gone';
+    this.scene.remove(it.mesh);
   }
 
   drop(s) {

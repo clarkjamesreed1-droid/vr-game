@@ -1,7 +1,7 @@
 // HUSH: entry point. Sets up the VR scene and runs the game loop.
 //
-// URL options:  ?map=test   movement test room (no round)
-//               ?players=N  pretend N players are in the room (default 6)
+// URL options:  ?map=test        movement test room (no round)
+//               ?role=monster    force your solo role (or ?role=survivor)
 // Flow: factory hub -> Be the Monster lobby (vote map -> mode -> theme) -> round -> lobby.
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
@@ -16,12 +16,14 @@ import { Sound } from './audio.js';
 import { buildLobby } from './lobby.js';
 import { VoteCycle } from './vote.js';
 import { buildHub } from './hub.js';
+import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
+import { makeSpider, makeSurvivor } from './creatures.js';
 
-export const BUILD = 'Factory hub - build 5';
+export const BUILD = 'Solo vs AI - build 6';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
-const PLAYERS = Math.min(20, Math.max(2, parseInt(params.get('players') || '6', 10) || 6));
+const FORCE_ROLE = params.get('role'); // 'monster' | 'survivor' | null (50/50)
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -59,11 +61,27 @@ loco.setSpawn(randomSpawn());
 const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, world.colliders);
-const round = TEST_ROOM ? null : new Round(PLAYERS - 1); // one player is the monster
+// Solo play: you are the only real player, so there is 1 survivor (you or the AI).
+const round = TEST_ROOM ? null : new Round(1);
+const grid = TEST_ROOM ? null : new Grid(gridFromDef(backrooms1));
 const vote = TEST_ROOM ? null : new VoteCycle();
 let gameState = 'idle'; // idle (not in VR) | hub | lobby | round
 let myVote = -1;
 let roundSetup = null;
+let role = 'survivor';       // your role this round: 'survivor' | 'monster'
+let monsters = [];           // AI monsters: { ai, model, skitter }
+let bot = null;              // AI survivor: { ai, model }
+let releaseIn = 0;           // seconds until the monster is let loose
+let frozenAt = null;         // player held in place (monster waiting to be released)
+
+// Red flash when you die (a sphere around your head).
+const deathFx = new THREE.Mesh(
+  new THREE.SphereGeometry(0.3, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0x8a0000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, fog: false }),
+);
+deathFx.renderOrder = 20;
+camera.add(deathFx);
+let deathFade = 0;
 
 if (TEST_ROOM) {
   const sign = makeSign([
@@ -125,7 +143,23 @@ function pressed(slot, button) {
 const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 
 // ---- Round flow --------------------------------------------------------------
+function clearAI() {
+  for (const m of monsters) { m.skitter?.stop(); m.model.removeFrom(scene); }
+  monsters = [];
+  if (bot) bot.model.removeFrom(scene);
+  bot = null;
+  frozenAt = null;
+  setPlayerLook('survivor');
+}
+
+function setPlayerLook(r) {
+  handMat.color.setHex(r === 'monster' ? 0x0b0b0c : 0x2a2a2a);
+  armMat.color.setHex(r === 'monster' ? 0x111112 : 0x3a3a3a);
+  handMat.emissive?.setHex(r === 'monster' ? 0x300000 : 0x000000);
+}
+
 function goHub() {
+  clearAI();
   gameState = 'hub';
   world.setMode('normal');
   sound.stopSiren();
@@ -135,6 +169,7 @@ function goHub() {
 }
 
 function goLobby() {
+  clearAI();
   gameState = 'lobby';
   vote.reset();
   myVote = -1;
@@ -146,16 +181,60 @@ function goLobby() {
 }
 
 function startRound(setup) {
+  clearAI();
   roundSetup = setup;
-  round.reset(PLAYERS - 1, setup.theme.id);
+  round.reset(1, setup.theme.id);
   gameState = 'round';
   world.setMode('normal');
   sound.stopSiren();
-  loco.setSpawn(randomSpawn());
-  if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed));
-  else scrolls.clear();
-  const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls` : 'Survive for 2:30';
-  hud.announce([`${setup.map.label} · ${setup.mode.label}`, `${setup.theme.label}: ${goal}`], 4);
+  releaseIn = MONSTER_RELEASE_DELAY;
+  // Only one real player in the lobby: 50/50 monster or survivor.
+  role = FORCE_ROLE === 'monster' || FORCE_ROLE === 'survivor' ? FORCE_ROLE : (Math.random() < 0.5 ? 'monster' : 'survivor');
+  setPlayerLook(role);
+
+  if (role === 'survivor') {
+    loco.setSpawn(randomSpawn());
+    const count = setup.mode.id === 'two' ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const start = world.exit.clone().add(new THREE.Vector3(i ? 0.8 : 0, 0, 0));
+      const model = makeSpider();
+      model.addTo(scene);
+      monsters.push({ ai: new MonsterAI(grid, start), model, skitter: sound.attachSkitter(model.root) });
+    }
+    if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed));
+    else scrolls.clear();
+    const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls, then escape` : 'Survive for 2:30';
+    hud.announce(['YOU ARE A SURVIVOR', goal, 'DO NOT let the monster touch you'], 5, '#f2e6b0');
+  } else {
+    // You are the monster: start at the monster spawn, held until released.
+    loco.setSpawn(world.exit.clone().setY(SPAWN_DROP));
+    frozenAt = loco.rig.clone();
+    const model = makeSurvivor();
+    model.addTo(scene);
+    bot = { ai: new SurvivorAI(grid, randomSpawn().setY(0)), model };
+    // The AI can't climb, so its scrolls are on the floor.
+    if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots.filter((sp) => !sp.high), round.needed));
+    else scrolls.clear();
+    hud.announce(['YOU ARE THE MONSTER', 'Touch the survivor to kill them', `Released in ${COUNTDOWN_PLUS_RELEASE()} seconds`], 5, '#ff5040');
+  }
+}
+const COUNTDOWN_PLUS_RELEASE = () => Math.ceil(round.countdown + releaseIn);
+
+// Monster caught the survivor (you, or the AI).
+function killSurvivor() {
+  const ev = round.killed();
+  if (!ev.length) return;
+  if (role === 'survivor') {
+    sound.screech();
+    pulseBoth(1, 600);
+    deathFade = 1;
+    loco.velocity.set(0, 0, 0);
+  } else {
+    sound.growl();
+    pulseBoth(1, 300);
+    if (bot) { bot.model.removeFrom(scene); bot = null; }
+  }
+  handleEvents(ev);
 }
 
 function handleVoteEvents(events) {
@@ -173,34 +252,45 @@ function handleEvents(events) {
       case 'tick': sound.beep(520, 0.1, 0.1); break;
       case 'start':
         sound.beep(880, 0.3, 0.15);
-        if (round.theme === 'locate') hud.announce([`FIND ${round.needed} SCROLLS`, 'Grab with trigger, hold for 3 seconds'], 4);
+        if (role === 'monster') hud.announce(['THE SURVIVOR IS RUNNING', `You are released in ${Math.ceil(releaseIn)} seconds`], 3, '#ff5040');
+        else if (round.theme === 'locate') hud.announce([`FIND ${round.needed} SCROLLS`, 'Grab with trigger, hold for 3 seconds'], 4);
         else hud.announce(['SURVIVE!', 'Stay alive until the timer runs out'], 4);
         break;
       case 'survived':
         sound.sting(false);
-        hud.announce(['YOU SURVIVED!', 'Survivors win'], 6, '#60ff80');
+        if (role === 'monster') hud.announce(["TIME'S UP", 'The survivor lived. You lose.'], 6, '#ff5040');
+        else hud.announce(['YOU SURVIVED!', 'Survivors win'], 6, '#60ff80');
         break;
       case 'scroll':
         sound.chime();
-        hud.announce(`SCROLL ${e.found} / ${e.needed}`, 2);
+        hud.announce(role === 'monster' ? `THE SURVIVOR FOUND A SCROLL (${e.found} / ${e.needed})` : `SCROLL ${e.found} / ${e.needed}`, 2);
         break;
       case 'alarm':
         world.setMode('alarm');
         sound.startSiren(world.exit);
         pulseBoth(1, 400);
-        hud.announce(['ALARM!', "ESCAPE AT THE MONSTER'S SPAWN", 'Follow the siren'], 5, '#ff5040');
+        if (role === 'monster') hud.announce(['ALARM!', 'The survivor is heading for your spawn', 'STOP THEM'], 5, '#ff5040');
+        else hud.announce(['ALARM!', "ESCAPE AT THE MONSTER'S SPAWN", 'Follow the siren'], 5, '#ff5040');
         break;
       case 'won':
         sound.stopSiren();
         world.setMode('normal');
         sound.sting(false);
-        hud.announce(['YOU ESCAPED!', 'Survivors win'], 6, '#60ff80');
+        if (role === 'monster') { hud.announce(['THE SURVIVOR ESCAPED', 'You lose'], 6, '#ff5040'); if (bot) { bot.model.removeFrom(scene); bot = null; } }
+        else hud.announce(['YOU ESCAPED!', 'Survivors win'], 6, '#60ff80');
         break;
       case 'lost':
         sound.stopSiren();
         world.setMode('dark');
         sound.sting(true);
-        hud.announce(["TIME'S UP", 'THE MONSTER WINS'], 6, '#ff5040');
+        if (role === 'monster') hud.announce(["TIME'S UP", 'THE MONSTER WINS', 'They never found the scrolls'], 6, '#60ff80');
+        else hud.announce(["TIME'S UP", 'THE MONSTER WINS'], 6, '#ff5040');
+        break;
+      case 'killed':
+        sound.stopSiren();
+        world.setMode('dark');
+        if (role === 'monster') hud.announce(['YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
+        else hud.announce(['YOU DIED', 'Back to the lobby...'], 4, '#ff3030');
         break;
       case 'over':
         goLobby();
@@ -216,6 +306,7 @@ const handLocals = [null, null];
 const tmp = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0);
 const lastTrigger = [false, false];
+const _bodyPoint = new THREE.Vector3();
 let calibrateHeld = 0;
 let respawnLatch = false;
 
@@ -235,6 +326,7 @@ function frame(time) {
   }
 
   loco.update(dt, headLocal, handLocals);
+  if (frozenAt) { loco.rig.copy(frozenAt); loco.velocity.set(0, 0, 0); }
   rig.position.copy(loco.rig);
   const headWorld = loco.rig.clone().add(headLocal);
 
@@ -299,16 +391,64 @@ function frame(time) {
       lastTrigger[i] = trig;
       return { pos: loco.hands[i].visual, trigger: trig, triggerDown: down };
     });
-    scrolls.update(dt, hands, {
+    const live = ['collect', 'escape', 'survive'].includes(round.state);
+    if (live && releaseIn > 0) {
+      releaseIn -= dt;
+      if (releaseIn <= 0) {
+        frozenAt = null;
+        sound.growl();
+        pulseBoth(0.8, 300);
+        hud.announce(role === 'monster' ? ['HUNT!', 'Find the survivor and touch them'] : ['THE MONSTER IS LOOSE'], 3, '#ff3030');
+      }
+    }
+    const loose = live && releaseIn <= 0;
+
+    // AI monsters chase you; touching them (body or hands) kills you.
+    for (const m of monsters) {
+      if (loose) m.ai.update(dt, headWorld, round.monsterSpeed);
+      else m.ai.moving = 0;
+      m.model.update(dt, m.ai.pos, m.ai.heading, m.ai.moving);
+      if (m.skitter) m.skitter.setVolume(Math.min(1, m.ai.moving / 2) * 0.9);
+      if (loose) {
+        const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && p.y - loco.rig.y < 4;
+        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, 0.65, m.ai.pos.z)) < 0.55);
+        if (touch(headWorld) || handTouch) killSurvivor();
+      }
+    }
+
+    // AI survivor: collects scrolls, flees, escapes. You kill it by touch.
+    if (bot) {
+      let busy = false;
+      if (live) {
+        const r = bot.ai.update(dt, {
+          monster: headWorld, scrolls: scrolls.available(), alarm: round.state === 'escape',
+          exit: world.exit, theme: round.theme,
+        });
+        busy = bot.ai.task === 'collect';
+        if (r.collected) { scrolls.take(r.collected); handleEvents(round.collectScroll()); }
+        if (round.state === 'escape' && Math.hypot(bot.ai.pos.x - world.exit.x, bot.ai.pos.z - world.exit.z) < 0.9) handleEvents(round.escaped());
+      } else bot.ai.moving = 0;
+      bot?.model.update(dt, bot.ai.pos, bot.ai.heading, bot.ai.moving, busy);
+      if (bot && loose) {
+        _bodyPoint.set(bot.ai.pos.x, 0.7, bot.ai.pos.z);
+        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint) < 0.5);
+        const bodyTouch = Math.hypot(headWorld.x - bot.ai.pos.x, headWorld.z - bot.ai.pos.z) < 0.6;
+        if (handTouch || bodyTouch) killSurvivor();
+      }
+    }
+
+    scrolls.update(dt, role === 'survivor' ? hands : [null, null], {
       canCollect: round.state === 'collect',
       onCollect: () => handleEvents(round.collectScroll()),
       haptic: pulse,
     });
-    if (round.state === 'escape') {
+    if (round.state === 'escape' && role === 'survivor') {
       const dx = headWorld.x - world.exit.x, dz = headWorld.z - world.exit.z;
       if (dx * dx + dz * dz < 0.95 * 0.95) handleEvents(round.escaped());
     }
-    if (round.state === 'countdown') wristLines = ['GET READY', String(Math.ceil(round.countdown))];
+    if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
+    else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
+    else if (role === 'monster' && live) { wristLines = [round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
     else if (round.state === 'collect') wristLines = [`SCROLLS ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
     else if (round.state === 'escape') { wristLines = ['ESCAPE!', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
     else if (round.state === 'survive') wristLines = ['SURVIVE', formatTime(round.timeLeft)];
@@ -333,6 +473,8 @@ function frame(time) {
     arm.quaternion.setFromUnitVectors(up, tmp.divideScalar(len || 1));
   }
 
+  if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
+  deathFx.material.opacity = deathFade * 0.85;
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
   hub?.tick(t);
@@ -358,4 +500,4 @@ window.addEventListener('resize', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; } };
+window.__hush = { get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; } };
