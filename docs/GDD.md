@@ -6,6 +6,14 @@
 
 **Long-term goal:** test on Quest 3S, finish, publish on the Meta Horizon Store.
 
+## Platform & workflow
+- **Tech:** WebXR + three.js (JavaScript), runs in the Meta Quest 3S browser.
+- **Hosting:** GitHub Pages from this repo (`main` branch, root folder).
+- **Workflow:** Claude writes and pushes code → developer opens the game link in the headset browser and refreshes → reports how it feels.
+- **Multiplayer (M3):** small real-time server; free-tier hosting to start (choice TBD).
+- **Store:** package as a web app (PWA) for the Meta Horizon Store when ready.
+- **Performance budget:** keep scenes simple (low-poly, baked/cheap lighting) to hold 72–90 fps on Quest 3S.
+
 ---
 
 ## Scope tiers
@@ -97,8 +105,8 @@
 
 ## Milestones
 
-- **M0** Repo + tooling ✅ (from scratch; engine: Unity recommended)
-- **M1** Movement prototype on Quest 3S (single player): arm locomotion, gravity, collision feel good
+- **M0** Repo + tooling ✅ (from scratch; platform: WebXR)
+- **M1** Movement prototype in the Quest 3S browser (single player): arm locomotion, gravity, collision feel good
 - **M2** Grey-box Backrooms maze + scrolls + escape (single player)
 - **M3** Multiplayer: lobby, join, monster selection, catching, full round loop  ← **CORE complete**
 - **M4** Add-ons: arm ripping, abilities, hammer, voting, wheel, extra modes
