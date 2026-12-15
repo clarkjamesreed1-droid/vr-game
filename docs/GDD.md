@@ -51,7 +51,7 @@
 | Monster can dismember grabbed survivors: pull off arms, pull off head, rip in half (gore level TBD) | CORE (grab + kill) / ADD-ON (full dismemberment visuals) |
 | Killed survivors are **out for the round** (spectator; possibly a ghost, TBD) | CORE |
 | **Monster wins** by killing all survivors; **survivors win** by escaping | CORE |
-| What happens when the 2:30 timer runs out | TBD |
+| Timer runs out before all 10 scrolls are collected → **monster wins** | CORE |
 | Round ends → everyone back to lobby | CORE |
 | Escaped players go to trophy room | ADD-ON |
 
