@@ -43,7 +43,7 @@
 | Feature | Tier |
 |---|---|
 | Lobby spawn → monster chosen → teleport to random spawn points | CORE |
-| Survivors collect 10 scrolls in ~3 min | CORE |
+| Survivors collect 10 scrolls within **2:30** | CORE |
 | All scrolls collected → red alarm → escape at monster's spawn | CORE |
 | Monster catches/grabs survivors | CORE |
 | Round ends → everyone back to lobby | CORE |
@@ -94,7 +94,7 @@
 
 | Feature | Tier |
 |---|---|
-| One hand-designed Backrooms map, fixed layout (grey-box first, then art pass) | CORE |
+| One hand-designed Backrooms map, fixed layout, **medium** size (~2 min to cross, 5–8 players) (grey-box first, then art pass) | CORE |
 | Flickering lights | CORE (cheap, big payoff) |
 | Lights occasionally turn off | ADD-ON |
 | Whispering / ambient audio | ADD-ON |

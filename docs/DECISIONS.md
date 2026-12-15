@@ -10,3 +10,4 @@
 | 2026-12-15 | M1 movement prototype passed first headset test on Quest 3S | User play-test |
 | 2026-12-15 | Test link served via raw.githack.com until GitHub Pages is enabled | Pages setting not saving yet |
 | 2026-12-15 | Maps are **hand-designed, fixed layouts** (no random generation). Multiple maps; players vote on the map in the lobby | Players learn maps over time; voting gives variety |
+| 2026-12-15 | First Backrooms map is **medium** (~2 min to cross, 5–8 players). Be the Monster round = **2 min 30 s** to collect 10 scrolls | Tension: hiding possible but monster never far; timer must fit map size |
