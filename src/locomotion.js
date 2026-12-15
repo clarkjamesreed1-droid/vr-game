@@ -26,8 +26,8 @@ export const DEFAULTS = {
   maxArmLength: 1.5,       // m, hand anchor further than this from head lets go
   releaseDistance: 0.015,  // m, lift hand this far off a surface to let go
   velocityFrames: 6,       // frames averaged for launch velocity
-  jumpMultiplier: 1.15,    // launch boost
-  maxJumpSpeed: 7.0,       // m/s
+  jumpMultiplier: 1.25,    // launch boost
+  maxJumpSpeed: 7.5,       // m/s
   maxFallSpeed: 20,        // m/s
   groundFriction: 8,       // how fast body sliding stops when resting on floor
   respawnBelowY: -20,

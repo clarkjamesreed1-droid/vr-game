@@ -4,7 +4,7 @@ import { VRButton } from '../lib/three/VRButton.js';
 import { Locomotion } from './locomotion.js';
 import { buildWorld, makeSign } from './world.js';
 
-export const BUILD = 'M1 movement test - build 1';
+export const BUILD = 'M1 movement test - build 2';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
