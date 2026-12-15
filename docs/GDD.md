@@ -49,6 +49,9 @@
 | All scrolls collected → red alarm → escape at monster's spawn | CORE |
 | Monster grabs survivors and can carry them anywhere | CORE |
 | Monster can dismember grabbed survivors: pull off arms, pull off head, rip in half (gore level TBD) | CORE (grab + kill) / ADD-ON (full dismemberment visuals) |
+| Killed survivors are **out for the round** (spectator; possibly a ghost, TBD) | CORE |
+| **Monster wins** by killing all survivors; **survivors win** by escaping | CORE |
+| What happens when the 2:30 timer runs out | TBD |
 | Round ends → everyone back to lobby | CORE |
 | Escaped players go to trophy room | ADD-ON |
 
@@ -83,7 +86,7 @@
 | Be the Monster (scrolls + escape) | CORE |
 | One Monster | ADD-ON |
 | Two Monsters | ADD-ON |
-| Infection (caught players become monsters) | ADD-ON |
+| Infection (killed players switch to the monster side) | ADD-ON |
 | Shapeshifter | LATER (needs definition) |
 
 ## 6. Other gameplay

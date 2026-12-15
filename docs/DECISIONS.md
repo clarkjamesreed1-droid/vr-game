@@ -12,3 +12,4 @@
 | 2026-12-15 | Maps are **hand-designed, fixed layouts** (no random generation). Multiple maps; players vote on the map in the lobby | Players learn maps over time; voting gives variety |
 | 2026-12-15 | First Backrooms map is **medium** (~2 min to cross, 5–8 players). Be the Monster round = **2 min 30 s** to collect 10 scrolls | Tension: hiding possible but monster never far; timer must fit map size |
 | 2026-12-15 | Caught survivors are **grabbed and carried** by the monster, who can rip off arms, pull off heads or rip them in half. Lost arms can be reattached, including other players' arms | User's vision; physical, player-driven horror |
+| 2026-12-15 | Killed survivors are out for the round (ghost/spectator form TBD). Monster's goal is to kill every survivor. In Infection mode killed players join the monster side instead | User decision |
