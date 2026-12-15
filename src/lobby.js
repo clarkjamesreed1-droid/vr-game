@@ -159,6 +159,21 @@ export function buildLobby(scene) {
   cord.position.set(0, HEIGHT - 0.18, 0);
   group.add(cord);
 
+  // Door back to the main hub (south wall).
+  const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), new THREE.MeshBasicMaterial({ color: 0x406080, transparent: true, opacity: 0.7 }));
+  exitGlow.position.set(0, 1.2, HALF - 0.02);
+  exitGlow.rotation.y = Math.PI;
+  group.add(exitGlow);
+  const { tex: exitTex } = canvasTex(512, 128, (g, w, h) => {
+    g.fillStyle = '#111'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d0e0f0'; g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('BACK TO HUB', w / 2, h / 2);
+  });
+  const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: exitTex }));
+  exitSign.position.set(0, 2.65, HALF - 0.03);
+  exitSign.rotation.y = Math.PI;
+  group.add(exitSign);
+
   // Posters.
   const wallZ = -HALF + 0.01;
   const posters = SLOT_X.map((x) => {
@@ -213,6 +228,11 @@ export function buildLobby(scene) {
     showResult(result) {
       posters.forEach((p) => { p.visible = false; p.userData.key = ''; });
       drawHeader('STARTING...', `${result.map.label} · ${result.mode.label} · ${result.theme.label}`);
+    },
+
+    // Is the player's head in the doorway back to the hub?
+    atExit(headWorld) {
+      return Math.abs(headWorld.x - O.x) < 0.8 && headWorld.z > O.z + HALF - 0.6;
     },
 
     // Which poster (option index) is this hand touching? -1 if none.

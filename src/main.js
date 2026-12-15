@@ -2,7 +2,7 @@
 //
 // URL options:  ?map=test   movement test room (no round)
 //               ?players=N  pretend N players are in the room (default 6)
-// Flow: lobby (vote map -> mode -> theme) -> round -> back to lobby.
+// Flow: factory hub -> Be the Monster lobby (vote map -> mode -> theme) -> round -> lobby.
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
 import { Locomotion } from './locomotion.js';
@@ -15,8 +15,9 @@ import { Hud } from './hud.js';
 import { Sound } from './audio.js';
 import { buildLobby } from './lobby.js';
 import { VoteCycle } from './vote.js';
+import { buildHub } from './hub.js';
 
-export const BUILD = 'Lobby + voting - build 4';
+export const BUILD = 'Factory hub - build 5';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -40,9 +41,12 @@ scene.add(rig);
 // ---- World -----------------------------------------------------------------
 const world = TEST_ROOM ? buildWorld(scene) : buildMap(scene, backrooms1);
 const lobby = TEST_ROOM ? null : buildLobby(scene);
+const hub = TEST_ROOM ? null : buildHub(scene, [
+  { id: 'btm', label: 'BE THE MONSTER', x: 0, color: 0xb01010 },
+]);
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
 const loco = new Locomotion(
-  lobby ? [...world.colliders, ...lobby.colliders] : world.colliders,
+  lobby ? [...world.colliders, ...lobby.colliders, ...hub.colliders] : world.colliders,
   Number.isFinite(saved) ? { bodyLength: saved } : {},
 );
 const SPAWN_DROP = -0.7; // start slightly above the floor and settle
@@ -57,7 +61,7 @@ const sound = new Sound(camera, scene);
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, world.colliders);
 const round = TEST_ROOM ? null : new Round(PLAYERS - 1); // one player is the monster
 const vote = TEST_ROOM ? null : new VoteCycle();
-let gameState = 'idle'; // idle (not in VR) | lobby | round
+let gameState = 'idle'; // idle (not in VR) | hub | lobby | round
 let myVote = -1;
 let roundSetup = null;
 
@@ -121,6 +125,15 @@ function pressed(slot, button) {
 const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 
 // ---- Round flow --------------------------------------------------------------
+function goHub() {
+  gameState = 'hub';
+  world.setMode('normal');
+  sound.stopSiren();
+  scrolls.clear();
+  loco.setSpawn(hub.spawn.clone().setY(SPAWN_DROP));
+  hud.announce(['HUSH', 'Walk through a doorway to pick a game mode'], 4);
+}
+
 function goLobby() {
   gameState = 'lobby';
   vote.reset();
@@ -249,8 +262,15 @@ function frame(time) {
   if (respawnNow && !respawnLatch) loco.respawn();
   respawnLatch = respawnNow;
 
-  // Lobby: vote by poking posters.
+  // Hub: walk through a portal to enter that mode's lobby.
   let wristLines = null, wristColor = '#f2e6b0';
+  if (gameState === 'hub') {
+    const portal = hub.portalAt(headWorld);
+    if (portal?.id === 'btm') { pulseBoth(0.5, 100); sound.chime(); goLobby(); }
+  }
+
+  // Lobby: vote by poking posters, or leave through the door.
+  if (gameState === 'lobby' && lobby.atExit(headWorld)) { pulseBoth(0.5, 100); goHub(); }
   if (gameState === 'lobby') {
     handleVoteEvents(vote.update(dt));
     if (!vote.done) {
@@ -315,13 +335,14 @@ function frame(time) {
 
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
+  hub?.tick(t);
   renderer.render(scene, camera);
 }
 
 renderer.xr.addEventListener('sessionstart', () => {
   renderer.xr.setFoveation(1);
   sound.resume();
-  if (lobby) goLobby();
+  if (hub) goHub();
   else loco.respawn();
 });
 renderer.xr.addEventListener('sessionend', () => {
@@ -337,4 +358,4 @@ window.addEventListener('resize', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { loco, scene, BUILD, round, scrolls, world, lobby, vote, goLobby, startRound, handleEvents, get state() { return gameState; } };
+window.__hush = { loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; } };
