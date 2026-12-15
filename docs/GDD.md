@@ -4,6 +4,8 @@
 > locomotion, a monster hunting survivors through a Backrooms-style maze,
 > multiple game modes, and its own identity.
 
+**Players:** up to **20** per room.
+
 **Long-term goal:** test on Quest 3S, finish, publish on the Meta Horizon Store.
 
 ## Platform & workflow
@@ -45,15 +47,15 @@
 | Feature | Tier |
 |---|---|
 | Lobby spawn → monster chosen → teleport to random spawn points | CORE |
-| Survivors collect 10 scrolls within **2:30** | CORE |
-| All scrolls collected → red alarm → escape at monster's spawn | CORE |
+| Survivors collect **scrolls = players × 1.5** (e.g. 10 players → 15 scrolls) within **2:30**. Rounding and whether the monster counts: TBD | CORE |
+| All required scrolls collected → red alarm → escape at monster's spawn | CORE |
 | Escape uses **whatever time is left** on the 2:30 clock; survivors not out when it hits 0 lose | CORE |
 | During the alarm/escape the monster moves **10% faster** | CORE |
 | Monster grabs survivors and can carry them anywhere | CORE |
 | Monster can dismember grabbed survivors: pull off arms, pull off head, rip in half (gore level TBD) | CORE (grab + kill) / ADD-ON (full dismemberment visuals) |
 | Killed survivors are **out for the round** (spectator; possibly a ghost, TBD) | CORE |
 | **Monster wins** by killing all survivors; **survivors win** by escaping | CORE |
-| Timer runs out before all 10 scrolls are collected → **monster wins** | CORE |
+| Timer runs out before all scrolls are collected → **monster wins** | CORE |
 | Round ends → everyone back to lobby | CORE |
 | Escaped players go to trophy room | ADD-ON |
 
