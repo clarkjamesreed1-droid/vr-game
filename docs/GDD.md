@@ -106,7 +106,7 @@
 ## Milestones
 
 - **M0** Repo + tooling ✅ (from scratch; platform: WebXR)
-- **M1** 🚧 Movement prototype in the Quest 3S browser (single player): arm locomotion, gravity, collision feel good
+- **M1** ✅ Movement prototype in the Quest 3S browser (single player): arm locomotion, gravity, collision feel good
 - **M2** Grey-box Backrooms maze + scrolls + escape (single player)
 - **M3** Multiplayer: lobby, join, monster selection, catching, full round loop  ← **CORE complete**
 - **M4** Add-ons: arm ripping, abilities, hammer, voting, wheel, extra modes

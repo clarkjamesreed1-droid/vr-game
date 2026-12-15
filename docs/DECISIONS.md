@@ -7,3 +7,5 @@
 | 2026-12-15 | Core = one full multiplayer round of "Be the Monster"; everything else is add-on | Keep first playable achievable |
 | 2026-12-15 | Starting from scratch; developer has no coding experience. Engine: Unity (recommended, pending confirmation) | Claude writes the code; Unity has the best Quest support, multiplayer tools and tutorials for this style of game |
 | 2026-12-15 | Platform: **WebXR** (three.js) running in the Quest 3S browser, hosted on GitHub Pages; Unity dropped | Developer has no computer; Claude writes code in the cloud, developer tests by opening a link in the headset. Meta store accepts web apps (PWAs) later |
+| 2026-12-15 | M1 movement prototype passed first headset test on Quest 3S | User play-test |
+| 2026-12-15 | Test link served via raw.githack.com until GitHub Pages is enabled | Pages setting not saving yet |

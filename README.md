@@ -2,7 +2,8 @@
 
 Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and escape a monster in a Backrooms-style maze.
 
-▶ **Play:** open https://clarkjamesreed1-droid.github.io/vr-game/ in the Meta Quest browser and tap **ENTER VR**.
+▶ **Play:** in the Meta Quest browser open https://raw.githack.com/clarkjamesreed1-droid/vr-game/main/index.html and tap **ENTER VR**.
+(GitHub Pages address https://clarkjamesreed1-droid.github.io/vr-game/ once Pages is enabled.)
 
 ## Layout
 - `index.html`: page that loads the game
@@ -15,4 +16,4 @@ Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and e
 - `scripts/autocommit.sh`: auto commit + push
 
 ## Status
-M1: movement prototype, testing on headset.
+M1: movement prototype works on Quest 3S (first headset test passed).
