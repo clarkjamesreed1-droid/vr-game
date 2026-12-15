@@ -1,33 +1,108 @@
-# Game Design Document (draft)
+# HUSH — Game Design Document
 
-## 1. Pitch
-_TBD: one sentence: "You are X, doing Y, in Z, and it's fun because W."_
+> A multiplayer VR horror game for Meta Quest 3S with arm-based (gorilla-style)
+> locomotion, a monster hunting survivors through a Backrooms-style maze,
+> multiple game modes, and its own identity.
 
-## 2. Platform & Tech
-- Target: Meta Quest (Quest 3 / 3S; Quest 2 support TBD)
-- Engine: TBD (Unity + Meta XR SDK / Unreal / Godot / WebXR)
-- Distribution: TBD (Horizon Store, App Lab-style early access, SideQuest, web)
+**Long-term goal:** test on Quest 3S, finish, publish on the Meta Horizon Store.
 
-## 3. Core Loop
-_TBD_
+---
 
-## 4. Player Interaction
-- Input: controllers / hand tracking / both
-- Locomotion: room-scale / teleport / smooth / seated
-- Mixed reality (passthrough) vs fully immersive
+## Scope tiers
 
-## 5. Session & Players
-- Session length, single vs multiplayer
+| Tier | Meaning |
+|------|---------|
+| **CORE** | Minimum playable game: one round of "Be the Monster" works end-to-end in multiplayer. Nothing else gets built until this is fun. |
+| **ADD-ON (v1)** | Makes it a complete, store-worthy game. |
+| **LATER** | Ambitious extras, built after launch or once core is solid. |
 
-## 6. Art Direction & Audio
-_TBD_
+---
 
-## 7. Scope & Milestones
-- M0: Repo + tooling ✅
-- M1: Concept locked
-- M2: Grey-box prototype of core mechanic on headset
-- M3: Vertical slice
-- M4: Store-ready build
+## 1. Movement
 
-## 8. Open Questions
-See chat brainstorm; answers move into sections above.
+| Feature | Tier |
+|---|---|
+| Movement only by pushing with arms/hands; no joystick | CORE |
+| Hands attached to body, resting near floor level | CORE |
+| Gravity; pushing off the ground launches you upward | CORE |
+| Solid collision: hands/body can't pass through floors or walls | CORE |
+| Arms can be ripped off (with controller vibration) | ADD-ON |
+| Ripped arms stay in world and can be picked up | ADD-ON |
+| Arms regenerate after 30 s | ADD-ON |
+
+## 2. Main mode: Be the Monster
+
+| Feature | Tier |
+|---|---|
+| Lobby spawn → monster chosen → teleport to random spawn points | CORE |
+| Survivors collect 10 scrolls in ~3 min | CORE |
+| All scrolls collected → red alarm → escape at monster's spawn | CORE |
+| Monster catches/grabs survivors | CORE |
+| Round ends → everyone back to lobby | CORE |
+| Escaped players go to trophy room | ADD-ON |
+
+## 3. Monster
+
+| Feature | Tier |
+|---|---|
+| Monster uses same arm movement (tuned speed) | CORE |
+| Black spider with red accents (placeholder model OK for core) | CORE (placeholder) / ADD-ON (final art) |
+| Warning banner when monster spawns | CORE |
+| Scary monster introduction sequence | ADD-ON |
+| Level-up system unlocking abilities | ADD-ON |
+| L1: reveal players for 5 s, 60 s cooldown | ADD-ON |
+| L2: temporary speed boost | ADD-ON |
+| L3: freeze players 1 s with ice visual, 120 s cooldown | ADD-ON |
+
+## 4. Lobby & voting
+
+| Feature | Tier |
+|---|---|
+| Lobby room (yellow floor, brick walls) | CORE (simple) |
+| Monster chosen at random | CORE |
+| Spinning wheel showing names & chances | ADD-ON |
+| Increasing monster chance each round you're not picked | ADD-ON |
+| Poke posters to vote for map/mode; posters vanish after vote | ADD-ON |
+| CREATOR label above creator's name | ADD-ON |
+
+## 5. Game modes
+
+| Mode | Tier |
+|---|---|
+| Be the Monster (scrolls + escape) | CORE |
+| One Monster | ADD-ON |
+| Two Monsters | ADD-ON |
+| Infection (caught players become monsters) | ADD-ON |
+| Shapeshifter | LATER (needs definition) |
+
+## 6. Other gameplay
+
+| Feature | Tier |
+|---|---|
+| Hammer: random spawn, one hit, frees grabbed player, freezes monster 3 s | ADD-ON |
+| Hammer only visible with clear line of sight | ADD-ON |
+
+## 7. Atmosphere & maps
+
+| Feature | Tier |
+|---|---|
+| One Backrooms maze (grey-box first, then art pass) | CORE |
+| Flickering lights | CORE (cheap, big payoff) |
+| Lights occasionally turn off | ADD-ON |
+| Whispering / ambient audio | ADD-ON |
+| Larger, more realistic maps; additional maps | LATER |
+| Cosmetics / customization | LATER |
+
+---
+
+## Milestones
+
+- **M0** Repo + tooling ✅
+- **M1** Movement prototype on Quest 3S (single player): arm locomotion, gravity, collision feel good
+- **M2** Grey-box Backrooms maze + scrolls + escape (single player)
+- **M3** Multiplayer: lobby, join, monster selection, catching, full round loop  ← **CORE complete**
+- **M4** Add-ons: arm ripping, abilities, hammer, voting, wheel, extra modes
+- **M5** Polish, art, audio, performance on Quest 3S, store submission
+
+## Open questions
+Tracked in chat; answers move into the tables above and `DECISIONS.md`.
