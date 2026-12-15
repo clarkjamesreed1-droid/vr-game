@@ -14,3 +14,4 @@
 | 2026-12-15 | Caught survivors are **grabbed and carried** by the monster, who can rip off arms, pull off heads or rip them in half. Lost arms can be reattached, including other players' arms | User's vision; physical, player-driven horror |
 | 2026-12-15 | Killed survivors are out for the round (ghost/spectator form TBD). Monster's goal is to kill every survivor. In Infection mode killed players join the monster side instead | User decision |
 | 2026-12-15 | If the 2:30 timer expires before all scrolls are collected, the monster wins | User decision |
+| 2026-12-15 | After the alarm, survivors escape within the remaining 2:30 time; monster gets +10% speed during escape | Fast scroll collection is rewarded; frantic finale |

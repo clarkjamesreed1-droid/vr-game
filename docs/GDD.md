@@ -47,6 +47,8 @@
 | Lobby spawn → monster chosen → teleport to random spawn points | CORE |
 | Survivors collect 10 scrolls within **2:30** | CORE |
 | All scrolls collected → red alarm → escape at monster's spawn | CORE |
+| Escape uses **whatever time is left** on the 2:30 clock; survivors not out when it hits 0 lose | CORE |
+| During the alarm/escape the monster moves **10% faster** | CORE |
 | Monster grabs survivors and can carry them anywhere | CORE |
 | Monster can dismember grabbed survivors: pull off arms, pull off head, rip in half (gore level TBD) | CORE (grab + kill) / ADD-ON (full dismemberment visuals) |
 | Killed survivors are **out for the round** (spectator; possibly a ghost, TBD) | CORE |
