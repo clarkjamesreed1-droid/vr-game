@@ -1,6 +1,7 @@
 // HUSH: "Be the Monster" round rules (no rendering, unit-tested).
 //
-// countdown -> collect (find scrolls) -> escape (alarm) -> won / lost
+// Locate theme:   countdown -> collect (find scrolls) -> escape (alarm) -> won / lost
+// Survival theme: countdown -> survive (no scrolls) -> won (time up) / lost
 // - Scrolls needed = ceil(survivors x 1.5). The monster doesn't count.
 // - One shared 2:30 clock covers collecting AND escaping.
 // - Clock hits 0 before every survivor is out: the monster wins.
@@ -30,13 +31,14 @@ export function pickScrollSpots(spots, count, random = Math.random) {
 }
 
 export class Round {
-  constructor(survivors) {
-    this.reset(survivors);
+  constructor(survivors, theme = 'locate') {
+    this.reset(survivors, theme);
   }
 
-  reset(survivors = this.survivors) {
+  reset(survivors = this.survivors, theme = this.theme) {
     this.survivors = survivors;
-    this.needed = scrollsNeeded(survivors);
+    this.theme = theme;
+    this.needed = theme === 'locate' ? scrollsNeeded(survivors) : 0;
     this.found = 0;
     this.state = 'countdown';
     this.countdown = COUNTDOWN_SECONDS;
@@ -51,13 +53,18 @@ export class Round {
       const before = Math.ceil(this.countdown);
       this.countdown -= dt;
       if (Math.ceil(this.countdown) < before && this.countdown > 0) ev.push({ type: 'tick', n: Math.ceil(this.countdown) });
-      if (this.countdown <= 0) { this.state = 'collect'; ev.push({ type: 'start' }); }
+      if (this.countdown <= 0) { this.state = this.theme === 'locate' ? 'collect' : 'survive'; ev.push({ type: 'start' }); }
+    } else if (this.state === 'survive') {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (this.timeLeft === 0) { this.state = 'won'; this.endTimer = 6; ev.push({ type: 'survived' }); }
     } else if (this.state === 'collect' || this.state === 'escape') {
       this.timeLeft = Math.max(0, this.timeLeft - dt);
       if (this.timeLeft === 0) { this.state = 'lost'; this.endTimer = 6; ev.push({ type: 'lost' }); }
     } else {
-      this.endTimer -= dt;
-      if (this.endTimer <= 0) { this.reset(); ev.push({ type: 'reset' }); }
+      if (this.endTimer > 0) {
+        this.endTimer -= dt;
+        if (this.endTimer <= 0) ev.push({ type: 'over' }); // back to the lobby
+      }
     }
     return ev;
   }

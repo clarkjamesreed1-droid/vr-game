@@ -78,24 +78,35 @@
 
 ## 4. Lobby & voting
 
+The lobby is where every round starts and ends, and where **dead players go** while the round finishes.
+
 | Feature | Tier |
 |---|---|
-| Lobby room (yellow floor, brick walls) | CORE (simple) |
-| Monster chosen at random | CORE |
-| Spinning wheel showing names & chances | ADD-ON |
-| Increasing monster chance each round you're not picked | ADD-ON |
-| Poke posters to vote for map/mode; posters vanish after vote | ADD-ON |
+| Lobby room with **old wallpaper** walls | CORE |
+| One wall holds 3 poster slots; players **poke a poster** to vote | CORE |
+| Vote cycle (10 s each): **Map** → **Game mode** → **Theme**, then the round starts | CORE |
+| Map options: Backrooms (only map for now) | CORE |
+| Ties / no votes: random among the top choices | CORE |
+| Dead players return to the lobby; everyone returns when the round ends | CORE |
+| Spinning monster-selection wheel with names & chances | ADD-ON |
+| Higher monster chance each round you aren't picked | ADD-ON |
 | CREATOR label above creator's name | ADD-ON |
 
-## 5. Game modes
+## 5. Game modes & themes
 
-| Mode | Tier |
+A round = **map** + **game mode** (how many monsters / how they spread) + **theme** (the survivors' goal).
+
+| Game mode | Tier |
 |---|---|
-| Be the Monster (scrolls + escape) | CORE |
-| One Monster | ADD-ON |
-| Two Monsters | ADD-ON |
-| Infection (killed players switch to the monster side) | ADD-ON |
+| One Monster | CORE |
+| Two Monsters | ADD-ON (needs multiplayer) |
+| Infection (killed players switch to the monster side) | ADD-ON (needs multiplayer) |
 | Shapeshifter | LATER (needs definition) |
+
+| Theme | Rules | Tier |
+|---|---|---|
+| **Locate** | Collect ceil(survivors × 1.5) scrolls, alarm, escape at monster spawn within 2:30 | CORE |
+| **Survival** | No scrolls; survivors just stay alive until the 2:30 timer ends | CORE |
 
 ## 6. Other gameplay
 

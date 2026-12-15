@@ -1,0 +1,54 @@
+// Run with: node tests/vote.test.mjs
+import assert from 'node:assert/strict';
+import { VoteCycle, PHASES, PHASE_SECONDS, START_DELAY } from '../src/vote.js';
+
+let passed = 0;
+function test(name, fn) { fn(); passed++; console.log('  ok -', name); }
+const run = (v, s, dt = 0.1) => { const ev = []; for (let t = 0; t < s; t += dt) ev.push(...v.update(dt)); return ev; };
+
+test('cycles map -> mode -> theme, 10 s each, then starts', () => {
+  const v = new VoteCycle();
+  assert.equal(v.phase.key, 'map');
+  run(v, PHASE_SECONDS + 0.05);
+  assert.equal(v.phase.key, 'mode');
+  run(v, PHASE_SECONDS);
+  assert.equal(v.phase.key, 'theme');
+  const ev = run(v, PHASE_SECONDS + START_DELAY + 0.2);
+  const start = ev.find((e) => e.type === 'start');
+  assert.ok(start, 'round starts');
+  assert.equal(start.result.map.id, 'backrooms1');
+  assert.ok(['infection', 'one', 'two'].includes(start.result.mode.id));
+  assert.ok(['survival', 'locate'].includes(start.result.theme.id));
+  assert.equal(ev.filter((e) => e.type === 'start').length, 1);
+});
+
+test('majority wins', () => {
+  const v = new VoteCycle();
+  run(v, PHASE_SECONDS + 0.05);          // map decided
+  v.vote('a', 2); v.vote('b', 2); v.vote('c', 0);
+  run(v, PHASE_SECONDS);
+  assert.equal(v.result.mode.id, 'two');
+});
+
+test('changing your vote replaces it', () => {
+  const v = new VoteCycle();
+  run(v, PHASE_SECONDS + 0.05);
+  v.vote('a', 0); v.vote('a', 1);
+  assert.deepEqual(v.counts(), [0, 1, 0]);
+});
+
+test('ties are broken at random among the leaders', () => {
+  const v = new VoteCycle(() => 0.99);
+  run(v, PHASE_SECONDS + 0.05);
+  v.vote('a', 0); v.vote('b', 1);
+  run(v, PHASE_SECONDS);
+  assert.equal(v.result.mode.id, 'one');
+});
+
+test('invalid poster index is ignored', () => {
+  const v = new VoteCycle();
+  assert.equal(v.vote('a', 5), false);
+  assert.equal(PHASES[0].options.length, 1);
+});
+
+console.log(`${passed} tests passed`);

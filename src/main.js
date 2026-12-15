@@ -2,6 +2,7 @@
 //
 // URL options:  ?map=test   movement test room (no round)
 //               ?players=N  pretend N players are in the room (default 6)
+// Flow: lobby (vote map -> mode -> theme) -> round -> back to lobby.
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
 import { Locomotion } from './locomotion.js';
@@ -12,8 +13,10 @@ import { Round, pickScrollSpots, formatTime } from './round.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
+import { buildLobby } from './lobby.js';
+import { VoteCycle } from './vote.js';
 
-export const BUILD = 'M2 Backrooms round - build 3';
+export const BUILD = 'Lobby + voting - build 4';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -36,8 +39,12 @@ scene.add(rig);
 
 // ---- World -----------------------------------------------------------------
 const world = TEST_ROOM ? buildWorld(scene) : buildMap(scene, backrooms1);
+const lobby = TEST_ROOM ? null : buildLobby(scene);
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
-const loco = new Locomotion(world.colliders, Number.isFinite(saved) ? { bodyLength: saved } : {});
+const loco = new Locomotion(
+  lobby ? [...world.colliders, ...lobby.colliders] : world.colliders,
+  Number.isFinite(saved) ? { bodyLength: saved } : {},
+);
 const SPAWN_DROP = -0.7; // start slightly above the floor and settle
 const randomSpawn = () => {
   const list = world.spawns || [world.spawn];
@@ -49,7 +56,10 @@ const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, world.colliders);
 const round = TEST_ROOM ? null : new Round(PLAYERS - 1); // one player is the monster
-let roundActive = false;
+const vote = TEST_ROOM ? null : new VoteCycle();
+let gameState = 'idle'; // idle (not in VR) | lobby | round
+let myVote = -1;
+let roundSetup = null;
 
 if (TEST_ROOM) {
   const sign = makeSign([
@@ -111,14 +121,37 @@ function pressed(slot, button) {
 const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 
 // ---- Round flow --------------------------------------------------------------
-function startRound() {
-  round.reset();
-  roundActive = true;
+function goLobby() {
+  gameState = 'lobby';
+  vote.reset();
+  myVote = -1;
+  world.setMode('normal');
+  sound.stopSiren();
+  scrolls.clear();
+  loco.setSpawn(lobby.spawn.clone().setY(SPAWN_DROP));
+  hud.announce(['LOBBY', 'Poke a poster on the wall to vote'], 4);
+}
+
+function startRound(setup) {
+  roundSetup = setup;
+  round.reset(PLAYERS - 1, setup.theme.id);
+  gameState = 'round';
   world.setMode('normal');
   sound.stopSiren();
   loco.setSpawn(randomSpawn());
-  scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed));
-  hud.announce(['GET READY', `${PLAYERS} players: find ${round.needed} scrolls`], 4);
+  if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed));
+  else scrolls.clear();
+  const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls` : 'Survive for 2:30';
+  hud.announce([`${setup.map.label} · ${setup.mode.label}`, `${setup.theme.label}: ${goal}`], 4);
+}
+
+function handleVoteEvents(events) {
+  for (const e of events) {
+    if (e.type === 'phase') { myVote = -1; sound.beep(440, 0.15, 0.1); }
+    if (e.type === 'decided') sound.beep(660, 0.12, 0.1);
+    if (e.type === 'result') { lobby.showResult(e.result); sound.chime(); }
+    if (e.type === 'start') startRound(e.result);
+  }
 }
 
 function handleEvents(events) {
@@ -127,7 +160,12 @@ function handleEvents(events) {
       case 'tick': sound.beep(520, 0.1, 0.1); break;
       case 'start':
         sound.beep(880, 0.3, 0.15);
-        hud.announce([`FIND ${round.needed} SCROLLS`, 'Grab with trigger, hold for 3 seconds'], 4);
+        if (round.theme === 'locate') hud.announce([`FIND ${round.needed} SCROLLS`, 'Grab with trigger, hold for 3 seconds'], 4);
+        else hud.announce(['SURVIVE!', 'Stay alive until the timer runs out'], 4);
+        break;
+      case 'survived':
+        sound.sting(false);
+        hud.announce(['YOU SURVIVED!', 'Survivors win'], 6, '#60ff80');
         break;
       case 'scroll':
         sound.chime();
@@ -151,8 +189,8 @@ function handleEvents(events) {
         sound.sting(true);
         hud.announce(["TIME'S UP", 'THE MONSTER WINS'], 6, '#ff5040');
         break;
-      case 'reset':
-        startRound();
+      case 'over':
+        goLobby();
         break;
     }
   }
@@ -211,9 +249,28 @@ function frame(time) {
   if (respawnNow && !respawnLatch) loco.respawn();
   respawnLatch = respawnNow;
 
-  // Round logic.
+  // Lobby: vote by poking posters.
   let wristLines = null, wristColor = '#f2e6b0';
-  if (round && roundActive) {
+  if (gameState === 'lobby') {
+    handleVoteEvents(vote.update(dt));
+    if (!vote.done) {
+      for (let i = 0; i < 2; i++) {
+        if (!handLocals[i]) continue;
+        const h = loco.hands[i];
+        const idx = lobby.posterAt(h.visual, loco.cfg.handRadius);
+        if (idx >= 0 && idx !== h.lastPoster && idx !== myVote && vote.vote('me', idx)) {
+          myVote = idx;
+          pulse(i, 0.6, 60);
+          sound.beep(990, 0.08, 0.12);
+        }
+        h.lastPoster = idx;
+      }
+      lobby.showPhase(vote.phase, vote.counts(), myVote, vote.timeLeft);
+    }
+  }
+
+  // Round logic.
+  if (gameState === 'round') {
     handleEvents(round.update(dt));
     const hands = [0, 1].map((i) => {
       if (!handLocals[i]) return null;
@@ -234,6 +291,7 @@ function frame(time) {
     if (round.state === 'countdown') wristLines = ['GET READY', String(Math.ceil(round.countdown))];
     else if (round.state === 'collect') wristLines = [`SCROLLS ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
     else if (round.state === 'escape') { wristLines = ['ESCAPE!', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
+    else if (round.state === 'survive') wristLines = ['SURVIVE', formatTime(round.timeLeft)];
   }
 
   // Draw hands and arms.
@@ -263,11 +321,11 @@ function frame(time) {
 renderer.xr.addEventListener('sessionstart', () => {
   renderer.xr.setFoveation(1);
   sound.resume();
-  if (round) startRound();
+  if (lobby) goLobby();
   else loco.respawn();
 });
 renderer.xr.addEventListener('sessionend', () => {
-  roundActive = false;
+  gameState = 'idle';
   sound.stopSiren();
 });
 renderer.setAnimationLoop(frame);
@@ -279,4 +337,4 @@ window.addEventListener('resize', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { loco, scene, BUILD, round, scrolls, world, startRound, handleEvents };
+window.__hush = { loco, scene, BUILD, round, scrolls, world, lobby, vote, goLobby, startRound, handleEvents, get state() { return gameState; } };

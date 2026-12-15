@@ -48,12 +48,22 @@ test('escape uses the time left on the same clock', () => {
   assert.ok(ev.some((e) => e.type === 'lost'));
 });
 
-test('round resets after it ends', () => {
+test('round signals "over" once, a few seconds after it ends', () => {
   const r = new Round(1);
   run(r, 6); r.collectScroll(); r.collectScroll(); r.escaped();
-  const ev = run(r, 7);
-  assert.ok(ev.some((e) => e.type === 'reset'));
-  assert.equal(r.found, 0);
+  const ev = run(r, 10);
+  assert.equal(ev.filter((e) => e.type === 'over').length, 1);
+});
+
+test('survival theme: no scrolls, survivors win when time runs out', () => {
+  const r = new Round(5, 'survival');
+  assert.equal(r.needed, 0);
+  run(r, 5.2);
+  assert.equal(r.state, 'survive');
+  assert.deepEqual(r.collectScroll(), []);
+  const ev = run(r, 151);
+  assert.ok(ev.some((e) => e.type === 'survived'));
+  assert.equal(r.state, 'won');
 });
 
 test('map has enough scroll spots for a full 20-player room', () => {

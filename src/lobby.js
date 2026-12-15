@@ -1,0 +1,230 @@
+// HUSH: the lobby. Old wallpaper, a wall of vote posters you poke with your
+// hand, and a header showing what's being voted on. Built far away from the
+// maps (x = +200 m) in the same scene, so travelling there is a teleport.
+import * as THREE from '../lib/three/three.module.js';
+
+export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
+const HALF = 4;       // room is 8 x 8 m
+const HEIGHT = 3;
+const T = 0.3;        // wall thickness
+const POSTER_W = 0.8, POSTER_H = 1.1, POSTER_Y = 1.0;
+const SLOT_X = [-1.1, 0, 1.1];
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { tex: t, canvas: c };
+}
+
+// Faded, stained, peeling old wallpaper.
+function wallpaper() {
+  const { tex } = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#8f8a55'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(60,55,25,0.25)'; g.fillRect(x, 0, 10, h); }
+    g.fillStyle = 'rgba(200,190,120,0.35)';
+    for (let y = 16; y < h; y += 48) for (let x = 21; x < w; x += 32) {
+      g.beginPath(); g.ellipse(x, y + ((x / 32) % 2) * 24, 5, 9, 0, 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 6; i++) { // water stains
+      const gr = g.createRadialGradient(0, 0, 2, 0, 0, 40);
+      gr.addColorStop(0, 'rgba(50,40,10,0.35)'); gr.addColorStop(1, 'rgba(50,40,10,0)');
+      g.save(); g.translate(Math.random() * w, Math.random() * h); g.scale(1, 1.8);
+      g.fillStyle = gr; g.fillRect(-40, -40, 80, 80); g.restore();
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function floorTex() {
+  const { tex } = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#b39a3c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(60,45,10,0.5)';
+    for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(70,55,15,${Math.random() * 0.2})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 1); }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  return tex;
+}
+
+// ---- Poster icons -----------------------------------------------------------
+function spider(g, x, y, s) {
+  g.strokeStyle = '#000'; g.lineWidth = 3 * s;
+  for (let side of [-1, 1]) for (let k = 0; k < 4; k++) {
+    const a = -0.9 + k * 0.6;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + side * 40 * s, y - 30 * s + k * 18 * s, x + side * 62 * s, y + (k * 22 - 20) * s + a * 10);
+    g.stroke();
+  }
+  g.fillStyle = '#000';
+  g.beginPath(); g.ellipse(x, y, 24 * s, 30 * s, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#c01818';
+  g.beginPath(); g.arc(x, y + 6 * s, 7 * s, 0, Math.PI * 2); g.fill();
+}
+
+const ICONS = {
+  hall(g, cx, cy) {
+    g.fillStyle = '#c9b65e'; g.fillRect(cx - 130, cy - 100, 260, 200);
+    g.fillStyle = '#5a4f22'; g.fillRect(cx - 30, cy - 35, 60, 75);
+    g.strokeStyle = '#3a3210'; g.lineWidth = 3;
+    for (const [x, y] of [[-130, -100], [130, -100], [-130, 100], [130, 100]]) {
+      g.beginPath(); g.moveTo(cx + x, cy + y); g.lineTo(cx + Math.sign(x) * 30, cy + (y < 0 ? -35 : 40)); g.stroke();
+    }
+    g.fillStyle = '#fff6d0'; g.fillRect(cx - 40, cy - 92, 80, 10);
+  },
+  infection(g, cx, cy) {
+    g.fillStyle = '#3cbf3c';
+    g.beginPath(); g.arc(cx, cy - 10, 70, 0, Math.PI * 2); g.fill();
+    for (const dx of [-40, 0, 35]) { g.fillRect(cx + dx - 8, cy + 30, 16, 50 + (dx === 0 ? 30 : 0)); }
+    spider(g, cx, cy - 10, 0.7);
+  },
+  one(g, cx, cy) { spider(g, cx, cy, 1.3); },
+  two(g, cx, cy) { spider(g, cx - 60, cy, 0.9); spider(g, cx + 60, cy, 0.9); },
+  survival(g, cx, cy) {
+    g.strokeStyle = '#2a1a08'; g.lineWidth = 10;
+    g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - 55); g.moveTo(cx, cy); g.lineTo(cx + 40, cy + 15); g.stroke();
+  },
+  scroll(g, cx, cy) {
+    g.fillStyle = '#f4ead0'; g.fillRect(cx - 90, cy - 30, 180, 60);
+    g.strokeStyle = '#2a1a08'; g.lineWidth = 3; g.strokeRect(cx - 90, cy - 30, 180, 60);
+    g.fillStyle = '#7a1010'; g.fillRect(cx - 105, cy - 40, 20, 80); g.fillRect(cx + 85, cy - 40, 20, 80);
+    g.fillStyle = '#5a4a2a'; for (let i = 0; i < 3; i++) g.fillRect(cx - 70, cy - 15 + i * 13, 140, 4);
+  },
+};
+
+function makePoster() {
+  const { tex, canvas } = canvasTex(400, 550, () => {});
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(POSTER_W, POSTER_H),
+    new THREE.MeshLambertMaterial({ map: tex, emissive: 0x222222, emissiveMap: tex }),
+  );
+  mesh.draw = (option, votes, mine) => {
+    const g = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    g.fillStyle = '#cfbd8c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(90,60,20,0.18)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * w, Math.random() * h, 30, 2);
+    g.strokeStyle = 'rgba(60,40,10,0.6)'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28);
+    ICONS[option.icon]?.(g, w / 2, 210);
+    g.fillStyle = '#2a1a08'; g.textAlign = 'center';
+    let size = 54;
+    do { g.font = `bold ${size}px sans-serif`; size -= 2; } while (g.measureText(option.label).width > w - 30);
+    g.fillText(option.label, w / 2, 410);
+    g.font = 'bold 40px sans-serif';
+    g.fillStyle = '#6a4a18';
+    g.fillText(`VOTES: ${votes}`, w / 2, 470);
+    if (mine) {
+      g.strokeStyle = '#1f9a3a'; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);
+      g.fillStyle = '#1f7a2e'; g.font = 'bold 36px sans-serif'; g.fillText('YOUR VOTE', w / 2, 525);
+    }
+    tex.needsUpdate = true;
+  };
+  return mesh;
+}
+
+export function buildLobby(scene) {
+  const O = LOBBY_ORIGIN;
+  const colliders = [];
+  const group = new THREE.Group();
+  group.position.copy(O);
+  scene.add(group);
+
+  const box = (x0, y0, z0, x1, y1, z1, mat) => {
+    colliders.push({ min: new THREE.Vector3(O.x + x0, O.y + y0, O.z + z0), max: new THREE.Vector3(O.x + x1, O.y + y1, O.z + z1) });
+    if (!mat) return;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    group.add(m);
+  };
+
+  const wallTex = wallpaper();
+  wallTex.repeat.set(4, 1.5);
+  const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+  box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: floorTex() }));
+  box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x8c8460 }));
+  box(-HALF - T, 0, -HALF - T, HALF + T, HEIGHT, -HALF, wallMat); // poster wall (north)
+  box(-HALF - T, 0, HALF, HALF + T, HEIGHT, HALF + T, wallMat);
+  box(-HALF - T, 0, -HALF, -HALF, HEIGHT, HALF, wallMat);
+  box(HALF, 0, -HALF, HALF + T, HEIGHT, HALF, wallMat);
+
+  // A single bare bulb.
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
+  bulb.position.set(0, HEIGHT - 0.4, 0);
+  group.add(bulb);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.35), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+  cord.position.set(0, HEIGHT - 0.18, 0);
+  group.add(cord);
+
+  // Posters.
+  const wallZ = -HALF + 0.01;
+  const posters = SLOT_X.map((x) => {
+    const p = makePoster();
+    p.position.set(x, POSTER_Y, wallZ);
+    p.visible = false;
+    group.add(p);
+    return p;
+  });
+
+  // Header above the posters.
+  const { tex: headTex, canvas: headCanvas } = canvasTex(1024, 220, () => {});
+  const header = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.69), new THREE.MeshBasicMaterial({ map: headTex }));
+  header.position.set(0, 2.2, wallZ);
+  group.add(header);
+  let headerKey = '';
+  function drawHeader(title, sub) {
+    const key = title + '|' + sub;
+    if (key === headerKey) return;
+    headerKey = key;
+    const g = headCanvas.getContext('2d');
+    g.fillStyle = '#120e06'; g.fillRect(0, 0, 1024, 220);
+    g.textAlign = 'center';
+    g.fillStyle = '#f2e6b0'; g.font = 'bold 96px sans-serif'; g.fillText(title, 512, 105);
+    g.fillStyle = '#c0b070'; g.font = '52px sans-serif'; g.fillText(sub, 512, 185);
+    headTex.needsUpdate = true;
+  }
+
+  let slots = []; // poster index -> option index for the current phase
+
+  return {
+    colliders,
+    spawn: new THREE.Vector3(O.x, 0, O.z + 1.5),
+
+    // Show the posters for a vote phase (1-3 options, centred).
+    showPhase(phase, counts, myVote, timeLeft) {
+      const n = phase.options.length;
+      slots = n === 1 ? [-1, 0, -1] : n === 2 ? [0, -1, 1] : [0, 1, 2];
+      posters.forEach((p, i) => {
+        const opt = slots[i];
+        p.visible = opt >= 0;
+        if (n === 2) p.position.x = i === 0 ? -0.55 : 0.55;
+        else p.position.x = SLOT_X[i];
+        if (opt >= 0) {
+          const key = `${phase.key}|${opt}|${counts[opt]}|${myVote === opt}`;
+          if (p.userData.key !== key) { p.userData.key = key; p.draw(phase.options[opt], counts[opt], myVote === opt); }
+        }
+      });
+      drawHeader(phase.title, `Poke a poster to vote   ${Math.max(0, Math.ceil(timeLeft))}`);
+    },
+
+    showResult(result) {
+      posters.forEach((p) => { p.visible = false; p.userData.key = ''; });
+      drawHeader('STARTING...', `${result.map.label} · ${result.mode.label} · ${result.theme.label}`);
+    },
+
+    // Which poster (option index) is this hand touching? -1 if none.
+    posterAt(handWorld, handRadius) {
+      const lx = handWorld.x - O.x, ly = handWorld.y - O.y, lz = handWorld.z - O.z;
+      if (lz > -HALF + handRadius + 0.05) return -1;
+      for (let i = 0; i < posters.length; i++) {
+        const p = posters[i];
+        if (!p.visible) continue;
+        if (Math.abs(lx - p.position.x) < POSTER_W / 2 && Math.abs(ly - POSTER_Y) < POSTER_H / 2) return slots[i];
+      }
+      return -1;
+    },
+  };
+}

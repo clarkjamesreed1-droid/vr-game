@@ -11,12 +11,13 @@ Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and e
 - `src/locomotion.js`: arm-based movement physics (no rendering; unit-tested)
 - `src/world.js`: movement test room (open with `?map=test`)
 - `src/map.js`: builds a map from a text layout · `src/maps/backrooms1.js`: the Backrooms 1 layout (edit by hand)
-- `src/round.js`: Be the Monster round rules (timer, scrolls, alarm, win/lose)
+- `src/lobby.js`: lobby room + poke-to-vote posters · `src/vote.js`: vote cycle (map → mode → theme)
+- `src/round.js`: round rules for Locate (scrolls, alarm, escape) and Survival themes
 - `src/scrolls.js`, `src/hud.js`, `src/audio.js`: scroll pickup, wrist display/announcements, synthesized sound
 - `lib/three/`: three.js r187 (vendored, MIT)
-- `tests/`: run `node tests/locomotion.test.mjs` and `node tests/round.test.mjs`
+- `tests/`: run `for t in tests/*.test.mjs; do node $t; done`
 - `docs/GDD.md`: design document · `docs/DECISIONS.md`: decision log
 - `scripts/autocommit.sh`: auto commit + push
 
 ## Status
-M2: single-player Backrooms round (scrolls, 2:30 timer, alarm, escape) ready for headset testing. Add `?players=N` to the link to simulate a room of N players.
+Lobby + voting → single-player round (Locate or Survival) → back to lobby. Add `?players=N` to the link to simulate a room of N players. Next: multiplayer + monster.
