@@ -84,6 +84,36 @@ export function makeClawHand(scale = 1) {
   return g;
 }
 
+// A monkey hand: leathery palm, short thick fingers, a fur cuff at the wrist.
+// Fingers point along -Z (like a controller).
+const MONKEY = { fur: 0x5b3a1e, face: 0xc49a6c, palm: 0x7d5a3c, eye: 0x1a0e06 };
+export function makeMonkeyHand(scale = 1) {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshLambertMaterial({ color: MONKEY.palm });
+  const fur = new THREE.MeshLambertMaterial({ color: MONKEY.fur });
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.03, 0.08), skin);
+  g.add(palm);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.05, 10), fur);
+  cuff.rotation.x = Math.PI / 2;
+  cuff.position.set(0, 0, 0.06);
+  g.add(cuff);
+  const finger = (x, len, angle) => {
+    const f = limb(skin, 0.013, 0.011, 6);
+    const tip = V(x + Math.sin(angle) * len, -0.012, -0.04 - Math.cos(angle) * len);
+    f.span(V(x, 0, -0.035), tip);
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), skin);
+    knuckle.position.copy(tip);
+    g.add(f, knuckle);
+  };
+  finger(-0.027, 0.065, -0.08);
+  finger(-0.009, 0.072, -0.02);
+  finger(0.009, 0.072, 0.02);
+  finger(0.027, 0.06, 0.08);
+  finger(0.042, 0.045, 0.9); // thumb
+  g.scale.setScalar(scale);
+  return g;
+}
+
 // ---- Pale monster (top half only) -----------------------------------------
 export function makePaleMonster() {
   mats();
@@ -189,9 +219,11 @@ export function makePaleMonster() {
 // ---- Survivor (tearable) -------------------------------------------------
 export function makeSurvivor() {
   const root = new THREE.Group();
-  const fur = new THREE.MeshLambertMaterial({ color: 0x4a4644 });
-  const skin = new THREE.MeshLambertMaterial({ color: 0x2c2a29 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xf0f0e0 });
+  const fur = new THREE.MeshLambertMaterial({ color: MONKEY.fur });
+  const skin = new THREE.MeshLambertMaterial({ color: MONKEY.face });
+  const darkSkin = new THREE.MeshLambertMaterial({ color: MONKEY.palm });
+  const eyeMat = new THREE.MeshLambertMaterial({ color: MONKEY.eye });
+  const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const gore = new THREE.MeshLambertMaterial({ color: 0x3a0606, emissive: 0x100000 });
 
   // Rest positions (root space).
@@ -206,6 +238,10 @@ export function makeSurvivor() {
   chest.scale.set(0.28, 0.24, 0.22);
   chest.position.copy(CHEST);
   upper.add(chest);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), skin); // lighter belly patch
+  belly.scale.set(0.17, 0.17, 0.08);
+  belly.position.set(0, 0.76, 0.16);
+  upper.add(belly);
   const neck = limb(fur, 0.07, 0.06);
   upper.add(neck);
 
@@ -214,23 +250,46 @@ export function makeSurvivor() {
   hips.position.copy(HIPS);
   lower.add(hips);
   const legs = [-1, 1].map((side) => { const l = limb(fur, 0.07, 0.055); lower.add(l); return { side, l }; });
-  const feet = legs.map(() => { const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), skin); lower.add(f); return f; });
+  const feet = legs.map(() => { const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), darkSkin); f.scale.set(1, 0.6, 1.4); lower.add(f); return f; });
+  // Curly tail: a chain of shrinking segments.
+  const tail = [];
+  for (let k = 0; k < 9; k++) { const seg = limb(fur, 0.035 - k * 0.0025, 0.032 - k * 0.0025, 6); lower.add(seg); tail.push(seg); }
 
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), fur);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), skin);
-  face.scale.set(1, 0.85, 0.6);
-  face.position.set(0, -0.03, 0.12);
-  head.add(skull, face);
-  for (const x of [-0.05, 0.05]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), eyeMat);
-    e.position.set(x, 0.01, 0.18);
-    head.add(e);
+  // Monkey head: furry skull, heart-shaped tan face, big muzzle, round ears.
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), fur);
+  const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), skin);
+  mask.scale.set(0.125, 0.11, 0.07);
+  mask.position.set(0, 0.015, 0.12);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), skin);
+  muzzle.scale.set(0.1, 0.075, 0.08);
+  muzzle.position.set(0, -0.075, 0.14);
+  const brow = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), fur);
+  brow.scale.set(0.13, 0.03, 0.05);
+  brow.position.set(0, 0.075, 0.15);
+  head.add(skull, mask, muzzle, brow);
+  for (const x of [-0.048, 0.048]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), eyeMat);
+    e.position.set(x, 0.025, 0.175);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), shine);
+    glint.position.set(x + 0.007, 0.033, 0.195);
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 4), eyeMat);
+    nostril.position.set(x * 0.35, -0.055, 0.215);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), skin);
+    ear.scale.set(0.02, 0.055, 0.05);
+    ear.position.set(Math.sign(x) * 0.175, 0.01, 0.0);
+    const earRim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 14), fur);
+    earRim.rotation.y = Math.PI / 2;
+    earRim.position.copy(ear.position);
+    head.add(e, glint, nostril, ear, earRim);
   }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.008, 0.01), eyeMat);
+  mouth.position.set(0, -0.11, 0.205);
+  head.add(mouth);
   head.position.copy(HEAD);
 
   const arms = [-1, 1].map((side) => {
     const a = limb(fur, 0.06, 0.05);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), skin);
+    const hand = makeMonkeyHand(1.2);
     upper.add(a, hand);
     return { side, a, hand };
   });
@@ -286,6 +345,15 @@ export function makeSurvivor() {
         else hd.set(A.side * 0.4, 0.07 + Math.max(0, Math.cos(ph)) * 0.25 * moving, 0.35 + Math.sin(ph) * 0.45 * moving);
         A.a.span(sh, hd);
         A.hand.position.copy(hd);
+        A.hand.rotation.set(mode === 'walk' ? 0.6 : -0.4, Math.PI, 0); // knuckles forward
+      }
+      // Tail curls up behind and sways.
+      let tp = V(0, 0.45, -0.17), ang = -0.2;
+      for (let k = 0; k < tail.length; k++) {
+        ang += 0.32 + (mode === 'held' ? Math.sin(t * 3 + k) * 0.3 : Math.sin(t * 0.8 + k * 0.4) * 0.06);
+        const next = tp.clone().add(V(Math.sin(t * 0.6 + k * 0.5) * 0.01, Math.sin(ang) * 0.07, -Math.cos(ang) * 0.07));
+        tail[k].span(tp, next);
+        tp = next;
       }
       legs.forEach(({ side, l }, i) => {
         const ph = t + (side > 0 ? 0 : Math.PI);

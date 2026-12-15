@@ -23,7 +23,7 @@ export const DEFAULTS = {
   headRadius: 0.17,        // m
   bodyRadius: 0.16,        // m
   bodyLength: 0.75,        // m from eyes down to bottom of body; calibratable
-  maxArmLength: 1.5,       // m, hand anchor further than this from head lets go
+  maxArmLength: 1.8,       // m, hand anchor further than this from head lets go (long arms)
   releaseDistance: 0.015,  // m, lift hand this far off a surface to let go
   velocityFrames: 6,       // frames averaged for launch velocity
   jumpMultiplier: 1.25,    // launch boost
@@ -34,6 +34,19 @@ export const DEFAULTS = {
 };
 
 const _v = new Vector3();
+const _up = new Vector3(0, 1, 0);
+
+// Long arms: your virtual hands reach further than your real ones, measured
+// from each shoulder. With 1.35, relaxed hanging hands reach below your body,
+// so you touch the floor with your hands instead of sitting on it.
+export const ARM_SCALE = 1.35;
+export function extendArms(headLocal, yaw, handLocals, scale = ARM_SCALE) {
+  return handLocals.map((h, i) => {
+    if (!h) return null;
+    const shoulder = new Vector3(i === 0 ? -0.18 : 0.18, -0.25, 0).applyAxisAngle(_up, yaw).add(headLocal);
+    return h.clone().sub(shoulder).multiplyScalar(scale).add(shoulder);
+  });
+}
 const _q = new Vector3();
 
 // Push a sphere out of every box it overlaps. Returns the total push vector
@@ -114,12 +127,13 @@ export class Locomotion {
     return this.hands.some((h) => h.contact);
   }
 
-  // Set body length so that relaxed hanging hands sit at floor level.
-  calibrate(headLocal, handLocals) {
+  // Set body length so relaxed hanging hands sit `margin` below the body
+  // (hands touch the floor first).
+  calibrate(headLocal, handLocals, margin = 0) {
     const ys = handLocals.filter(Boolean).map((h) => h.y);
     if (!ys.length) return this.cfg.bodyLength;
     const avg = ys.reduce((a, b) => a + b, 0) / ys.length;
-    this.cfg.bodyLength = Math.min(1.3, Math.max(0.35, headLocal.y - avg));
+    this.cfg.bodyLength = Math.min(1.3, Math.max(0.35, headLocal.y - avg - margin));
     return this.cfg.bodyLength;
   }
 

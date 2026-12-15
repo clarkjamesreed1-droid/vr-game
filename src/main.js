@@ -5,7 +5,7 @@
 // Flow: factory hub -> Be the Monster lobby (vote map -> mode -> theme) -> round -> lobby.
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
-import { Locomotion } from './locomotion.js';
+import { Locomotion, extendArms } from './locomotion.js';
 import { buildWorld, makeSign } from './world.js';
 import { buildMap } from './map.js';
 import backrooms1 from './maps/backrooms1.js';
@@ -17,10 +17,10 @@ import { buildLobby } from './lobby.js';
 import { VoteCycle } from './vote.js';
 import { buildHub } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
-import { makePaleMonster, makeSurvivor, makeClawHand } from './creatures.js';
+import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Pale monster + grab - build 7';
+export const BUILD = 'Monkey + long arms - build 8';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -126,10 +126,9 @@ const grips = [0, 1].map((i) => {
 });
 
 // Player body visuals: dark hands + arms reaching from the shoulders.
-const handMat = new THREE.MeshLambertMaterial({ color: 0x2a2a2a });
-const armMat = new THREE.MeshLambertMaterial({ color: 0x3a3a3a });
+const armMat = new THREE.MeshLambertMaterial({ color: 0x5b3a1e });
 const handMeshes = [0, 1].map(() => {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), handMat);
+  const m = makeMonkeyHand(1.25);
   m.visible = false;
   scene.add(m);
   return m;
@@ -178,7 +177,7 @@ function clearAI() {
 let playerLook = 'survivor';
 function setPlayerLook(r) {
   playerLook = r;
-  armMat.color.setHex(r === 'monster' ? 0xa6a2ac : 0x3a3a3a); // long pale arms
+  armMat.color.setHex(r === 'monster' ? 0xa6a2ac : 0x5b3a1e); // pale monster arms / brown monkey fur
 }
 
 function goHub() {
@@ -439,6 +438,13 @@ function frame(time) {
     }
   }
 
+  // Long arms: stretch hand positions out from the shoulders.
+  const headYaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+  if (!debugInput?.raw) {
+    const longArms = extendArms(headLocal, headYaw, handLocals);
+    handLocals[0] = longArms[0]; handLocals[1] = longArms[1];
+  }
+
   loco.update(dt, headLocal, handLocals);
   if (frozenAt) { loco.rig.copy(frozenAt); loco.velocity.set(0, 0, 0); }
   rig.position.copy(loco.rig);
@@ -453,7 +459,7 @@ function frame(time) {
   if (pressed(0, BTN.stick) && pressed(1, BTN.stick)) {
     calibrateHeld += dt;
     if (calibrateHeld > 2) {
-      const len = loco.calibrate(headLocal, handLocals);
+      const len = loco.calibrate(headLocal, handLocals, 0.12);
       localStorage.setItem('hush.bodyLength', String(len));
       pulseBoth(0.8, 150);
       hud.announce(['Hand height calibrated', `${len.toFixed(2)} m`], 2);
@@ -512,7 +518,7 @@ function frame(time) {
         frozenAt = null;
         sound.growl();
         pulseBoth(0.8, 300);
-        hud.announce(role === 'monster' ? ['HUNT!', 'Find the survivor and touch them'] : ['THE MONSTER IS LOOSE'], 3, '#ff3030');
+        hud.announce(role === 'monster' ? ['HUNT!', 'Find the survivor and grab them'] : ['THE MONSTER IS LOOSE'], 3, '#ff3030');
       }
     }
     const loose = live && releaseIn <= 0;
@@ -575,6 +581,7 @@ function frame(time) {
     clawHands[i].visible = visible && playerLook === 'monster';
     if (!visible) continue;
     handMeshes[i].position.copy(h.visual);
+    handMeshes[i].quaternion.copy(handQuats[i]);
     clawHands[i].position.copy(h.visual);
     clawHands[i].quaternion.copy(handQuats[i]);
     const shoulder = new THREE.Vector3(i === 0 ? -0.18 : 0.18, -0.28, 0)
