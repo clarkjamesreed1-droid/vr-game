@@ -6,6 +6,8 @@
 
 **Players:** up to **20** per room.
 
+**Controls (current):** move with arms only · index trigger = grab · both thumbsticks pressed 2 s = recalibrate hand height · A/X = respawn
+
 **Long-term goal:** test on Quest 3S, finish, publish on the Meta Horizon Store.
 
 ## Platform & workflow
@@ -120,7 +122,7 @@
 
 - **M0** Repo + tooling ✅ (from scratch; platform: WebXR)
 - **M1** ✅ Movement prototype in the Quest 3S browser (single player): arm locomotion, gravity, collision feel good
-- **M2** Grey-box Backrooms maze + scrolls + escape (single player)
+- **M2** 🚧 Grey-box Backrooms maze + scrolls + escape (single player)
 - **M3** Multiplayer: lobby, join, monster selection, catching, full round loop  ← **CORE complete**
 - **M4** Add-ons: arm ripping, abilities, hammer, voting, wheel, extra modes
 - **M5** Polish, art, audio, performance on Quest 3S, store submission
