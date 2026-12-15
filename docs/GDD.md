@@ -85,7 +85,7 @@ HUSH has several **top-level game modes**. **Be the Monster** is the main one; e
 | **Be the Monster** | CORE (in progress) |
 | Shapeshifter | LATER (needs definition) |
 | Others TBD | — |
-| How players pick a top-level mode (hub/menu?) | TBD |
+| **Main hub**: players spawn here first and walk through doors/portals into each mode's lobby | CORE (Be the Monster door first; other doors added with their modes) |
 
 ## 5. Be the Monster
 
