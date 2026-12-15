@@ -16,3 +16,6 @@
 | 2026-12-15 | If the 2:30 timer expires before all scrolls are collected, the monster wins | User decision |
 | 2026-12-15 | After the alarm, survivors escape within the remaining 2:30 time; monster gets +10% speed during escape | Fast scroll collection is rewarded; frantic finale |
 | 2026-12-15 | Max **20 players** per room. Scroll count scales: scrolls = players × 1.5 | Rounds stay balanced at any lobby size |
+| 2026-12-15 | Scrolls = ceil(survivors × 1.5); monster not counted | User decision |
+| 2026-12-15 | Collect a scroll: grab with left or right index trigger, it vanishes after 3 s held, shared counter "found / total" shown | User decision; 3 s hold adds risk |
+| 2026-12-15 | Height recalibration must move off the triggers (triggers now = grab) | Avoid control conflict; new binding chosen at M2 build |

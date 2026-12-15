@@ -47,7 +47,9 @@
 | Feature | Tier |
 |---|---|
 | Lobby spawn → monster chosen → teleport to random spawn points | CORE |
-| Survivors collect **scrolls = players × 1.5** (e.g. 10 players → 15 scrolls) within **2:30**. Rounding and whether the monster counts: TBD | CORE |
+| Survivors collect **scrolls = ceil(survivors × 1.5)** (monster not counted; e.g. 5 survivors → 8 scrolls) within **2:30** | CORE |
+| Pick up a scroll by grabbing it with either **index trigger**; it vanishes after being held **3 s**, then counter updates (e.g. "4 / 8") | CORE |
+| Scroll spawn spots: fixed vs random from a larger set | TBD |
 | All required scrolls collected → red alarm → escape at monster's spawn | CORE |
 | Escape uses **whatever time is left** on the 2:30 clock; survivors not out when it hits 0 lose | CORE |
 | During the alarm/escape the monster moves **10% faster** | CORE |
