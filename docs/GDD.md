@@ -94,11 +94,12 @@
 
 | Feature | Tier |
 |---|---|
-| One Backrooms maze (grey-box first, then art pass) | CORE |
+| One hand-designed Backrooms map, fixed layout (grey-box first, then art pass) | CORE |
 | Flickering lights | CORE (cheap, big payoff) |
 | Lights occasionally turn off | ADD-ON |
 | Whispering / ambient audio | ADD-ON |
-| Larger, more realistic maps; additional maps | LATER |
+| Additional hand-designed maps, chosen by lobby vote | ADD-ON |
+| Larger, more realistic maps | LATER |
 | Cosmetics / customization | LATER |
 
 ---
