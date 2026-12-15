@@ -397,77 +397,81 @@ export function makePaleMonster() {
 // ---- Survivor (tearable) -------------------------------------------------
 export function makeSurvivor() {
   const root = new THREE.Group();
-  const fur = new THREE.MeshLambertMaterial({ color: MONKEY.fur });
-  const skin = new THREE.MeshLambertMaterial({ color: MONKEY.face });
-  const darkSkin = new THREE.MeshLambertMaterial({ color: MONKEY.palm });
+  // Chunky, low-poly, legless monkey: faceted flat-shaded shapes, a big
+  // floating upper body, long arms. Our own twist: heart-shaped muzzle,
+  // round ears, a curly tail and a lighter chest.
+  const fur = new THREE.MeshLambertMaterial({ color: MONKEY.fur, flatShading: true });
+  const skin = new THREE.MeshLambertMaterial({ color: MONKEY.face, flatShading: true });
   const eyeMat = new THREE.MeshLambertMaterial({ color: MONKEY.eye });
+  const blob = (detail = 1) => new THREE.IcosahedronGeometry(1, detail);
   const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const gore = new THREE.MeshLambertMaterial({ color: 0x3a0606, emissive: 0x100000 });
 
   // Rest positions (root space).
-  const HEAD = V(0, 1.12, 0.08), CHEST = V(0, 0.8, 0), HIPS = V(0, 0.5, 0), NECK = V(0, 1.0, 0.04);
+  const HEAD = V(0, 1.1, 0.06), CHEST = V(0, 0.84, 0), HIPS = V(0, 0.6, 0), NECK = V(0, 1.0, 0.03);
 
   const upper = new THREE.Group();
   const lower = new THREE.Group();
   const head = new THREE.Group();
   root.add(upper, lower, head);
 
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), fur);
-  chest.scale.set(0.28, 0.24, 0.22);
+  const chest = new THREE.Mesh(blob(), fur);
+  chest.scale.set(0.3, 0.26, 0.25);
   chest.position.copy(CHEST);
   upper.add(chest);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), skin); // lighter belly patch
-  belly.scale.set(0.17, 0.17, 0.08);
-  belly.position.set(0, 0.76, 0.16);
+  const belly = new THREE.Mesh(blob(), skin); // lighter chest patch
+  belly.scale.set(0.18, 0.16, 0.08);
+  belly.position.set(0, 0.8, 0.19);
   upper.add(belly);
-  const neck = limb(fur, 0.07, 0.06);
+  const neck = limb(fur, 0.09, 0.08, 6);
   upper.add(neck);
 
-  const hips = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), fur);
-  hips.scale.set(0.24, 0.16, 0.19);
-  hips.position.copy(HIPS);
-  lower.add(hips);
-  const legs = [-1, 1].map((side) => { const l = limb(fur, 0.07, 0.055); lower.add(l); return { side, l }; });
-  const feet = legs.map(() => { const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), darkSkin); f.scale.set(1, 0.6, 1.4); lower.add(f); return f; });
+  // No legs: the body just ends in a rounded bottom (it floats on its arms).
+  const bottom = new THREE.Mesh(blob(), fur);
+  bottom.scale.set(0.25, 0.17, 0.22);
+  bottom.position.copy(HIPS);
+  lower.add(bottom);
   // Curly tail: a chain of shrinking segments.
   const tail = [];
-  for (let k = 0; k < 9; k++) { const seg = limb(fur, 0.035 - k * 0.0025, 0.032 - k * 0.0025, 6); lower.add(seg); tail.push(seg); }
+  for (let k = 0; k < 9; k++) { const seg = limb(fur, 0.035 - k * 0.0025, 0.032 - k * 0.0025, 5); lower.add(seg); tail.push(seg); }
 
-  // Monkey head: furry skull, heart-shaped tan face, big muzzle, round ears.
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), fur);
-  const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), skin);
-  mask.scale.set(0.125, 0.11, 0.07);
-  mask.position.set(0, 0.015, 0.12);
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), skin);
-  muzzle.scale.set(0.1, 0.075, 0.08);
-  muzzle.position.set(0, -0.075, 0.14);
-  const brow = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), fur);
-  brow.scale.set(0.13, 0.03, 0.05);
+  // Head: faceted skull sitting low on the shoulders, flat face plate.
+  const skull = new THREE.Mesh(blob(), fur);
+  skull.scale.set(0.18, 0.165, 0.17);
+  const mask = new THREE.Mesh(blob(), skin);
+  mask.scale.set(0.13, 0.11, 0.045);
+  mask.position.set(0, 0.01, 0.14);
+  const muzzle = new THREE.Mesh(blob(), skin);
+  muzzle.scale.set(0.095, 0.065, 0.06);
+  muzzle.position.set(0, -0.07, 0.16);
+  const brow = new THREE.Mesh(blob(0), fur);
+  brow.scale.set(0.14, 0.03, 0.05);
   brow.position.set(0, 0.075, 0.15);
   head.add(skull, mask, muzzle, brow);
-  for (const x of [-0.048, 0.048]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), eyeMat);
-    e.position.set(x, 0.025, 0.175);
+  for (const x of [-0.05, 0.05]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), eyeMat);
+    e.position.set(x, 0.022, 0.172);
+    e.scale.set(1, 1.1, 0.6);
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), shine);
-    glint.position.set(x + 0.007, 0.033, 0.195);
+    glint.position.set(x + 0.008, 0.032, 0.186);
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 4), eyeMat);
-    nostril.position.set(x * 0.35, -0.055, 0.215);
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), skin);
+    nostril.position.set(x * 0.32, -0.05, 0.218);
+    const ear = new THREE.Mesh(blob(0), skin);
     ear.scale.set(0.02, 0.055, 0.05);
-    ear.position.set(Math.sign(x) * 0.175, 0.01, 0.0);
-    const earRim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 14), fur);
+    ear.position.set(Math.sign(x) * 0.185, 0.01, 0.0);
+    const earRim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 4, 8), fur);
     earRim.rotation.y = Math.PI / 2;
     earRim.position.copy(ear.position);
     head.add(e, glint, nostril, ear, earRim);
   }
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.008, 0.01), eyeMat);
-  mouth.position.set(0, -0.11, 0.205);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.008, 0.01), eyeMat);
+  mouth.position.set(0, -0.1, 0.212);
   head.add(mouth);
   head.position.copy(HEAD);
 
   const arms = [-1, 1].map((side) => {
-    const a = limb(fur, 0.06, 0.05);
-    const hand = makeMonkeyHand(1.2);
+    const a = limb(fur, 0.075, 0.055, 6);
+    const hand = makeMonkeyHand(1.3);
     upper.add(a, hand);
     return { side, a, hand };
   });
@@ -479,15 +483,15 @@ export function makeSurvivor() {
   const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), gore);
   headStump.rotation.x = Math.PI / 2; headStump.position.set(0, -0.15, 0); headStump.visible = false;
   head.add(headStump);
-  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), gore);
-  waistTop.rotation.x = Math.PI / 2; waistTop.position.set(0, 0.62, 0); waistTop.visible = false;
+  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), gore);
+  waistTop.rotation.x = Math.PI / 2; waistTop.position.set(0, 0.71, 0); waistTop.visible = false;
   upper.add(waistTop);
-  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(0.18, 14), gore);
-  waistBottom.rotation.x = -Math.PI / 2; waistBottom.position.set(0, 0.62, 0); waistBottom.visible = false;
+  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(0.22, 14), gore);
+  waistBottom.rotation.x = -Math.PI / 2; waistBottom.position.set(0, 0.71, 0); waistBottom.visible = false;
   lower.add(waistBottom);
 
   let t = 0;
-  const sh = V(0, 0, 0), hd = V(0, 0, 0), hp = V(0, 0, 0), ft = V(0, 0, 0);
+  const sh = V(0, 0, 0), hd = V(0, 0, 0);
   const torn = { head: false, lower: false };
 
   const self = {
@@ -513,11 +517,15 @@ export function makeSurvivor() {
         root.rotation.set(0, heading.lengthSq() > 0 ? Math.atan2(heading.x, heading.z) : root.rotation.y, 0);
       }
       const moving = mode === 'walk' ? Math.min(1, speed / 1.5) : 0;
-      if (!torn.head) neck.span(NECK.clone().setY(0.92), head.position.clone().add(V(0, -0.12, 0)));
-      else neck.span(NECK.clone().setY(0.92), NECK);
+      if (!torn.head) neck.span(NECK.clone().setY(0.95), head.position.clone().add(V(0, -0.1, 0)));
+      else neck.span(NECK.clone().setY(0.95), NECK);
+      // Body bobs as the arms swing it along (no legs).
+      const bob = mode === 'walk' ? Math.abs(Math.sin(t)) * 0.06 * moving : 0;
+      upper.position.y = bob; if (!torn.lower) lower.position.y = bob;
+      if (!torn.head && mode !== 'held') head.position.y = HEAD.y + bob;
       for (const A of arms) {
         const ph = t + (A.side > 0 ? Math.PI : 0);
-        sh.set(A.side * 0.3, 0.95, 0.05);
+        sh.set(A.side * 0.31, 0.97, 0.04);
         if (mode === 'collect') hd.set(A.side * 0.15, 0.75 + Math.sin(t * 6) * 0.03, 0.4);
         else if (mode === 'held') hd.set(A.side * 0.5, 0.9 + Math.sin(ph * 1.7) * 0.25, 0.2 + Math.cos(ph) * 0.2); // flailing
         else hd.set(A.side * 0.4, 0.07 + Math.max(0, Math.cos(ph)) * 0.25 * moving, 0.35 + Math.sin(ph) * 0.45 * moving);
@@ -526,21 +534,13 @@ export function makeSurvivor() {
         A.hand.rotation.set(mode === 'walk' ? 0.6 : -0.4, Math.PI, 0); // knuckles forward
       }
       // Tail curls up behind and sways.
-      let tp = V(0, 0.45, -0.17), ang = -0.2;
+      let tp = V(0, 0.55 + (lower.position.y || 0), -0.2), ang = -0.2;
       for (let k = 0; k < tail.length; k++) {
         ang += 0.32 + (mode === 'held' ? Math.sin(t * 3 + k) * 0.3 : Math.sin(t * 0.8 + k * 0.4) * 0.06);
         const next = tp.clone().add(V(Math.sin(t * 0.6 + k * 0.5) * 0.01, Math.sin(ang) * 0.07, -Math.cos(ang) * 0.07));
         tail[k].span(tp, next);
         tp = next;
       }
-      legs.forEach(({ side, l }, i) => {
-        const ph = t + (side > 0 ? 0 : Math.PI);
-        hp.set(side * 0.1, 0.45, 0);
-        if (mode === 'held') ft.set(side * 0.15, 0.1 + Math.sin(ph * 1.3) * 0.12, Math.cos(ph) * 0.15); // kicking
-        else ft.set(side * 0.15, 0.05 + Math.max(0, Math.sin(ph)) * 0.08 * moving, Math.cos(ph) * 0.15 * moving);
-        l.span(hp, ft);
-        feet[i].position.copy(ft);
-      });
     },
 
     // Hang the survivor from a hand at its chest; it wriggles.
