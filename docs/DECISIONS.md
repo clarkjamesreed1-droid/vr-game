@@ -19,3 +19,4 @@
 | 2026-12-15 | Scrolls = ceil(survivors × 1.5); monster not counted | User decision |
 | 2026-12-15 | Collect a scroll: grab with left or right index trigger, it vanishes after 3 s held, shared counter "found / total" shown | User decision; 3 s hold adds risk |
 | 2026-12-15 | Height recalibration must move off the triggers (triggers now = grab) | Avoid control conflict; new binding chosen at M2 build |
+| 2026-12-15 | Scroll spots: random each round from a larger set, incl. hard-to-reach high ledges | Fixed map stays fresh; rewards movement skill |
