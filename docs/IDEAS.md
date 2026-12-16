@@ -50,3 +50,6 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 - Monsters have **health**. Draft numbers (to tune): level 1 = 100 HP;
   rock = 10 damage, crowbar = 30, shotgun = 25 per shot; higher levels have
   more health.
+- **Players:** solo **or** with friends, **up to 5 players** (shared score;
+  when one dies the others keep going). Needs the multiplayer code upgraded
+  from 2 players to 5 (host + up to 4 guests); Be the Monster benefits too.
