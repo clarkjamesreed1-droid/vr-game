@@ -43,3 +43,4 @@
 | 2026-12-16 | Be the Monster lobby **4× bigger** (16×16 m floor, 4.5 m tall, bigger posters, some old furniture) | User request |
 | 2026-12-16 | New map **Santa's Workshop**: 2 floors (19×15 cells each, 3.2 m per floor), staircases, Christmas trees, presents, workbenches; voted on like Backrooms. Map format gains `floors`, stairs and holes; the AI pathfinding works across floors | User request ("2 floors so it's not too big") |
 | 2026-12-16 | **Blackouts**: at every full minute of a round the lights go completely out for 8 s; the monster sees survivor markers and survivors see monster markers, through walls. Timed from the round clock so both players' blackouts line up | User request |
+| 2026-12-16 | **Jump scare** on being caught or grabbed: monster face lunges at the camera for ~1.5 s with strobe, shake, rumble and a synthesized scream (no audio files), then black. Plays once per round, timed in game time so "YOU DIED" waits until it ends | User request |

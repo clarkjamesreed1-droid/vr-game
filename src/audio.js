@@ -76,6 +76,60 @@ export class Sound {
   }
 
   // Death scream: noise burst + falling howl.
+  // Jump-scare scream: a loud, shrieking, high-pitched howl (about 1.6 s).
+  // Several detuned saw waves with a fast wobble, a pitch that climbs then
+  // cracks, a hiss of noise and some distortion. Goes straight to your ears
+  // (not positional) and through a limiter so it's loud but not clipped.
+  scream() {
+    const ctx = this.ctx, t = ctx.currentTime, D = 1.6;
+    const out = ctx.createDynamicsCompressor();
+    out.threshold.value = -6; out.ratio.value = 12; out.attack.value = 0.002; out.release.value = 0.1;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, t);
+    master.gain.exponentialRampToValueAtTime(1.0, t + 0.02);
+    master.gain.setValueAtTime(1.0, t + D - 0.35);
+    master.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 511.5) - 1; curve[i] = Math.tanh(x * 4); }
+    shaper.curve = curve;
+    shaper.connect(master).connect(out).connect(this.listener.getInput());
+    // Wobble shared by the voices (a frantic, warbling shriek).
+    const lfo = ctx.createOscillator();
+    lfo.frequency.setValueAtTime(18, t); lfo.frequency.linearRampToValueAtTime(34, t + D);
+    const lfoAmt = ctx.createGain(); lfoAmt.gain.value = 90;
+    lfo.connect(lfoAmt);
+    for (const [base, vol] of [[1250, 0.35], [1890, 0.3], [2600, 0.22], [940, 0.25]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(base * 0.75, t);
+      o.frequency.exponentialRampToValueAtTime(base * 1.25, t + 0.25);   // rising shriek
+      o.frequency.exponentialRampToValueAtTime(base * 1.05, t + 0.9);
+      o.frequency.exponentialRampToValueAtTime(base * 1.4, t + D);       // voice cracks upward
+      o.detune.value = (Math.random() - 0.5) * 40;
+      lfoAmt.connect(o.frequency);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = base * 1.3; bp.Q.value = 0.8;
+      const g = ctx.createGain(); g.gain.value = vol;
+      o.connect(bp).connect(g).connect(shaper);
+      o.start(t); o.stop(t + D + 0.05);
+    }
+    // Breathy hiss.
+    const sr = ctx.sampleRate, buf = ctx.createBuffer(1, Math.ceil(sr * D), sr), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const n = ctx.createBufferSource(); n.buffer = buf;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3500;
+    const ng = ctx.createGain(); ng.gain.value = 0.35;
+    n.connect(hp).connect(ng).connect(shaper);
+    n.start(t);
+    lfo.start(t); lfo.stop(t + D + 0.05);
+    // A low thump at the very start.
+    const k = ctx.createOscillator(); k.type = 'sine';
+    k.frequency.setValueAtTime(120, t); k.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+    const kg = ctx.createGain(); kg.gain.setValueAtTime(0.9, t); kg.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    k.connect(kg).connect(out);
+    k.start(t); k.stop(t + 0.35);
+  }
+
   screech() {
     const t = this.ctx.currentTime;
     const sr = this.ctx.sampleRate;

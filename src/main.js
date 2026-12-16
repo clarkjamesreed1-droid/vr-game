@@ -24,7 +24,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Santa workshop + blackouts - build 14';
+export const BUILD = 'Jump scare - build 15';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -172,9 +172,7 @@ net.on('escaped', () => { if (gameState === 'round') handleEvents(round.escaped(
 net.on('grabbed', () => {
   if (gameState !== 'round' || role !== 'survivor') return;
   beingHeld = true;
-  pulseBoth(1, 300);
-  sound.screech();
-  hud.announce(['THE MONSTER GOT YOU!'], 2, '#ff3030');
+  jumpScare();
 });
 net.on('dropped', () => { beingHeld = false; loco.velocity.set(0, 0, 0); });
 net.on('killed', (m) => {
@@ -326,6 +324,58 @@ let deathFade = 0;
 let killHow = '';            // 'head' | 'half' | 'touch'
 const gore = TEST_ROOM ? null : new Gore(scene, allColliders());
 
+// ---- Jump scare -------------------------------------------------------------------
+// When the monster gets you: its face lunges into your view, shaking, with
+// strobing light and a loud, high-pitched scream, then cut to black.
+// Built up front (hidden) so it doesn't stutter when it happens.
+const SCARE_TIME = 1.8;
+const scare = { t: -1, done: false, after: null, model: TEST_ROOM ? null : makePaleMonster(1) };
+const scareLight = new THREE.PointLight(0xffffff, 0, 3);
+scareLight.position.set(0, 0.25, 0.1);
+camera.add(scareLight);
+if (scare.model) { scare.model.root.visible = false; camera.add(scare.model.root); }
+const _scarePos = new THREE.Vector3(), _scareHead = new THREE.Vector3(0, 0, 1); // facing you
+const _claw = [new THREE.Vector3(), new THREE.Vector3()];
+function jumpScare() {
+  if (!scare.model || scare.t >= 0 || scare.done) return;
+  scare.done = true; // once per round
+  scare.t = 0;
+  scare.model.root.visible = true;
+  sound.scream();
+  pulseBoth(1, 1600);
+}
+function updateScare(dt) {
+  if (scare.t < 0) return false;
+  scare.t += dt;
+  const t = scare.t, m = scare.model;
+  // Lunge in fast, then hold right in your face, shaking violently.
+  const d = t < 0.15 ? 1.7 - 1.3 * (t / 0.15) ** 2 : 0.4 + Math.sin(t * 11) * 0.03;
+  const shake = t > 0.1 && t < 1.45 ? 0.04 : 0.005;
+  // Root placed so the monster's eyes are right in front of yours.
+  _scarePos.set((Math.random() - 0.5) * shake, -0.68 + (Math.random() - 0.5) * shake, -d - 0.4);
+  hud.banner.visible = false;
+  m.update(dt * 4, _scarePos, _scareHead, 3);
+  m.root.rotation.z = (Math.random() - 0.5) * shake * 4;
+  // Claws reach for both sides of your head.
+  _claw[0].set(-0.3, -0.05, -0.3); _claw[1].set(0.3, -0.05, -0.3);
+  m.reach(_claw.map((c) => camera.localToWorld(c.clone())));
+  // Strobe light + red flashes, then black.
+  const strobe = Math.floor(t * 16) % 2 === 0;
+  scareLight.intensity = t < 1.45 ? (strobe ? 6 : 0.6) : 0;
+  if (t < 1.45) { deathFx.material.color.setHex(0x8a0000); deathFx.material.opacity = t > 0.15 && !strobe ? 0.35 : 0; }
+  else { deathFx.material.color.setHex(0x000000); deathFx.material.opacity = 1; m.root.visible = false; }
+  if (t > SCARE_TIME) {
+    scare.t = -1;
+    m.root.visible = false;
+    scareLight.intensity = 0;
+    deathFx.material.color.setHex(0x8a0000);
+    deathFade = 1;
+    scare.after?.();
+    scare.after = null;
+  }
+  return true;
+}
+
 // Grabbing (when you are the monster).
 const RIP_DISTANCE = 0.35;   // pull a part this far from where you grabbed it
 const grab = { hold: -1, pull: -1, part: null, grabPoint: new THREE.Vector3(), carried: [], prey: null };
@@ -408,6 +458,7 @@ function clearAI() {
   gore?.clear();
   frozenAt = null;
   beingHeld = false;
+  scare.done = false;
   for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
   world.setBlackout?.(false);
   remote.dead = remote.held = false;
@@ -536,9 +587,8 @@ function killSurvivor(how = 'touch') {
   if (!ev.length) return;
   killHow = how;
   if (role === 'survivor') {
-    sound.screech();
-    pulseBoth(1, 600);
-    deathFade = 1;
+    jumpScare();
+    if (scare.t < 0) deathFade = 1; // (already scared when grabbed)
     loco.velocity.set(0, 0, 0);
   } else {
     sound.screech();
@@ -607,7 +657,10 @@ function handleEvents(events) {
         sound.stopSiren();
         world.setMode('dark');
         if (role === 'monster') hud.announce([killHow === 'head' ? 'YOU TORE THEIR HEAD OFF' : killHow === 'half' ? 'YOU RIPPED THEM IN HALF' : 'YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
-        else hud.announce(['YOU DIED', 'Back to the lobby...'], 4, '#ff3030');
+        else {
+          const died = () => hud.announce(['YOU DIED', 'Back to the lobby...'], 3, '#ff3030');
+          if (scare.t >= 0) scare.after = died; else died(); // after the jump scare
+        }
         break;
       case 'over':
         goLobby();
@@ -999,7 +1052,7 @@ function frame(time) {
   if (!wristLines && net.status === 'waiting') wristLines = ['ROOM CODE', net.code];
 
   if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
-  deathFx.material.opacity = deathFade * 0.85;
+  if (!updateScare(dt)) deathFx.material.opacity = deathFade * 0.85;
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
   hub?.tick(t);
@@ -1033,4 +1086,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };
+window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };
