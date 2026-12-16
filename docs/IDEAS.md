@@ -19,7 +19,9 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 - Very hard to last any time at all. **Your score = how long you survive.**
 - You bring **one item from the lobby** to help you survive.
 - Monsters get **harder / faster the longer you last** (and maybe more of them).
-- Setting: a **post-apocalyptic abandoned building**.
+- Setting: a **post-apocalyptic abandoned hospital, 8 floors tall** (long
+  hallways, patient rooms, flipped beds and wheelchairs, operating rooms,
+  rubble and collapsed floors, broken stairwells, flickering lights).
 - **Items spawn around the map** that help you, but you have to go find them,
   so just hiding isn't a winning strategy.
 - **Monster levels:** you can kill monsters. Every time you kill one, it
