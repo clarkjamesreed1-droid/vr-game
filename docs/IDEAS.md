@@ -43,6 +43,8 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
   - **Noise maker:** throw it; every monster goes after the sound for a few seconds.
   - **Strong arm:** your throws hit twice as hard.
   - **Low-tier shotgun:** each shot takes **25 health** off a monster.
+    **Unlimited shells, but you must pump it** between shots (pump with
+    your other hand), so there's a slow reload.
 - Monsters have **health**. Draft numbers (to tune): level 1 = 100 HP;
   rock = 10 damage, crowbar = 30, shotgun = 25 per shot; higher levels have
   more health.
