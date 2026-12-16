@@ -30,3 +30,7 @@ Build 13: huge factory hub (machines, crates, catwalk, furnace, forklift) with a
 Build 14: the Be the Monster lobby is 4x bigger (16x16 m, bigger posters, old furniture). New map **Santa's Workshop** (`src/maps/workshop.js`): two floors joined by staircases (maps can now have `floors: [...]`, stairs `^ v < >`, holes `~`, trees `T`); the AI walks up and down stairs. Every minute of a round there's an 8-second **blackout**: pitch black, and the monster and survivors see glowing markers on each other through walls.
 
 Build 15: **jump scare** when the monster gets you (AI touch kill, or a friend monster grabbing you): the pale monster lunges into your face with a strobing light, red flash, screen shake, controller rumble and a loud synthesized high-pitched scream (`Sound.scream()` in `src/audio.js`), then cuts to black and "YOU DIED".
+
+Build 16: every Be the Monster map is **3x bigger**. Each map file still holds one hand-drawn section; `src/maps/expand.js` joins three flipped copies into an L shape (shared walls get doorways, one monster spawn, one gate).
+
+Build 17: **The Atrium** in the Backrooms (`src/maps/atrium.js`) fills the empty corner of the L: a wide hallway from the maze leads to one giant room, three floors tall. The upper floors are not real floors, just balconies around the walls and catwalk bridges over the drop, joined by staircases (stairs now work between any floors). The other way out: a door off the first balcony, down a staircase, into another part of the maze. Layout characters added: `%` sealed ceiling, `@` outside the building.
