@@ -67,6 +67,7 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 - **Getting in (flow):**
   1. Walk through the blast door -> teleported to an **abandoned subway
      station** (spawn point). **Two old subway trains**, one on each side.
+     Both go to the same game (two so players can spread out).
   2. Step into a train -> **10 seconds to change your mind** (step back out).
   3. Then everyone on board is teleported to the **item room**: well-lit,
      **one giant poster** on a wall showing the items. Players have
