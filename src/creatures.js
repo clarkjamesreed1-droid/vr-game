@@ -90,63 +90,78 @@ export function makeClawHand(scale = 1) {
 // face with slanted eye holes and glowing white eyes, pale ear discs and
 // chest patch, and a faint purple aura of rising embers.
 const MONKEY = { mask: 0xb9b3be, socket: 0x050407 };
-let _monkeyMats;
-export function monkeyMaterials() {
-  if (_monkeyMats) return _monkeyMats;
+
+// Colours you can pick at the computer: fur colour + glowing crack colour.
+export const MONKEY_COLORS = [
+  { name: 'SHADOW', fur: '#16121c', crack: '#b45cff' },
+  { name: 'CRIMSON', fur: '#4a0c0c', crack: '#ff6a3a' },
+  { name: 'OCEAN', fur: '#0e2448', crack: '#4ae0ff' },
+  { name: 'TOXIC', fur: '#16380f', crack: '#b6ff3a' },
+  { name: 'GOLD', fur: '#5a3e0c', crack: '#fff07a' },
+  { name: 'BUBBLEGUM', fur: '#6a2050', crack: '#ff8ae0' },
+  { name: 'GHOST', fur: '#77778a', crack: '#ffffff' },
+  { name: 'EMBER', fur: '#2a1a12', crack: '#ff9a20' },
+];
+export const colorIndex = (i) => ((Number(i) % MONKEY_COLORS.length) + MONKEY_COLORS.length) % MONKEY_COLORS.length || 0;
+
+const _monkeyMats = new Map();
+export function monkeyMaterials(ci = 0) {
+  ci = colorIndex(ci);
+  if (_monkeyMats.has(ci)) return _monkeyMats.get(ci);
+  const col = MONKEY_COLORS[ci];
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#16121c'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = col.fur; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 900; i++) { // subtle fur grain
-    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '60,45,80'},${Math.random() * 0.25})`;
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.12})`;
     g.fillRect(Math.random() * 256, Math.random() * 256, 1, 3 + Math.random() * 5);
   }
-  // Glowing cracks: jagged branching lines.
-  g.strokeStyle = '#b45cff'; g.lineCap = 'round'; g.shadowColor = '#9a40ff'; g.shadowBlur = 6;
-  for (let i = 0; i < 7; i++) {
-    let x = Math.random() * 256, y = Math.random() * 256;
-    g.lineWidth = 2 + Math.random() * 2.5;
-    g.beginPath(); g.moveTo(x, y);
-    for (let k = 0; k < 7; k++) {
-      x += (Math.random() - 0.5) * 50; y += 12 + Math.random() * 25;
-      g.lineTo(x, y);
-      if (Math.random() < 0.3) { // branch
-        g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 40, y + Math.random() * 20); g.moveTo(x, y);
-      }
-    }
-    g.stroke();
-  }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  // Emission only where the cracks are (dark fur doesn't glow).
+  // Glowing cracks: jagged branching lines, drawn on both the colour map and
+  // the emissive map (so only the cracks glow).
   const ec = document.createElement('canvas');
   ec.width = ec.height = 256;
   const eg = ec.getContext('2d');
   eg.fillStyle = '#000'; eg.fillRect(0, 0, 256, 256);
-  eg.globalCompositeOperation = 'lighter';
-  const d = g.getImageData(0, 0, 256, 256).data;
-  const img = eg.getImageData(0, 0, 256, 256);
-  for (let i = 0; i < d.length; i += 4) {
-    const purple = d[i + 2] > 120 && d[i + 2] > d[i + 1] + 40;
-    img.data[i] = purple ? d[i] : 0; img.data[i + 1] = purple ? d[i + 1] : 0; img.data[i + 2] = purple ? d[i + 2] : 0; img.data[i + 3] = 255;
+  const paths = [];
+  for (let i = 0; i < 7; i++) {
+    let x = Math.random() * 256, y = Math.random() * 256;
+    const pts = [[x, y, false]];
+    for (let k = 0; k < 7; k++) {
+      x += (Math.random() - 0.5) * 50; y += 12 + Math.random() * 25;
+      pts.push([x, y, false]);
+      if (Math.random() < 0.3) pts.push([x + (Math.random() - 0.5) * 40, y + Math.random() * 20, true]);
+    }
+    paths.push({ pts, w: 2 + Math.random() * 2.5 });
   }
-  eg.putImageData(img, 0, 0);
-  const emissiveMap = new THREE.CanvasTexture(ec);
-  emissiveMap.colorSpace = THREE.SRGBColorSpace;
-  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
-  _monkeyMats = {
-    fur: new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap, emissiveIntensity: 1.2, flatShading: true }),
+  for (const ctx of [g, eg]) {
+    ctx.strokeStyle = col.crack; ctx.lineCap = 'round'; ctx.shadowColor = col.crack; ctx.shadowBlur = 6;
+    for (const { pts, w } of paths) {
+      ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      let last = pts[0];
+      for (const p of pts.slice(1)) {
+        if (p[2]) { ctx.lineTo(p[0], p[1]); ctx.moveTo(last[0], last[1]); } // branch, then back
+        else { ctx.lineTo(p[0], p[1]); last = p; }
+      }
+      ctx.stroke();
+    }
+  }
+  const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  const mats = {
+    fur: new THREE.MeshLambertMaterial({ map: tex(c), emissive: 0xffffff, emissiveMap: tex(ec), emissiveIntensity: 1.2, flatShading: true }),
     mask: new THREE.MeshLambertMaterial({ color: MONKEY.mask, flatShading: true }),
     socket: new THREE.MeshBasicMaterial({ color: MONKEY.socket }),
     eye: new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
+    crack: new THREE.Color(col.crack),
   };
-  return _monkeyMats;
+  _monkeyMats.set(ci, mats);
+  return mats;
 }
 
-// Make the purple cracks pulse (call once per frame).
+// Make the glowing cracks pulse (call once per frame).
 export function pulseMonkeyGlow(t) {
-  if (_monkeyMats) _monkeyMats.fur.emissiveIntensity = 1.0 + 0.45 * Math.sin(t * 2.2) + 0.15 * Math.sin(t * 7.3);
+  for (const m of _monkeyMats.values()) m.fur.emissiveIntensity = 1.0 + 0.45 * Math.sin(t * 2.2) + 0.15 * Math.sin(t * 7.3);
 }
 
 // Purple embers drifting up around a body.
@@ -156,11 +171,11 @@ const _emberTex = (() => {
   c.width = c.height = 32;
   const g = c.getContext('2d');
   const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gr.addColorStop(0, 'rgba(230,180,255,1)'); gr.addColorStop(0.4, 'rgba(160,70,255,0.7)'); gr.addColorStop(1, 'rgba(120,40,255,0)');
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
   return new THREE.CanvasTexture(c);
 })();
-export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3) {
+export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3, color = 0xb070ff) {
   const pos = new Float32Array(count * 3);
   const life = new Float32Array(count);
   const reset = (i) => {
@@ -172,7 +187,7 @@ export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.06, map: _emberTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xb070ff,
+    size: 0.06, map: _emberTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color,
   }));
   pts.frustumCulled = false;
   pts.tick = (dt) => {
@@ -187,25 +202,23 @@ export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3) {
   return pts;
 }
 
-// A big dark monkey hand with long thick fingers. Fingers point along -Z.
-export function makeMonkeyHand(scale = 1) {
-  const { fur } = monkeyMaterials();
+// A big monkey hand with three long, thick fingers. Fingers point along -Z.
+export function makeMonkeyHand(scale = 1, ci = 0) {
+  const { fur } = monkeyMaterials(ci);
   const g = new THREE.Group();
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.035, 0.09), fur);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.038, 0.09), fur);
   g.add(palm);
   const finger = (x, len, angle) => {
-    const f = limb(fur, 0.017, 0.014, 5);
+    const f = limb(fur, 0.021, 0.017, 5);
     const tip = V(x + Math.sin(angle) * len, -0.015, -0.04 - Math.cos(angle) * len);
     f.span(V(x, 0, -0.035), tip);
-    const knuckle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.015, 0), fur);
+    const knuckle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.019, 0), fur);
     knuckle.position.copy(tip);
     g.add(f, knuckle);
   };
-  finger(-0.029, 0.1, -0.1);
-  finger(-0.01, 0.11, -0.03);
-  finger(0.01, 0.11, 0.03);
-  finger(0.029, 0.095, 0.1);
-  finger(0.046, 0.065, 0.9); // thumb
+  finger(-0.028, 0.105, -0.12);
+  finger(0, 0.115, 0);
+  finger(0.028, 0.105, 0.12);
   g.scale.setScalar(scale);
   return g;
 }
@@ -268,12 +281,13 @@ function mergeStatic(group) {
   for (const [mat, list] of byMat) group.add(new THREE.Mesh(mergeGeometries(list), mat));
 }
 
-export function makePaleMonster() {
+export function makePaleMonster(size = 1) {
   mats();
   const skin = realSkin();
   const bone = new THREE.MeshLambertMaterial({ color: 0xc4bfc6, bumpMap: skin.bumpMap, bumpScale: 1.5 });
   const shadow = new THREE.MeshLambertMaterial({ color: 0x4a4450 });
   const root = new THREE.Group();   // floor position + facing
+  root.scale.setScalar(size);
   const body = new THREE.Group();   // lunges/bobs while crawling
   root.add(body);
   const bodyStatic = new THREE.Group(); // merged after building
@@ -451,7 +465,8 @@ export function makePaleMonster() {
   const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0);
   return {
     root,
-    radius: 0.6,
+    radius: 0.6 * size,
+    size,
     update(dt, pos, heading, speed) {
       t += dt * (1.2 + speed * 2.2);
       root.position.copy(pos);
@@ -506,12 +521,13 @@ export function makePaleMonster() {
 }
 
 // ---- Survivor (tearable) -------------------------------------------------
-export function makeSurvivor() {
+export function makeSurvivor(ci = 0, size = 1) {
   const root = new THREE.Group();
+  root.scale.setScalar(size);
   // Black, low-poly, legless monkey with glowing purple cracks, a pale grey
   // mask face with slanted eye holes and glowing white eyes, pale ear discs
   // and chest patch, and purple embers drifting up around it.
-  const M = monkeyMaterials();
+  const M = monkeyMaterials(ci);
   const fur = M.fur;
   const pale = M.mask;
   const blob = (detail = 1) => new THREE.IcosahedronGeometry(1, detail);
@@ -537,7 +553,7 @@ export function makeSurvivor() {
   upper.add(patch);
   const neck = limb(fur, 0.09, 0.08, 6);
   upper.add(neck);
-  const aura = makeAura(40, 0.42, 1.0, 0.35);
+  const aura = makeAura(40, 0.42, 1.0, 0.35, M.crack);
   upper.add(aura);
 
   // No legs: the body just ends in a rounded bottom (it floats on its arms).
@@ -583,7 +599,7 @@ export function makeSurvivor() {
 
   const arms = [-1, 1].map((side) => {
     const a = limb(fur, 0.075, 0.055, 6);
-    const hand = makeMonkeyHand(1.3);
+    const hand = makeMonkeyHand(1.3, ci);
     upper.add(a, hand);
     return { side, a, hand };
   });
@@ -608,7 +624,8 @@ export function makeSurvivor() {
 
   const self = {
     root,
-    radius: 0.35,
+    radius: 0.35 * size,
+    size,
     torn,
     parts: { head, upper, lower },
     rest: { head: HEAD, chest: CHEST, hips: HIPS },
@@ -667,7 +684,7 @@ export function makeSurvivor() {
       // Wriggle around the point you're holding (its chest), not its feet.
       root.rotation.set(Math.sin(t * 0.8) * 0.15, yaw, Math.sin(t * 1.1) * 0.18);
       root.updateMatrix();
-      const chestOffset = CHEST.clone().applyQuaternion(root.quaternion);
+      const chestOffset = CHEST.clone().multiplyScalar(size).applyQuaternion(root.quaternion);
       root.position.copy(handWorld).sub(chestOffset);
     },
 

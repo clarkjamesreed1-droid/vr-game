@@ -62,6 +62,7 @@ export function buildMap(scene, def) {
   const spawns = [];
   const scrollSpots = [];
   let exit = null;
+  let gateCell = null;
 
   for (let y = 0; y < h; y++) {
     // Merge runs of wall cells in a row into one long box.
@@ -81,6 +82,7 @@ export function buildMap(scene, def) {
       const px = cellX(x), pz = cellZ(y);
       if (ch === 'P') spawns.push(new THREE.Vector3(px, 0, pz));
       if (ch === 'S') exit = new THREE.Vector3(px, 0, pz);
+      if (ch === 'G') gateCell = { x, y, pos: new THREE.Vector3(px, 0, pz) };
       if (ch === 's') scrollSpots.push({ pos: new THREE.Vector3(px, 0, pz), high: false });
       if (ch === 'h') {
         const m = 0.15;
@@ -154,19 +156,9 @@ export function buildMap(scene, def) {
   });
   scene.add(panels);
 
-  // Exit marker at the monster's spawn: dim until the alarm, then pulsing.
-  const exitGroup = new THREE.Group();
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x401010, transparent: true, opacity: 0.8 });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 40), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.01;
-  exitGroup.add(ring);
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0x40ff60, transparent: true, opacity: 0, depthWrite: false });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, WH, 24, 1, true), beamMat);
-  beam.position.y = WH / 2;
-  exitGroup.add(beam);
-  exitGroup.position.copy(exit);
-  scene.add(exitGroup);
+  // The escape gate: a huge barred gate in the outer wall with a corridor
+  // to daylight behind it. It rumbles open when all scrolls are found.
+  const gate = buildGate(scene, colliders, gateCell, { w, h, cs, WH });
 
   // Lighting + fog.
   const hemi = new THREE.HemisphereLight(0xfff3c4, 0x4a4020, 2.0);
@@ -194,27 +186,140 @@ export function buildMap(scene, def) {
       hemi.color.copy(red); ambient.color.copy(red);
       hemi.intensity = 1.6 * pulse; ambient.intensity = 0.3 * pulse;
       panelMat.color.setHex(C.alarm).multiplyScalar(0.4 + 0.6 * pulse);
-      ringMat.color.setHex(0x40ff60);
-      beamMat.opacity = 0.15 + 0.15 * pulse;
       scene.fog.color.setHex(0x1a0505);
     } else {
       const dark = mode === 'dark' ? 0.15 : 1;
       hemi.color.copy(warm); ambient.color.setHex(0xfff0c0);
       hemi.intensity = 2.0 * k * dark; ambient.intensity = 0.45 * k * dark;
       panelMat.color.setHex(k * dark > 0.5 ? C.lightOn : C.lightOff);
-      ringMat.color.setHex(0x401010);
-      beamMat.opacity = 0;
       scene.fog.color.copy(fogColor);
     }
     scene.background.copy(scene.fog.color);
+    gate.tick(t, mode);
   }
 
   return {
     colliders,
     spawns,
     scrollSpots,
-    exit,
+    exit,              // monster spawn
+    monsterSpawn: exit,
+    gate,
     tick,
-    setMode(m) { mode = m; },
+    setMode(m) {
+      mode = m;
+      if (m === 'alarm') gate.open();
+      if (m === 'normal') gate.close();
+    },
+  };
+}
+
+// ---- Escape gate ---------------------------------------------------------------
+function hazardTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d8b018'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#161410';
+  for (let k = -128; k < 256; k += 40) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 20, 0); g.lineTo(k + 148, 128); g.lineTo(k + 128, 128); g.fill(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function buildGate(scene, colliders, cell, { w, h, cs, WH }) {
+  const out = cell.y === h - 1 ? new THREE.Vector3(0, 0, 1) : cell.y === 0 ? new THREE.Vector3(0, 0, -1)
+    : cell.x === 0 ? new THREE.Vector3(-1, 0, 0) : new THREE.Vector3(1, 0, 0);
+  const root = new THREE.Group(); // local +Z = outward, x = across the opening
+  root.position.copy(cell.pos);
+  root.rotation.y = Math.atan2(out.x, out.z);
+  scene.add(root);
+  root.updateMatrixWorld(true);
+  const solid = (x0, y0, z0, x1, y1, z1) => {
+    const b = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)).applyMatrix4(root.matrixWorld);
+    const c = { min: b.min, max: b.max };
+    colliders.push(c);
+    return c;
+  };
+  const add = (geo, mat, x, y, z, parent = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const half = cs / 2;
+  const hazard = new THREE.MeshLambertMaterial({ map: hazardTexture() });
+  const steel = new THREE.MeshLambertMaterial({ color: 0x3a3836 });
+  const rust = new THREE.MeshLambertMaterial({ color: 0x5a3018 });
+
+  // Hazard-striped frame sticking out into the room.
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.35, WH, 0.5), hazard, sx * (half + 0.05), WH / 2, -half - 0.1);
+  add(new THREE.BoxGeometry(cs + 0.8, 0.45, 0.5), hazard, 0, WH - 0.22, -half - 0.1);
+  for (const sx of [-1, 1]) solid(sx * half - 0.13 + (sx > 0 ? 0 : -0.1), 0, -half - 0.35, sx * half + 0.13 + (sx > 0 ? 0.1 : 0), WH, -half + 0.15);
+  // Red warning lamps + EXIT sign above.
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0x400808 });
+  for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.11, 10, 8), lampMat, sx * (half - 0.15), WH - 0.55, -half - 0.38);
+  const sc = document.createElement('canvas');
+  sc.width = 256; sc.height = 96;
+  const sg = sc.getContext('2d');
+  sg.fillStyle = '#0a2a10'; sg.fillRect(0, 0, 256, 96);
+  sg.fillStyle = '#50ff70'; sg.font = 'bold 72px sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('EXIT', 128, 52);
+  const signTex = new THREE.CanvasTexture(sc); signTex.colorSpace = THREE.SRGBColorSpace;
+  const sign = add(new THREE.PlaneGeometry(0.8, 0.3), new THREE.MeshBasicMaterial({ map: signTex }), 0, WH - 0.62, -half - 0.36);
+  sign.rotation.y = Math.PI;
+
+  // The gate itself: thick bars + cross beams, slides up into the ceiling.
+  const gate = new THREE.Group();
+  gate.position.z = 0;
+  root.add(gate);
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const x = -half + 0.08 + (i * (cs - 0.16)) / (n - 1);
+    add(new THREE.CylinderGeometry(0.045, 0.045, WH, 8), rust, x, WH / 2, 0, gate);
+    add(new THREE.ConeGeometry(0.06, 0.16, 8), rust, x, 0.02, 0, gate).rotation.x = Math.PI; // spikes at the bottom
+  }
+  for (const y of [0.5, 1.5, 2.5]) add(new THREE.BoxGeometry(cs, 0.12, 0.12), steel, 0, y, 0, gate);
+  const gateCollider = solid(-half, 0, -0.12, half, WH, 0.12);
+  const closedBox = { min: gateCollider.min.clone(), max: gateCollider.max.clone() };
+
+  // Corridor to daylight behind the gate (3 cells long).
+  const L = cs * 3;
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x6a6450 });
+  add(new THREE.BoxGeometry(cs, 0.1, L), new THREE.MeshLambertMaterial({ color: 0x4a4436 }), 0, -0.05, half + L / 2);
+  add(new THREE.BoxGeometry(cs, 0.1, L), wallMat, 0, WH + 0.05, half + L / 2);
+  solid(-half, -1, half, half, 0, half + L);
+  solid(-half, WH, half, half, WH + 0.5, half + L);
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.2, WH, L), wallMat, sx * (half + 0.1), WH / 2, half + L / 2);
+    solid(sx > 0 ? half : -half - 0.2, 0, half, sx > 0 ? half + 0.2 : -half, WH, half + L);
+  }
+  solid(-half, 0, half + L, half, WH, half + L + 0.2);
+  const daylight = new THREE.MeshBasicMaterial({ color: 0x222222, fog: false });
+  add(new THREE.PlaneGeometry(cs, WH), daylight, 0, WH / 2, half + L - 0.01).rotation.y = Math.PI;
+
+  let opening = false, lift = 0, openedAt = -1;
+  return {
+    pos: cell.pos.clone(),
+    out,
+    get isOpen() { return lift > 1.9; },
+    open() { opening = true; },
+    close() {
+      opening = false; lift = 0; openedAt = -1; gate.position.y = 0;
+      gateCollider.min.copy(closedBox.min); gateCollider.max.copy(closedBox.max);
+    },
+    // Has this point gone through the open gate (into the corridor)?
+    isPast(p) {
+      const dx = p.x - cell.pos.x, dz = p.z - cell.pos.z;
+      const along = dx * out.x + dz * out.z, across = Math.abs(dx * out.z - dz * out.x);
+      return lift > 1.9 && along > 0.25 && across < half + 0.3;
+    },
+    tick(t, mode) {
+      if (opening) { // slow, heavy start; fully open after about 5 s
+        if (openedAt < 0) openedAt = t;
+        const e = t - openedAt;
+        lift = Math.min(WH - 0.25, 0.06 * e * e + 0.15 * e);
+      }
+      gate.position.y = lift + (opening && lift < WH - 0.25 ? Math.sin(t * 40) * 0.01 : 0);
+      if (lift > 1.9) { gateCollider.min.y = -100; gateCollider.max.y = -99; } // open: walk through
+      const on = mode === 'alarm' && Math.sin(t * 8) > 0;
+      lampMat.color.setHex(on ? 0xff2010 : 0x400808);
+      daylight.color.setHex(opening ? 0xfff8e0 : 0x222222);
+    },
   };
 }

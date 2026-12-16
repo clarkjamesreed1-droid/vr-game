@@ -1,15 +1,16 @@
 // Backrooms 1: the first hand-editable HUSH map.
 //
-// Each character is one 1.5 m x 1.5 m cell:
+// Each character is one 1.65 m x 1.65 m cell:
 //   #  wall (full height)          .  floor
-//   S  monster spawn = escape exit P  survivor spawn point
+//   S  monster spawn               P  survivor spawn point
+//   G  the big escape gate (in the outer wall; opens when all scrolls are found)
 //   s  scroll spot on the floor    h  high ledge (1.7 m box) with a scroll spot on top
 //   b  low crate (0.8 m), good for cover and climbing
 // Edit freely: keep the outer border as '#'.
 export default {
   name: 'Backrooms 1',
-  cellSize: 1.5,
-  wallHeight: 3.0,
+  cellSize: 1.65,   // 10% bigger than the first version (1.5)
+  wallHeight: 3.3,
   ledgeHeight: 1.7,
   crateHeight: 0.8,
   layout: `
@@ -45,6 +46,6 @@ export default {
 #........s.........#......#...P.#
 #.P........P..s....#............#
 #......#.....#.....#.s..........#
-#################################
+########################G########
 `,
 };

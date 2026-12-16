@@ -217,7 +217,7 @@ export function buildLobby(scene) {
   // friend's room code to join them, or host your own room.
   const TERM_X = 2.4;
   const terminal = buildTerminal(group, new THREE.Vector3(TERM_X, 0, HALF), Math.PI);
-  box(TERM_X - 0.55, 0, HALF - 0.62, TERM_X + 0.55, 0.52, HALF); // desk
+  colliders.push(terminal.deskCollider());
 
   return {
     colliders,

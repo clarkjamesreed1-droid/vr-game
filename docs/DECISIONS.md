@@ -32,3 +32,11 @@
 | 2026-12-16 | Survivor look: **shadow monkey** (black with glowing purple cracks, pale mask with glowing white eyes, ear discs, chest patch, ember aura), no crown, no tail. Player's own survivor arms use the same cracked black fur | User reference image |
 | 2026-12-16 | First multiplayer: **2 players peer-to-peer** with PeerJS (free public matchmaking server, WebRTC between headsets), 4-letter room code. Host runs the vote and picks roles; each side reports its own scrolls/escape; the monster's side decides grabs and kills and carries the friend's view | User wants to play with a friend now; no server to host yet |
 | 2026-12-16 | In-VR **lobby computer** (desk + CRT + poke keyboard, A–Z without I/O, DEL/HOST/JOIN/LEAVE) on the lobby's back wall, so friends can connect without leaving VR | User request |
+| 2026-12-16 | Sizes: survivors **0.95×**, monster **1.25×** (AI model, friend's model and your own view/reach when you play the monster) | User request ("make the monster bigger", "make us 5% smaller") |
+| 2026-12-16 | Monkey hands have **3 fingers** | User request |
+| 2026-12-16 | Escape is now a **big barred EXIT gate** in the outer wall (G in the map) that slowly rises when all scrolls are found, with a corridor to daylight; the monster spawn is no longer the exit | User request |
+| 2026-12-16 | Backrooms 1 is **10% bigger** (cells 1.65 m, walls 3.3 m) | User request |
+| 2026-12-16 | Respawn (A/X) works only in the hub and lobby, not during rounds | User request |
+| 2026-12-16 | Name tags: typed at the computer (NAME page). WebXR gives web pages **no access to the Meta account name**, so it can't be pulled in automatically | Platform limit |
+| 2026-12-16 | 8 monkey colours (fur + glowing cracks), picked at the computer's COLOR page, saved on the headset and sent to your friend | User request |
+| 2026-12-16 | Hub rebuilt as a huge factory (32×28 m) with climbable machinery and a catwalk, a computer, and a tunnel to a GAME MODES room with one door per mode (others "coming soon") | User request |

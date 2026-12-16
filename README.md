@@ -25,3 +25,5 @@ Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and e
 Solo play: factory hub → Be the Monster lobby + voting → 50/50 role roll → round vs AI (pale monster that kills on touch, or an AI survivor you grab, carry, and tear apart) → lobby. Add `?role=monster` or `?role=survivor` to force a role.
 
 2-player multiplayer: one player presses **HOST** and reads out the 4-letter code; the other types it and presses **JOIN**. Do it on the web page before ENTER VR, or in VR on the **old computer at the back of the lobby** (poke the keys). The host runs the vote; rounds are one monster vs one survivor (no AI). Next: more players.
+
+Build 13: huge factory hub (machines, crates, catwalk, furnace, forklift) with a tunnel to the GAME MODES room (Be the Monster + coming-soon doors); computers in the hub and the lobby (CODE / NAME / COLOR pages); name tags over your friend; 8 monkey colours; 3-finger hands; survivors 5% smaller, the monster (and you, as the monster) 25% bigger; Backrooms 10% bigger; escape through a big barred EXIT gate that rises when all scrolls are found; A/X respawn only in the hub and lobby.

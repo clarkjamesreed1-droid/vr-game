@@ -1,24 +1,27 @@
-// HUSH: the old computer at the back of the lobby. A green CRT screen and a
-// chunky keyboard you poke with your hand to HOST a room or type a friend's
-// 4-letter code and JOIN (same as the buttons on the web page).
+// HUSH: the old computers (hub + lobby). A green CRT screen and a chunky
+// keyboard you poke with your hand. Pages: CODE (HOST a room, or type a
+// friend's 4-letter code and JOIN), NAME (your name tag) and COLOR.
 import * as THREE from '../lib/three/three.module.js';
 
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I / O (codes never use them)
-const KEY = 0.085, PITCH = 0.1, COLS = 8;
+const KEY = 0.085, PITCH = 0.1, COLS = 9;
 const ROWS = [
-  ...[0, 1, 2].map((r) => CODE_LETTERS.slice(r * COLS, r * COLS + COLS).split('').map((k) => ({ k, w: 1 }))),
-  [{ k: 'DEL', w: 2 }, { k: 'HOST', w: 2 }, { k: 'JOIN', w: 2 }, { k: 'LEAVE', w: 2 }],
+  'ABCDEFGHI'.split('').map((k) => ({ k, w: 1 })),
+  'JKLMNOPQR'.split('').map((k) => ({ k, w: 1 })),
+  [...'STUVWXYZ'.split('').map((k) => ({ k, w: 1 })), { k: 'DEL', w: 1 }],
+  [{ k: 'HOST', w: 3 }, { k: 'JOIN', w: 3 }, { k: 'LEAVE', w: 3 }],
+  [{ k: 'CODE', w: 3 }, { k: 'NAME', w: 3 }, { k: 'COLOR', w: 3 }],
 ];
-const ACTION_COLORS = { DEL: '#6a4a00', HOST: '#1a6020', JOIN: '#1a4a8a', LEAVE: '#a02010' };
+const ACTION_COLORS = { DEL: '#6a4a00', HOST: '#1a6020', JOIN: '#1a4a8a', LEAVE: '#a02010', CODE: '#203040', NAME: '#203040', COLOR: '#602080' };
 
-function keyTexture(label, color) {
+function keyTexture(label, color, w) {
   const c = document.createElement('canvas');
-  c.width = label.length > 1 ? 256 : 128; c.height = 128;
+  c.width = w > 1 ? 384 : 128; c.height = 128;
   const g = c.getContext('2d');
   g.fillStyle = '#d9d2bc'; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(80,60,20,0.25)'; g.fillRect(0, c.height - 18, c.width, 18); // grime
   g.fillStyle = color || '#1a1408';
-  g.font = `bold ${label.length > 1 ? 64 : 84}px monospace`;
+  g.font = `bold ${label.length > 1 ? (w > 1 ? 64 : 44) : 84}px monospace`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(label, c.width / 2, c.height / 2 + 4);
   const t = new THREE.CanvasTexture(c);
@@ -59,7 +62,7 @@ export function buildTerminal(parent, at, rotY) {
 
   // Keyboard: a slanted board at the front edge of the desk.
   const kb = new THREE.Group();
-  kb.position.set(0, 0.6, 0.66);
+  kb.position.set(0, 0.6, 0.72);
   kb.rotation.x = -0.95; // top leans away from you (about 35 degrees from flat)
   root.add(kb);
   const boardH = ROWS.length * PITCH + 0.04;
@@ -73,7 +76,7 @@ export function buildTerminal(parent, at, rotY) {
       const width = KEY + (w - 1) * PITCH;
       const x = (col + w / 2 - COLS / 2) * PITCH;
       const y = ((ROWS.length - 1) / 2 - r) * PITCH;
-      const top = new THREE.MeshLambertMaterial({ map: keyTexture(k, ACTION_COLORS[k]) });
+      const top = new THREE.MeshLambertMaterial({ map: keyTexture(k, ACTION_COLORS[k], w) });
       const side = new THREE.MeshLambertMaterial({ color: 0xa89f84 });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, KEY, 0.03), [side, side, side, side, top, side]);
       mesh.position.set(x, y, 0.015);
@@ -88,7 +91,7 @@ export function buildTerminal(parent, at, rotY) {
   let screenKey = '';
   return {
     // Floor-space box for the desk so you can't walk through it (lobby-local).
-    box: { at, rotY, w: 1.1, d: 0.62, h: 0.52 },
+
 
     // Which key is this hand pushing into? null if none.
     keyAt(handWorld, handRadius) {
@@ -100,6 +103,13 @@ export function buildTerminal(parent, at, rotY) {
         if (Math.abs(p.x - key.x) < key.w / 2 + 0.008 && Math.abs(p.y - key.y) < KEY / 2 + 0.008) return key.k;
       }
       return null;
+    },
+
+    // World-space box around the desk, so you can't walk through it.
+    deskCollider() {
+      root.updateWorldMatrix(true, false);
+      const b = new THREE.Box3(new THREE.Vector3(-0.55, 0, 0), new THREE.Vector3(0.55, 0.52, 0.62)).applyMatrix4(root.matrixWorld);
+      return { min: b.min, max: b.max };
     },
 
     // World position of a key's top (used by automated checks).
@@ -115,15 +125,17 @@ export function buildTerminal(parent, at, rotY) {
     },
 
     // lines: [title, big middle line, status]; color for the status line.
-    show(title, big, status, statusColor = '#60ff80') {
-      const sk = [title, big, status, statusColor].join('|');
+    // swatch: optional CSS colour drawn as a big block (COLOR page).
+    show(title, big, status, statusColor = '#60ff80', swatch = null) {
+      const sk = [title, big, status, statusColor, swatch].join('|');
       if (sk === screenKey) return;
       screenKey = sk;
       const g = screenCanvas.getContext('2d');
       g.fillStyle = '#031208'; g.fillRect(0, 0, 512, 360);
       g.textAlign = 'center';
       g.fillStyle = '#60ff80'; g.font = 'bold 40px monospace'; g.fillText(title, 256, 62);
-      g.font = 'bold 96px monospace'; g.fillText(big, 256, 190);
+      if (swatch) { g.fillStyle = swatch; g.fillRect(56, 92, 400, 130); g.strokeStyle = '#60ff80'; g.lineWidth = 4; g.strokeRect(56, 92, 400, 130); g.fillStyle = '#000'; g.font = 'bold 56px monospace'; g.fillText(big, 256, 176); }
+      else { let f = 96; do { g.font = `bold ${f}px monospace`; f -= 4; } while (g.measureText(big).width > 480); g.fillText(big, 256, 190); }
       g.fillStyle = statusColor; g.font = 'bold 28px monospace';
       const words = status.split(' ');
       let line = '', y = 268;
