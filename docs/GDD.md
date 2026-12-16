@@ -37,7 +37,7 @@
 | Movement only by pushing with arms/hands; no joystick | CORE |
 | Hands attached to body, resting near floor level | CORE |
 | **Long arms**: virtual hands reach 1.35× further from the shoulder, so hands touch the floor before the body | CORE ✅ |
-| Survivors look like **chunky low-poly legless monkeys** (faceted brown fur, floats on long arms, flat face plate) with our own twist: heart-shaped muzzle, round ears, lighter chest, curly tail | CORE ✅ |
+| Survivors look like **shadow monkeys**: black low-poly legless body that floats on long arms, glowing purple cracks, pale grey skull-like mask with slanted eye holes and glowing white eyes, pale ear discs and chest patch, purple embers rising around them (no crown) | CORE ✅ |
 | Gravity; pushing off the ground launches you upward | CORE |
 | Solid collision: hands/body can't pass through floors or walls | CORE |
 | Arms can be ripped off (with controller vibration) | ADD-ON |

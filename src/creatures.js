@@ -85,36 +85,130 @@ export function makeClawHand(scale = 1) {
   return g;
 }
 
-// A monkey hand: leathery palm, short thick fingers, a fur cuff at the wrist.
-// Fingers point along -Z (like a controller).
-const MONKEY = { fur: 0x5b3a1e, face: 0xc49a6c, palm: 0x7d5a3c, eye: 0x1a0e06 };
+// ---- Monkey look -------------------------------------------------------------
+// Black low-poly fur cracked with glowing purple veins, a pale grey mask
+// face with slanted eye holes and glowing white eyes, pale ear discs and
+// chest patch, and a faint purple aura of rising embers.
+const MONKEY = { mask: 0xb9b3be, socket: 0x050407 };
+let _monkeyMats;
+export function monkeyMaterials() {
+  if (_monkeyMats) return _monkeyMats;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#16121c'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { // subtle fur grain
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '60,45,80'},${Math.random() * 0.25})`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 1, 3 + Math.random() * 5);
+  }
+  // Glowing cracks: jagged branching lines.
+  g.strokeStyle = '#b45cff'; g.lineCap = 'round'; g.shadowColor = '#9a40ff'; g.shadowBlur = 6;
+  for (let i = 0; i < 7; i++) {
+    let x = Math.random() * 256, y = Math.random() * 256;
+    g.lineWidth = 2 + Math.random() * 2.5;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 7; k++) {
+      x += (Math.random() - 0.5) * 50; y += 12 + Math.random() * 25;
+      g.lineTo(x, y);
+      if (Math.random() < 0.3) { // branch
+        g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 40, y + Math.random() * 20); g.moveTo(x, y);
+      }
+    }
+    g.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  // Emission only where the cracks are (dark fur doesn't glow).
+  const ec = document.createElement('canvas');
+  ec.width = ec.height = 256;
+  const eg = ec.getContext('2d');
+  eg.fillStyle = '#000'; eg.fillRect(0, 0, 256, 256);
+  eg.globalCompositeOperation = 'lighter';
+  const d = g.getImageData(0, 0, 256, 256).data;
+  const img = eg.getImageData(0, 0, 256, 256);
+  for (let i = 0; i < d.length; i += 4) {
+    const purple = d[i + 2] > 120 && d[i + 2] > d[i + 1] + 40;
+    img.data[i] = purple ? d[i] : 0; img.data[i + 1] = purple ? d[i + 1] : 0; img.data[i + 2] = purple ? d[i + 2] : 0; img.data[i + 3] = 255;
+  }
+  eg.putImageData(img, 0, 0);
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+  _monkeyMats = {
+    fur: new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap, emissiveIntensity: 1.2, flatShading: true }),
+    mask: new THREE.MeshLambertMaterial({ color: MONKEY.mask, flatShading: true }),
+    socket: new THREE.MeshBasicMaterial({ color: MONKEY.socket }),
+    eye: new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
+  };
+  return _monkeyMats;
+}
+
+// Make the purple cracks pulse (call once per frame).
+export function pulseMonkeyGlow(t) {
+  if (_monkeyMats) _monkeyMats.fur.emissiveIntensity = 1.0 + 0.45 * Math.sin(t * 2.2) + 0.15 * Math.sin(t * 7.3);
+}
+
+// Purple embers drifting up around a body.
+const _emberTex = (() => {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(230,180,255,1)'); gr.addColorStop(0.4, 'rgba(160,70,255,0.7)'); gr.addColorStop(1, 'rgba(120,40,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+})();
+export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3) {
+  const pos = new Float32Array(count * 3);
+  const life = new Float32Array(count);
+  const reset = (i) => {
+    const a = Math.random() * Math.PI * 2, r = radius * (0.5 + Math.random() * 0.6);
+    pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = base + Math.random() * height * 0.5; pos[i * 3 + 2] = Math.sin(a) * r;
+    life[i] = Math.random();
+  };
+  for (let i = 0; i < count; i++) reset(i);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.06, map: _emberTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xb070ff,
+  }));
+  pts.frustumCulled = false;
+  pts.tick = (dt) => {
+    for (let i = 0; i < count; i++) {
+      life[i] += dt * 0.6;
+      pos[i * 3 + 1] += dt * 0.35;
+      pos[i * 3] += Math.sin(life[i] * 6 + i) * dt * 0.05;
+      if (life[i] > 1 || pos[i * 3 + 1] > base + height) reset(i);
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+  return pts;
+}
+
+// A big dark monkey hand with long thick fingers. Fingers point along -Z.
 export function makeMonkeyHand(scale = 1) {
+  const { fur } = monkeyMaterials();
   const g = new THREE.Group();
-  const skin = new THREE.MeshLambertMaterial({ color: MONKEY.palm });
-  const fur = new THREE.MeshLambertMaterial({ color: MONKEY.fur });
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.03, 0.08), skin);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.035, 0.09), fur);
   g.add(palm);
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.045, 0.05, 10), fur);
-  cuff.rotation.x = Math.PI / 2;
-  cuff.position.set(0, 0, 0.06);
-  g.add(cuff);
   const finger = (x, len, angle) => {
-    const f = limb(skin, 0.013, 0.011, 6);
-    const tip = V(x + Math.sin(angle) * len, -0.012, -0.04 - Math.cos(angle) * len);
+    const f = limb(fur, 0.017, 0.014, 5);
+    const tip = V(x + Math.sin(angle) * len, -0.015, -0.04 - Math.cos(angle) * len);
     f.span(V(x, 0, -0.035), tip);
-    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), skin);
+    const knuckle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.015, 0), fur);
     knuckle.position.copy(tip);
     g.add(f, knuckle);
   };
-  finger(-0.027, 0.065, -0.08);
-  finger(-0.009, 0.072, -0.02);
-  finger(0.009, 0.072, 0.02);
-  finger(0.027, 0.06, 0.08);
-  finger(0.042, 0.045, 0.9); // thumb
+  finger(-0.029, 0.1, -0.1);
+  finger(-0.01, 0.11, -0.03);
+  finger(0.01, 0.11, 0.03);
+  finger(0.029, 0.095, 0.1);
+  finger(0.046, 0.065, 0.9); // thumb
   g.scale.setScalar(scale);
   return g;
 }
-
 // ---- Pale monster (top half only) -----------------------------------------
 // Emaciated upper body built along an ARCHED spine: vertebrae and shoulder
 // blades poke through the skin, ribs show on the sides, the belly is sunken.
@@ -397,14 +491,13 @@ export function makePaleMonster() {
 // ---- Survivor (tearable) -------------------------------------------------
 export function makeSurvivor() {
   const root = new THREE.Group();
-  // Chunky, low-poly, legless monkey: faceted flat-shaded shapes, a big
-  // floating upper body, long arms. Our own twist: heart-shaped muzzle,
-  // round ears, a curly tail and a lighter chest.
-  const fur = new THREE.MeshLambertMaterial({ color: MONKEY.fur, flatShading: true });
-  const skin = new THREE.MeshLambertMaterial({ color: MONKEY.face, flatShading: true });
-  const eyeMat = new THREE.MeshLambertMaterial({ color: MONKEY.eye });
+  // Black, low-poly, legless monkey with glowing purple cracks, a pale grey
+  // mask face with slanted eye holes and glowing white eyes, pale ear discs
+  // and chest patch, and purple embers drifting up around it.
+  const M = monkeyMaterials();
+  const fur = M.fur;
+  const pale = M.mask;
   const blob = (detail = 1) => new THREE.IcosahedronGeometry(1, detail);
-  const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const gore = new THREE.MeshLambertMaterial({ color: 0x3a0606, emissive: 0x100000 });
 
   // Rest positions (root space).
@@ -419,53 +512,55 @@ export function makeSurvivor() {
   chest.scale.set(0.3, 0.26, 0.25);
   chest.position.copy(CHEST);
   upper.add(chest);
-  const belly = new THREE.Mesh(blob(), skin); // lighter chest patch
-  belly.scale.set(0.18, 0.16, 0.08);
-  belly.position.set(0, 0.8, 0.19);
-  upper.add(belly);
+  // Pale shield-shaped chest patch: wide top tapering to a point.
+  const patch = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.03, 0.26, 6, 1), pale);
+  patch.scale.set(1, 1, 0.35);
+  patch.position.set(0, 0.82, 0.215);
+  patch.rotation.x = -0.12;
+  upper.add(patch);
   const neck = limb(fur, 0.09, 0.08, 6);
   upper.add(neck);
+  const aura = makeAura(40, 0.42, 1.0, 0.35);
+  upper.add(aura);
 
   // No legs: the body just ends in a rounded bottom (it floats on its arms).
   const bottom = new THREE.Mesh(blob(), fur);
   bottom.scale.set(0.25, 0.17, 0.22);
   bottom.position.copy(HIPS);
   lower.add(bottom);
-  // Curly tail: a chain of shrinking segments.
-  const tail = [];
-  for (let k = 0; k < 9; k++) { const seg = limb(fur, 0.035 - k * 0.0025, 0.032 - k * 0.0025, 5); lower.add(seg); tail.push(seg); }
 
-  // Head: faceted skull sitting low on the shoulders, flat face plate.
+  // Head: faceted black skull with a pale skull-like face plate.
   const skull = new THREE.Mesh(blob(), fur);
   skull.scale.set(0.18, 0.165, 0.17);
-  const mask = new THREE.Mesh(blob(), skin);
-  mask.scale.set(0.13, 0.11, 0.045);
-  mask.position.set(0, 0.01, 0.14);
-  const muzzle = new THREE.Mesh(blob(), skin);
-  muzzle.scale.set(0.095, 0.065, 0.06);
-  muzzle.position.set(0, -0.07, 0.16);
-  const brow = new THREE.Mesh(blob(0), fur);
-  brow.scale.set(0.14, 0.03, 0.05);
-  brow.position.set(0, 0.075, 0.15);
-  head.add(skull, mask, muzzle, brow);
-  for (const x of [-0.05, 0.05]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), eyeMat);
-    e.position.set(x, 0.022, 0.172);
-    e.scale.set(1, 1.1, 0.6);
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), shine);
-    glint.position.set(x + 0.008, 0.032, 0.186);
-    const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 4), eyeMat);
-    nostril.position.set(x * 0.32, -0.05, 0.218);
-    const ear = new THREE.Mesh(blob(0), skin);
-    ear.scale.set(0.02, 0.055, 0.05);
-    ear.position.set(Math.sign(x) * 0.185, 0.01, 0.0);
-    const earRim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 4, 8), fur);
-    earRim.rotation.y = Math.PI / 2;
-    earRim.position.copy(ear.position);
-    head.add(e, glint, nostril, ear, earRim);
+  const maskTop = new THREE.Mesh(blob(1), pale); // wide brow/cheek part
+  maskTop.scale.set(0.15, 0.085, 0.06);
+  maskTop.position.set(0, 0.02, 0.13);
+  const maskJaw = new THREE.Mesh(blob(1), pale); // narrower snout/jaw
+  maskJaw.scale.set(0.09, 0.07, 0.06);
+  maskJaw.position.set(0, -0.065, 0.145);
+  head.add(skull, maskTop, maskJaw);
+  for (const x of [-1, 1]) {
+    // Big slanted eye holes (outer corners raised) with glowing eyes inside.
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), M.socket);
+    hole.scale.set(0.045, 0.03, 0.02);
+    hole.position.set(x * 0.058, 0.03, 0.182);
+    hole.rotation.set(0, x * 0.35, x * 0.45);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), M.eye);
+    eye.scale.set(0.026, 0.014, 0.01);
+    eye.position.set(x * 0.06, 0.03, 0.195);
+    eye.rotation.copy(hole.rotation);
+    // Nostril slits.
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), M.socket);
+    nostril.scale.set(0.006, 0.012, 0.006);
+    nostril.position.set(x * 0.018, -0.045, 0.2);
+    // Pale round ear discs.
+    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 8), pale);
+    ear.rotation.z = Math.PI / 2;
+    ear.position.set(x * 0.185, 0.02, 0);
+    head.add(hole, eye, nostril, ear);
   }
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.008, 0.01), eyeMat);
-  mouth.position.set(0, -0.1, 0.212);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.007, 0.01), M.socket);
+  mouth.position.set(0, -0.095, 0.2);
   head.add(mouth);
   head.position.copy(HEAD);
 
@@ -533,14 +628,7 @@ export function makeSurvivor() {
         A.hand.position.copy(hd);
         A.hand.rotation.set(mode === 'walk' ? 0.6 : -0.4, Math.PI, 0); // knuckles forward
       }
-      // Tail curls up behind and sways.
-      let tp = V(0, 0.55 + (lower.position.y || 0), -0.2), ang = -0.2;
-      for (let k = 0; k < tail.length; k++) {
-        ang += 0.32 + (mode === 'held' ? Math.sin(t * 3 + k) * 0.3 : Math.sin(t * 0.8 + k * 0.4) * 0.06);
-        const next = tp.clone().add(V(Math.sin(t * 0.6 + k * 0.5) * 0.01, Math.sin(ang) * 0.07, -Math.cos(ang) * 0.07));
-        tail[k].span(tp, next);
-        tp = next;
-      }
+      aura.tick(dt);
     },
 
     // Hang the survivor from a hand at its chest; it wriggles.

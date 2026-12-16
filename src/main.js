@@ -17,10 +17,10 @@ import { buildLobby } from './lobby.js';
 import { VoteCycle } from './vote.js';
 import { buildHub } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
-import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand } from './creatures.js';
+import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Monkey + long arms - build 8';
+export const BUILD = 'Shadow monkey - build 10';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -126,7 +126,8 @@ const grips = [0, 1].map((i) => {
 });
 
 // Player body visuals: dark hands + arms reaching from the shoulders.
-const armMat = new THREE.MeshLambertMaterial({ color: 0x5b3a1e });
+const monsterArmMat = new THREE.MeshLambertMaterial({ color: 0xa6a2ac });
+const monkeyArmMat = monkeyMaterials().fur; // black fur with glowing purple cracks
 const handMeshes = [0, 1].map(() => {
   const m = makeMonkeyHand(1.25);
   m.visible = false;
@@ -142,7 +143,7 @@ const clawHands = [0, 1].map(() => {
 const armGeo = new THREE.CylinderGeometry(0.035, 0.045, 1, 10);
 armGeo.translate(0, 0.5, 0); // pivot at the shoulder end
 const armMeshes = [0, 1].map(() => {
-  const m = new THREE.Mesh(armGeo, armMat);
+  const m = new THREE.Mesh(armGeo, monkeyArmMat);
   m.visible = false;
   scene.add(m);
   return m;
@@ -177,7 +178,7 @@ function clearAI() {
 let playerLook = 'survivor';
 function setPlayerLook(r) {
   playerLook = r;
-  armMat.color.setHex(r === 'monster' ? 0xa6a2ac : 0x5b3a1e); // pale monster arms / brown monkey fur
+  for (const m of armMeshes) m.material = r === 'monster' ? monsterArmMat : monkeyArmMat;
 }
 
 function goHub() {
@@ -424,6 +425,7 @@ function frame(time) {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.1);
   const t = timer.getElapsed();
+  pulseMonkeyGlow(t);
   const inVR = renderer.xr.isPresenting;
   if (inVR) renderer.xr.updateCamera(camera);
 

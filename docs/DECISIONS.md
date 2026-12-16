@@ -29,3 +29,4 @@
 | 2026-12-15 | Monster look changed from black spider to a pale, gaunt **top-half-only** humanoid with glowing white eyes, gaping jaw and long clawed arms (original model inspired by user's reference art) | User reference image |
 | 2026-12-15 | Monster kills by **grab + dismember**: hold the survivor in one hand, pull the head off or rip them in half with the other. Gore is stylized (dark goo) | User design; keeps rating options open |
 | 2026-12-15 | Survivors are **monkeys**; arms are **1.35× longer** than real arms so hands reach the floor before your body | User request |
+| 2026-12-16 | Survivor look: **shadow monkey** (black with glowing purple cracks, pale mask with glowing white eyes, ear discs, chest patch, ember aura), no crown, no tail. Player's own survivor arms use the same cracked black fur | User reference image |
