@@ -40,3 +40,6 @@
 | 2026-12-16 | Name tags: typed at the computer (NAME page). WebXR gives web pages **no access to the Meta account name**, so it can't be pulled in automatically | Platform limit |
 | 2026-12-16 | 8 monkey colours (fur + glowing cracks), picked at the computer's COLOR page, saved on the headset and sent to your friend | User request |
 | 2026-12-16 | Hub rebuilt as a huge factory (32×28 m) with climbable machinery and a catwalk, a computer, and a tunnel to a GAME MODES room with one door per mode (others "coming soon") | User request |
+| 2026-12-16 | Be the Monster lobby **4× bigger** (16×16 m floor, 4.5 m tall, bigger posters, some old furniture) | User request |
+| 2026-12-16 | New map **Santa's Workshop**: 2 floors (19×15 cells each, 3.2 m per floor), staircases, Christmas trees, presents, workbenches; voted on like Backrooms. Map format gains `floors`, stairs and holes; the AI pathfinding works across floors | User request ("2 floors so it's not too big") |
+| 2026-12-16 | **Blackouts**: at every full minute of a round the lights go completely out for 8 s; the monster sees survivor markers and survivors see monster markers, through walls. Timed from the round clock so both players' blackouts line up | User request |

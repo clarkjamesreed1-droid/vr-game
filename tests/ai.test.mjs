@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from '../lib/three/three.module.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, FLEE_RADIUS } from '../src/ai.js';
 import map from '../src/maps/backrooms1.js';
+import workshop from '../src/maps/workshop.js';
 
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('  ok -', name); }
@@ -71,6 +72,42 @@ test('AI survivor runs away from a nearby monster', () => {
   assert.equal(s.task, 'flee');
   assert.ok(s.pos.distanceTo(monster) > d0, 'got further away');
   assert.ok(d0 < FLEE_RADIUS);
+});
+
+// ---- Santa's Workshop: two floors joined by stairs ----
+const wg = new Grid(gridFromDef(workshop));
+const wfind = (ch) => {
+  const out = [];
+  wg.levels.forEach((rows, l) => rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === ch) out.push(wg.center(x, y, l)); })));
+  return out;
+};
+const wS = wfind('S')[0];
+
+test('workshop: every spawn and scroll spot on both floors is reachable', () => {
+  const f = wg.field(wg.cellOf(wS));
+  const spots = [...wfind('P'), ...wfind('s')];
+  assert.ok(spots.some((p) => p.y > 1), 'has upstairs spots');
+  for (const p of spots) {
+    const c = wg.cellOf(p);
+    assert.ok(Number.isFinite(f[wg.idx(...c)]), `unreachable ${c}`);
+  }
+});
+
+test('workshop: AI monster climbs the stairs to an upstairs player and back down', () => {
+  const up = wfind('P').filter((p) => p.y > 1);
+  const m = new MonsterAI(wg, wS);
+  for (const target of [up[0], wfind('P').find((p) => p.y === 0 && p.distanceTo(wS) > 8)]) {
+    let t = 0, maxY = 0;
+    while (m.pos.distanceTo(target) > 0.6 && t < 90) {
+      m.update(1 / 30, target);
+      maxY = Math.max(maxY, m.pos.y);
+      const [cx, cy, l] = wg.cellOf(m.pos);
+      assert.ok(wg.walkable(cx, cy, l) || wg.stairOf(cx, cy), `inside wall at ${cx},${cy},${l}`);
+      t += 1 / 30;
+    }
+    assert.ok(t < 90, `reached ${target.toArray()} (stuck at ${m.pos.toArray().map((v) => v.toFixed(1))})`);
+    console.log(`     (reached y=${target.y.toFixed(1)} in ${t.toFixed(1)} s)`);
+  }
 });
 
 console.log(`${passed} tests passed`);

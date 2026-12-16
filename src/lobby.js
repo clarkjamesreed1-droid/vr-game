@@ -5,11 +5,11 @@ import * as THREE from '../lib/three/three.module.js';
 import { buildTerminal } from './terminal.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
-const HALF = 4;       // room is 8 x 8 m
-const HEIGHT = 3;
+const HALF = 8;       // room is 16 x 16 m (4x the floor of the first lobby)
+const HEIGHT = 4.5;
 const T = 0.3;        // wall thickness
-const POSTER_W = 0.8, POSTER_H = 1.1, POSTER_Y = 1.0;
-const SLOT_X = [-1.1, 0, 1.1];
+const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
+const SLOT_X = [-1.6, 0, 1.6];
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -91,6 +91,17 @@ const ICONS = {
     for (const dx of [-40, 0, 35]) { g.fillRect(cx + dx - 8, cy + 30, 16, 50 + (dx === 0 ? 30 : 0)); }
     paleFace(g, cx, cy - 10, 0.75);
   },
+  workshop(g, cx, cy) {
+    // Little workshop house with a snowy roof, a lit window and a tree.
+    g.fillStyle = '#7a2a1a'; g.fillRect(cx - 95, cy - 20, 150, 110);
+    g.fillStyle = '#f2f2f2'; g.beginPath(); g.moveTo(cx - 115, cy - 15); g.lineTo(cx - 20, cy - 95); g.lineTo(cx + 75, cy - 15); g.fill();
+    g.fillStyle = '#ffd860'; g.fillRect(cx - 70, cy + 10, 40, 35);
+    g.fillStyle = '#3a1a0a'; g.fillRect(cx - 10, cy + 30, 40, 60);
+    g.fillStyle = '#1a5a24';
+    for (const [w, y] of [[60, 70], [48, 30], [34, -5]]) { g.beginPath(); g.moveTo(cx + 95 - w, cy + y); g.lineTo(cx + 95, cy + y - 55); g.lineTo(cx + 95 + w, cy + y); g.fill(); }
+    g.fillStyle = '#ffe060'; g.beginPath(); g.arc(cx + 95, cy - 62, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; for (let i = 0; i < 18; i++) g.fillRect(cx - 120 + ((i * 53) % 240), cy - 110 + ((i * 37) % 200), 4, 4); // snow
+  },
   one(g, cx, cy) { paleFace(g, cx, cy, 1.3); },
   two(g, cx, cy) { paleFace(g, cx - 75, cy, 0.85); paleFace(g, cx + 75, cy, 0.85); },
   survival(g, cx, cy) {
@@ -151,7 +162,7 @@ export function buildLobby(scene) {
   };
 
   const wallTex = wallpaper();
-  wallTex.repeat.set(4, 1.5);
+  wallTex.repeat.set(8, 2.2);
   const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
   box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: floorTex() }));
   box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x8c8460 }));
@@ -161,12 +172,21 @@ export function buildLobby(scene) {
   box(HALF, 0, -HALF, HALF + T, HEIGHT, HALF, wallMat);
 
   // A single bare bulb.
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
-  bulb.position.set(0, HEIGHT - 0.4, 0);
-  group.add(bulb);
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.35), new THREE.MeshBasicMaterial({ color: 0x111111 }));
-  cord.position.set(0, HEIGHT - 0.18, 0);
-  group.add(cord);
+  for (const [bx, bz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
+    bulb.position.set(bx, HEIGHT - 0.6, bz);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.55), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+    cord.position.set(bx, HEIGHT - 0.28, bz);
+    group.add(bulb, cord);
+  }
+  // Old, dusty furniture to sit on / climb while you wait.
+  const fabric = new THREE.MeshLambertMaterial({ color: 0x5a3a2a });
+  const oldWood = new THREE.MeshLambertMaterial({ color: 0x4a3420 });
+  box(-7.6, 0, -2, -6.8, 0.45, 2, fabric); box(-8, 0, -2, -7.6, 1.0, 2, fabric); // couch
+  box(-7.6, 0, -2.3, -6.8, 0.7, -2, fabric); box(-7.6, 0, 2, -6.8, 0.7, 2.3, fabric);
+  box(-5.8, 0, -0.6, -4.8, 0.5, 0.6, oldWood);                                      // coffee table
+  box(6.2, 0, -6.5, 7.6, 1.8, -5.6, oldWood);                                       // bookcase
+  box(6.4, 0, 3, 7.4, 0.9, 4, oldWood); box(6.6, 0.9, 3.2, 7.2, 1.5, 3.8, oldWood);  // stacked boxes
 
   // Door back to the main hub (south wall).
   const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), new THREE.MeshBasicMaterial({ color: 0x406080, transparent: true, opacity: 0.7 }));
@@ -196,7 +216,8 @@ export function buildLobby(scene) {
   // Header above the posters.
   const { tex: headTex, canvas: headCanvas } = canvasTex(1024, 220, () => {});
   const header = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.69), new THREE.MeshBasicMaterial({ map: headTex }));
-  header.position.set(0, 2.2, wallZ);
+  header.position.set(0, 3.1, wallZ);
+  header.scale.setScalar(1.6);
   group.add(header);
   let headerKey = '';
   function drawHeader(title, sub) {
@@ -215,14 +236,14 @@ export function buildLobby(scene) {
 
   // Old computer on a desk against the back wall, right of the door: type a
   // friend's room code to join them, or host your own room.
-  const TERM_X = 2.4;
+  const TERM_X = 3;
   const terminal = buildTerminal(group, new THREE.Vector3(TERM_X, 0, HALF), Math.PI);
   colliders.push(terminal.deskCollider());
 
   return {
     colliders,
     terminal,
-    spawn: new THREE.Vector3(O.x, 0, O.z + 1.5),
+    spawn: new THREE.Vector3(O.x, 0, O.z + 2),
 
     // Show the posters for a vote phase (1-3 options, centred).
     showPhase(phase, counts, myVote, timeLeft) {
@@ -231,7 +252,7 @@ export function buildLobby(scene) {
       posters.forEach((p, i) => {
         const opt = slots[i];
         p.visible = opt >= 0;
-        if (n === 2) p.position.x = i === 0 ? -0.55 : 0.55;
+        if (n === 2) p.position.x = i === 0 ? -0.8 : 0.8;
         else p.position.x = SLOT_X[i];
         if (opt >= 0) {
           const key = `${phase.key}|${opt}|${counts[opt]}|${myVote === opt}`;

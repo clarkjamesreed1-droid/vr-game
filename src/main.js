@@ -9,9 +9,10 @@ import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
 import { Locomotion, extendArms } from './locomotion.js';
 import { buildWorld, makeSign } from './world.js';
-import { buildMap } from './map.js';
+import { buildMap, makeLighting } from './map.js';
 import backrooms1 from './maps/backrooms1.js';
-import { Round, pickScrollSpots, formatTime, scrollsNeeded } from './round.js';
+import workshop from './maps/workshop.js';
+import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
@@ -23,7 +24,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Big hub + gate - build 13';
+export const BUILD = 'Santa workshop + blackouts - build 14';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -52,7 +53,21 @@ rig.add(camera);
 scene.add(rig);
 
 // ---- World -----------------------------------------------------------------
-const world = TEST_ROOM ? buildWorld(scene) : buildMap(scene, backrooms1);
+// Maps: all built at load (far apart); only the one being played is shown.
+const MAPS = { backrooms1, workshop };
+const lighting = TEST_ROOM ? null : makeLighting(scene);
+const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
+const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
+let world = TEST_ROOM ? buildWorld(scene) : worlds.backrooms1;
+let grid = TEST_ROOM ? null : grids.backrooms1;
+function allColliders() {
+  return [...Object.values(worlds).flatMap((w) => w.colliders), ...(lobby?.colliders || []), ...(hub?.colliders || [])];
+}
+// Switch to a map (or null: none shown, for the hub and lobby).
+function useMap(id) {
+  if (id) { world = worlds[id] || worlds.backrooms1; grid = grids[id] || grids.backrooms1; }
+  for (const w of Object.values(worlds)) w.root.visible = !!id && w === world;
+}
 const lobby = TEST_ROOM ? null : buildLobby(scene);
 const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'btm', label: 'BE THE MONSTER', x: 0, color: 0xb01010 },
@@ -60,22 +75,23 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
 let baseBodyLength = Number.isFinite(saved) ? saved : 0.75; // before body size is applied
 const loco = new Locomotion(
-  lobby ? [...world.colliders, ...lobby.colliders, ...hub.colliders] : world.colliders,
+  lobby ? allColliders() : world.colliders,
   Number.isFinite(saved) ? { bodyLength: saved } : {},
 );
 const SPAWN_DROP = -0.7; // start slightly above the floor and settle
-const randomSpawn = () => {
+const DROP = new THREE.Vector3(0, SPAWN_DROP, 0);
+const spawnPoint = () => {
   const list = world.spawns || [world.spawn];
-  return list[Math.floor(Math.random() * list.length)].clone().setY(SPAWN_DROP);
+  return list[Math.floor(Math.random() * list.length)].clone();
 };
+const randomSpawn = () => spawnPoint().add(DROP);
 loco.setSpawn(randomSpawn());
 
 const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
-const scrolls = TEST_ROOM ? null : new Scrolls(scene, world.colliders);
+const scrolls = TEST_ROOM ? null : new Scrolls(scene, allColliders());
 // Solo play: you are the only real player, so there is 1 survivor (you or the AI).
 const round = TEST_ROOM ? null : new Round(1);
-const grid = TEST_ROOM ? null : new Grid(gridFromDef(backrooms1));
 const vote = TEST_ROOM ? null : new VoteCycle();
 let gameState = 'idle'; // idle (not in VR) | hub | lobby | round
 let myVote = -1;
@@ -224,6 +240,7 @@ function drawTerminal(T, dt) {
 function hostStartRound(setup) {
   const mine = FORCE_ROLE === 'monster' || FORCE_ROLE === 'survivor' ? FORCE_ROLE : (Math.random() < 0.5 ? 'monster' : 'survivor');
   const theirs = mine === 'monster' ? 'survivor' : 'monster';
+  useMap(setup.map.id);
   const spots = setup.theme.id === 'locate'
     ? pickScrollSpots(world.scrollSpots, scrollsNeeded(1)).map((sp) => world.scrollSpots.indexOf(sp))
     : [];
@@ -307,7 +324,7 @@ deathFx.renderOrder = 20;
 camera.add(deathFx);
 let deathFade = 0;
 let killHow = '';            // 'head' | 'half' | 'touch'
-const gore = TEST_ROOM ? null : new Gore(scene, world.colliders);
+const gore = TEST_ROOM ? null : new Gore(scene, allColliders());
 
 // Grabbing (when you are the monster).
 const RIP_DISTANCE = 0.35;   // pull a part this far from where you grabbed it
@@ -391,6 +408,8 @@ function clearAI() {
   gore?.clear();
   frozenAt = null;
   beingHeld = false;
+  for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
+  world.setBlackout?.(false);
   remote.dead = remote.held = false;
   if (remote.model && !remote.model.root.parent) remote.model = null; // was torn apart and cleaned up
   dropRemoteModel();
@@ -431,6 +450,7 @@ function goHub() {
   sound.stopSiren();
   scrolls.clear();
   loco.setSpawn(hub.spawn.clone().setY(SPAWN_DROP));
+  useMap(null);
   setFog(10, 48);
   hud.announce(['HUSH', 'Go down the tunnel to pick a game mode', 'Computer behind you: friends, name, colour'], 5);
 }
@@ -444,13 +464,16 @@ function goLobby() {
   sound.stopSiren();
   scrolls.clear();
   loco.setSpawn(lobby.spawn.clone().setY(SPAWN_DROP));
-  setFog(3, 16);
+  useMap(null);
+  setFog(6, 32);
   hud.announce(['LOBBY', 'Poke a poster on the wall to vote', 'Computer behind you: friends, name, colour'], 4);
 }
 
 function startRound(setup, mp = null) {
   if (!mp && mpOn() && net.isHost) return hostStartRound(setup);
   clearAI();
+  world.setMode('normal');
+  useMap(setup.map?.id || 'backrooms1');
   roundSetup = setup;
   round.reset(1, setup.theme.id);
   gameState = 'round';
@@ -469,7 +492,7 @@ function startRound(setup, mp = null) {
       const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls, then escape` : 'Survive for 2:30';
       hud.announce(['YOU ARE A SURVIVOR', goal, 'Your friend is the MONSTER'], 5, '#f2e6b0');
     } else {
-      loco.setSpawn(world.monsterSpawn.clone().setY(SPAWN_DROP));
+      loco.setSpawn(world.monsterSpawn.clone().add(DROP));
       frozenAt = loco.rig.clone();
       hud.announce(['YOU ARE THE MONSTER', 'Your friend is the survivor', 'Grab them, then rip them apart'], 6, '#ff5040');
     }
@@ -494,11 +517,11 @@ function startRound(setup, mp = null) {
     hud.announce(['YOU ARE A SURVIVOR', goal, 'DO NOT let the monster touch you'], 5, '#f2e6b0');
   } else {
     // You are the monster: start at the monster spawn, held until released.
-    loco.setSpawn(world.monsterSpawn.clone().setY(SPAWN_DROP));
+    loco.setSpawn(world.monsterSpawn.clone().add(DROP));
     frozenAt = loco.rig.clone();
     const model = makeSurvivor(Math.floor(Math.random() * MONKEY_COLORS.length), SIZE.survivor);
     model.addTo(scene);
-    bot = { ai: new SurvivorAI(grid, randomSpawn().setY(0)), model, held: false, stun: 0 };
+    bot = { ai: new SurvivorAI(grid, spawnPoint()), model, held: false, stun: 0 };
     // The AI can't climb, so its scrolls are on the floor.
     if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots.filter((sp) => !sp.high), round.needed));
     else scrolls.clear();
@@ -650,12 +673,13 @@ function updateGrab(dt, loose, headWorld) {
     prey.stun = 1.2;
     if (prey === remote) net.send({ t: 'dropped' });
     m.resetPull();
-    const [cx, cy] = grid.nearestWalkable(hand(h));
-    prey.ai.pos.copy(grid.center(cx, cy));
+    const cell = grid.nearestWalkable(hand(h));
+    prey.ai.pos.copy(grid.center(...cell));
+    if (prey.ai.level !== undefined) prey.ai.level = cell[2];
     return;
   }
   m.setHeld(hand(h), yaw + Math.PI);
-  prey.ai.pos.set(hand(h).x, 0, hand(h).z);
+  prey.ai.pos.set(hand(h).x, prey.ai.pos.y, hand(h).z);
 
   if (grab.pull < 0 && down[j]) {
     const v = hand(j);
@@ -683,6 +707,73 @@ function updateGrab(dt, loose, headWorld) {
       killSurvivor(part === 'head' ? 'head' : 'half');
     }
   }
+}
+
+// ---- Blackouts ------------------------------------------------------------------
+// Every minute of a round the lights go out completely for a few seconds.
+// In the dark the survivors can see where the monster is, and the monster
+// can see the survivors (glowing markers that show through walls).
+const BLACKOUT_EVERY = 60, BLACKOUT_LEN = 8;
+function markerSprite(kind) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const col = kind === 'monster' ? '255,40,30' : '120,255,140';
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  gr.addColorStop(0, `rgba(${col},0.95)`); gr.addColorStop(0.35, `rgba(${col},0.5)`); gr.addColorStop(1, `rgba(${col},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#000';
+  if (kind === 'monster') { // little skull face
+    g.beginPath(); g.arc(50, 56, 9, 0, Math.PI * 2); g.arc(78, 56, 9, 0, Math.PI * 2); g.fill();
+    g.fillRect(56, 76, 16, 14);
+  } else { // little monkey face
+    g.beginPath(); g.arc(64, 64, 20, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(56, 62, 4, 0, Math.PI * 2); g.arc(72, 62, 4, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, fog: false, transparent: true }));
+  sp.renderOrder = 30;
+  sp.visible = false;
+  scene.add(sp);
+  return sp;
+}
+const markers = { monster: [0, 1, 2].map(() => markerSprite('monster')), survivor: [0, 1, 2].map(() => markerSprite('survivor')) };
+const _mk = new THREE.Vector3();
+function updateBlackout(t, live) {
+  const elapsed = ROUND_SECONDS - round.timeLeft;
+  const dark = gameState === 'round' && live && elapsed >= BLACKOUT_EVERY && (elapsed % BLACKOUT_EVERY) < BLACKOUT_LEN;
+  if (dark !== world.blackout) {
+    world.setBlackout(dark);
+    if (dark) {
+      sound.beep(90, 0.8, 0.25);
+      pulseBoth(0.6, 200);
+      hud.announce(role === 'monster' ? ['LIGHTS OUT', 'You can see the survivors...'] : ['LIGHTS OUT', 'The monster can see you... and you can see it'], 3, '#ff3030');
+    } else sound.beep(600, 0.15, 0.1);
+  }
+  // Who to mark: the other side.
+  const targets = [];
+  if (dark) {
+    if (role === 'survivor') {
+      for (const m of monsters) targets.push(_mk.copy(m.ai.pos).setY(m.ai.pos.y + 1.0 * SIZE.monster).clone());
+      if (remote.model && remote.look === 'monster' && !remote.dead) targets.push(remote.shownHead.clone().setY(remote.shownHead.y + 0.3));
+    } else {
+      if (bot) targets.push(bot.model.worldPoint('head').add(new THREE.Vector3(0, 0.25, 0)));
+      if (remote.model && remote.look !== 'monster' && !remote.dead) targets.push(remote.shownHead.clone().setY(remote.shownHead.y + 0.3));
+    }
+  }
+  const list = role === 'survivor' ? markers.monster : markers.survivor;
+  for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
+  targets.forEach((p, i) => {
+    const sp = list[i];
+    if (!sp) return;
+    sp.visible = true;
+    sp.position.copy(p);
+    // Big enough to spot from far away (keeps a minimum size on screen).
+    const dist = p.distanceTo(camera.getWorldPosition(_mk));
+    const s = Math.max(1.2, dist * 0.16) * (1 + 0.1 * Math.sin(t * 6));
+    sp.scale.set(s, s, 1);
+  });
 }
 
 // ---- Game loop -------------------------------------------------------------
@@ -831,6 +922,7 @@ function frame(time) {
       }
     }
     const loose = live && releaseIn <= 0;
+    updateBlackout(t, live);
 
     // AI monsters chase you; touching them (body or hands) kills you.
     for (const m of monsters) {
@@ -839,8 +931,8 @@ function frame(time) {
       m.model.update(dt, m.ai.pos, m.ai.heading, m.ai.moving);
       if (m.skitter) m.skitter.setVolume(Math.min(1, m.ai.moving / 2) * 0.9);
       if (loose) {
-        const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && p.y - loco.rig.y < 4;
-        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, 0.65 * SIZE.monster, m.ai.pos.z)) < 0.55 * SIZE.monster);
+        const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && Math.abs(p.y - (m.ai.pos.y + 0.8)) < 1.6;
+        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, m.ai.pos.y + 0.65 * SIZE.monster, m.ai.pos.z)) < 0.55 * SIZE.monster);
         if (touch(headWorld) || handTouch) killSurvivor('touch');
       }
     }
@@ -941,4 +1033,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };
+window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };

@@ -7,7 +7,10 @@ export const START_DELAY = 3; // show the result before teleporting
 export const PHASES = [
   {
     key: 'map', title: 'VOTE: MAP',
-    options: [{ id: 'backrooms1', label: 'BACKROOMS', icon: 'hall' }],
+    options: [
+      { id: 'backrooms1', label: 'BACKROOMS', icon: 'hall' },
+      { id: 'workshop', label: "SANTA'S WORKSHOP", icon: 'workshop' },
+    ],
   },
   {
     key: 'mode', title: 'VOTE: GAME MODE',

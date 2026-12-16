@@ -3,87 +3,153 @@
 // No rendering here, so it can be unit-tested in Node.
 import { Vector3 } from '../lib/three/three.module.js';
 
-const BLOCKED = new Set(['#', 'h', 'b']); // walls, ledges, crates
+const BLOCKED = new Set(['#', 'h', 'b', 'T', '~']); // walls, ledges, crates, trees, holes in an upper floor
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+// Staircases (on a floor's layout): arrows point the way UP.
+export const STAIR_DIRS = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 
+// A cell is [x, y, level]. Maps can have several floors stacked `fh` metres
+// apart, joined by staircases.
 export class Grid {
-  // grid: { rows, w, h, cs, ox, oz } as returned by buildMap / gridFromDef.
-  constructor({ rows, w, h, cs, ox, oz }) {
-    Object.assign(this, { rows, w, h, cs, ox, oz });
+  // grid: { levels: [rows...], w, h, cs, ox, oz, fh } (see gridFromDef).
+  constructor({ levels, rows, w, h, cs, ox, oz, fh = 3 }) {
+    this.levels = levels || [rows];
+    Object.assign(this, { w, h, cs, ox, oz, fh });
+    this.rows = this.levels[0];
+    // Each stair cell: its direction, index from the bottom and run length.
+    this.stairs = new Map();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const d = STAIR_DIRS[this.rows[y][x]];
+      if (!d || this.stairOf(x - d[0], y - d[1])?.dir === d) continue;
+      let n = 0;
+      while (this.rows[y + d[1] * n]?.[x + d[0] * n] === this.rows[y][x]) n++;
+      for (let k = 0; k < n; k++) this.stairs.set((y + d[1] * k) * w + x + d[0] * k, { dir: d, k, n });
+    }
   }
 
-  walkable(x, y) {
-    return x >= 0 && y >= 0 && x < this.w && y < this.h && !BLOCKED.has(this.rows[y][x]);
+  stairOf(x, y) { return this.stairs?.get(y * this.w + x); }
+  idx(x, y, l = 0) { return (l * this.h + y) * this.w + x; }
+
+  walkable(x, y, l = 0) {
+    const rows = this.levels[l];
+    return !!rows && x >= 0 && y >= 0 && x < this.w && y < this.h && !BLOCKED.has(rows[y][x]);
+  }
+
+  // Floor height under a point on level l (stairs ramp up smoothly).
+  heightAt(x, z, l = 0) {
+    const cx = Math.floor((x - this.ox) / this.cs), cy = Math.floor((z - this.oz) / this.cs);
+    const st = l === 0 ? this.stairOf(cx, cy) : null;
+    if (!st) return l * this.fh;
+    // Position along the run, 0 at the bottom edge .. 1 at the top edge.
+    const fx = (x - this.ox) / this.cs - cx, fz = (z - this.oz) / this.cs - cy;
+    const along = st.dir[0] ? (st.dir[0] > 0 ? fx : 1 - fx) : (st.dir[1] > 0 ? fz : 1 - fz);
+    return this.fh * (st.k + along) / st.n;
   }
 
   cellOf(p) {
-    return [Math.floor((p.x - this.ox) / this.cs), Math.floor((p.z - this.oz) / this.cs)];
+    const x = Math.floor((p.x - this.ox) / this.cs), y = Math.floor((p.z - this.oz) / this.cs);
+    let l = Math.max(0, Math.min(this.levels.length - 1, Math.floor(((p.y || 0) + 0.6) / this.fh)));
+    // Halfway up a staircase you still belong to the floor below.
+    while (l > 0 && !this.walkable(x, y, l) && (this.stairOf(x, y) || this.walkable(x, y, l - 1))) l--;
+    return [x, y, l];
   }
 
-  center(x, y, out = new Vector3()) {
-    return out.set(this.ox + (x + 0.5) * this.cs, 0, this.oz + (y + 0.5) * this.cs);
+  center(x, y, l = 0, out = new Vector3()) {
+    out.set(this.ox + (x + 0.5) * this.cs, 0, this.oz + (y + 0.5) * this.cs);
+    out.y = this.heightAt(out.x, out.z, l);
+    return out;
   }
 
   // Nearest walkable cell to a world position (players can stand on crates).
   nearestWalkable(p) {
-    const [cx, cy] = this.cellOf(p);
-    if (this.walkable(cx, cy)) return [cx, cy];
+    const [cx, cy, l] = this.cellOf(p);
+    if (this.walkable(cx, cy, l)) return [cx, cy, l];
     for (let r = 1; r < 4; r++) {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (this.walkable(cx + dx, cy + dy)) return [cx + dx, cy + dy];
+        if (this.walkable(cx + dx, cy + dy, l)) return [cx + dx, cy + dy, l];
       }
     }
-    return [cx, cy];
+    return [cx, cy, l];
+  }
+
+  // Cells you can step to from (x, y, l): [nx, ny, nl, cost].
+  links(x, y, l = 0) {
+    const out = [];
+    const st = l === 0 ? this.stairOf(x, y) : null;
+    if (st) { // on stairs: only up or down the run
+      const [dx, dy] = st.dir;
+      if (st.k < st.n - 1) out.push([x + dx, y + dy, 0, 1]);
+      else if (this.walkable(x + dx, y + dy, 1)) out.push([x + dx, y + dy, 1, 1]);
+      if (st.k > 0) out.push([x - dx, y - dy, 0, 1]);
+      else if (this.walkable(x - dx, y - dy, 0)) out.push([x - dx, y - dy, 0, 1]);
+      return out;
+    }
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!this.walkable(nx, ny, l)) continue;
+      if (dx && dy && (!this.walkable(x + dx, y, l) || !this.walkable(x, y + dy, l))) continue;
+      const nst = l === 0 ? this.stairOf(nx, ny) : null;
+      if (nst) { // only step onto the bottom of a staircase, going up it
+        if (nst.k === 0 && nst.dir[0] === dx && nst.dir[1] === dy) out.push([nx, ny, 0, 1]);
+        continue;
+      }
+      out.push([nx, ny, l, dx && dy ? 1.414 : 1]);
+    }
+    if (l > 0) { // top landing: step down onto the top of a staircase
+      for (const [dx, dy] of DIRS.slice(0, 4)) {
+        const st2 = this.stairOf(x - dx, y - dy);
+        if (st2 && st2.k === st2.n - 1 && st2.dir[0] === dx && st2.dir[1] === dy) out.push([x - dx, y - dy, 0, 1]);
+      }
+    }
+    return out;
   }
 
   // Breadth-first distance (in steps) from a target cell to every cell.
   // Diagonals only where both side cells are open (no corner cutting).
-  field([tx, ty]) {
-    const d = new Float32Array(this.w * this.h).fill(Infinity);
-    if (!this.walkable(tx, ty)) return d;
-    const q = [[tx, ty]];
-    d[ty * this.w + tx] = 0;
+  field([tx, ty, tl = 0]) {
+    const d = new Float32Array(this.w * this.h * this.levels.length).fill(Infinity);
+    if (!this.walkable(tx, ty, tl)) return d;
+    const q = [[tx, ty, tl]];
+    d[this.idx(tx, ty, tl)] = 0;
     for (let i = 0; i < q.length; i++) {
-      const [x, y] = q[i];
-      const base = d[y * this.w + x];
-      for (const [dx, dy] of DIRS) {
-        const nx = x + dx, ny = y + dy;
-        if (!this.walkable(nx, ny)) continue;
-        if (dx && dy && (!this.walkable(x + dx, y) || !this.walkable(x, y + dy))) continue;
-        const nd = base + (dx && dy ? 1.414 : 1);
-        if (nd < d[ny * this.w + nx]) { d[ny * this.w + nx] = nd; q.push([nx, ny]); }
+      const [x, y, l] = q[i];
+      const base = d[this.idx(x, y, l)];
+      for (const [nx, ny, nl, c] of this.links(x, y, l)) {
+        const nd = base + c;
+        if (nd < d[this.idx(nx, ny, nl)]) { d[this.idx(nx, ny, nl)] = nd; q.push([nx, ny, nl]); }
       }
     }
     return d;
   }
 
-  // Next cell to step to from (x, y): lowest (or highest, to flee) distance.
-  step(field, [x, y], flee = false) {
+  // Next cell to step to from (x, y, l): lowest (or highest, to flee) distance.
+  step(field, [x, y, l = 0], flee = false) {
     let best = null;
-    let bestV = field[y * this.w + x];
-    for (const [dx, dy] of DIRS) {
-      const nx = x + dx, ny = y + dy;
-      if (!this.walkable(nx, ny)) continue;
-      if (dx && dy && (!this.walkable(x + dx, y) || !this.walkable(x, y + dy))) continue;
-      const v = field[ny * this.w + nx];
+    let bestV = field[this.idx(x, y, l)];
+    for (const [nx, ny, nl] of this.links(x, y, l)) {
+      const v = field[this.idx(nx, ny, nl)];
       if (!Number.isFinite(v)) continue;
-      if (flee ? v > bestV : v < bestV) { bestV = v; best = [nx, ny]; }
+      if (flee ? v > bestV : v < bestV) { bestV = v; best = [nx, ny, nl]; }
     }
     return best;
   }
 }
 
+const parseRows = (text) => text.trim().split('\n').map((r) => r.trimEnd());
 export function gridFromDef(def) {
-  const rows = def.layout.trim().split('\n').map((r) => r.trimEnd());
-  const w = rows[0].length, h = rows.length, cs = def.cellSize;
-  return { rows, w, h, cs, ox: -(w * cs) / 2, oz: -(h * cs) / 2 };
+  const levels = (def.floors || [def.layout]).map(parseRows);
+  const w = levels[0][0].length, h = levels[0].length, cs = def.cellSize;
+  const o = def.origin || { x: 0, z: 0 };
+  return { levels, rows: levels[0], w, h, cs, ox: o.x - (w * cs) / 2, oz: o.z - (h * cs) / 2, fh: def.floorHeight || def.wallHeight };
 }
 
 // Something that walks around the grid on the floor.
 export class Walker {
   constructor(grid, pos, speed) {
     this.grid = grid;
-    this.pos = pos.clone().setY(0);
+    this.pos = pos.clone();
+    this.level = grid.cellOf(this.pos)[2];
+    this.pos.y = grid.heightAt(this.pos.x, this.pos.z, this.level);
     this.speed = speed;
     this.heading = new Vector3(0, 0, 1);
     this.moving = 0;          // current speed (for animation)
@@ -103,16 +169,17 @@ export class Walker {
     const goal = g.nearestWalkable(target);
     const here = g.nearestWalkable(this.pos);
     const field = this.fieldTo(goal);
-    let aim;
-    const dist = Math.hypot(target.x - this.pos.x, target.z - this.pos.z);
-    if (Math.abs(here[0] - goal[0]) <= 1 && Math.abs(here[1] - goal[1]) <= 1) {
-      aim = target.clone().setY(0);
+    let aim, aimLevel = here[2];
+    const dist = Math.hypot(target.x - this.pos.x, target.z - this.pos.z) + Math.abs((target.y || 0) - this.pos.y);
+    if (here[2] === goal[2] && !g.stairOf(here[0], here[1]) && Math.abs(here[0] - goal[0]) <= 1 && Math.abs(here[1] - goal[1]) <= 1) {
+      aim = target.clone();
     } else {
       const next = g.step(field, here);
       if (!next) { this.moving = 0; return dist; }
-      aim = g.center(next[0], next[1]);
+      aim = g.center(next[0], next[1], next[2]);
+      aimLevel = next[2];
     }
-    this.advance(aim, dt, speedScale);
+    this.advance(aim, dt, speedScale, aimLevel);
     return dist;
   }
 
@@ -122,25 +189,32 @@ export class Walker {
     const field = this.fieldTo(g.nearestWalkable(threat));
     const next = g.step(field, g.nearestWalkable(this.pos), true);
     if (!next) { this.moving = 0; return; }
-    this.advance(g.center(next[0], next[1]), dt, speedScale);
+    this.advance(g.center(next[0], next[1], next[2]), dt, speedScale, next[2]);
   }
 
-  advance(aim, dt, speedScale) {
+  advance(aim, dt, speedScale, aimLevel = this.level) {
+    const g = this.grid;
     const dx = aim.x - this.pos.x, dz = aim.z - this.pos.z;
     const len = Math.hypot(dx, dz);
     if (len < 1e-4) { this.moving = 0; return; }
     const stepLen = Math.min(len, this.speed * speedScale * dt);
     const nx = this.pos.x + (dx / len) * stepLen;
     const nz = this.pos.z + (dz / len) * stepLen;
+    const [hx, hy] = g.cellOf({ x: this.pos.x, y: this.pos.y, z: this.pos.z });
+    const [cx, cy] = g.cellOf({ x: nx, y: this.pos.y, z: nz });
+    const sameCell = cx === hx && cy === hy;
+    // Entering a new cell: you're on the aim's level once you reach its cell.
+    const lvl = sameCell ? this.level : aimLevel;
+    const ok = (x, y) => g.walkable(x, y, lvl) || (lvl === 0 && g.stairOf(x, y)) || g.walkable(x, y, this.level);
     // Never step into a blocked cell (slide along walls instead).
-    const [cx, cy] = this.grid.cellOf({ x: nx, z: nz });
-    if (this.grid.walkable(cx, cy)) { this.pos.x = nx; this.pos.z = nz; }
+    if (ok(cx, cy)) { this.pos.x = nx; this.pos.z = nz; if (!sameCell) this.level = lvl; }
     else {
-      const [ax] = this.grid.cellOf({ x: nx, z: this.pos.z });
-      const [, by] = this.grid.cellOf({ x: this.pos.x, z: nz });
-      if (this.grid.walkable(ax, this.grid.cellOf(this.pos)[1])) this.pos.x = nx;
-      else if (this.grid.walkable(this.grid.cellOf(this.pos)[0], by)) this.pos.z = nz;
+      const [ax] = g.cellOf({ x: nx, y: this.pos.y, z: this.pos.z });
+      const [, by] = g.cellOf({ x: this.pos.x, y: this.pos.y, z: nz });
+      if (ok(ax, hy)) this.pos.x = nx;
+      else if (ok(hx, by)) this.pos.z = nz;
     }
+    this.pos.y = g.heightAt(this.pos.x, this.pos.z, this.level);
     this.heading.set(dx / len, 0, dz / len);
     this.moving = stepLen / Math.max(dt, 1e-6);
   }
@@ -179,7 +253,7 @@ export class SurvivorAI extends Walker {
   // Returns { collected: item } when a scroll finished collecting, or {}.
   update(dt, ctx) {
     const out = {};
-    const dm = Math.hypot(ctx.monster.x - this.pos.x, ctx.monster.z - this.pos.z);
+    const dm = Math.hypot(ctx.monster.x - this.pos.x, ctx.monster.z - this.pos.z) + Math.max(0, Math.abs(ctx.monster.y - this.pos.y) - 1.5) * 3;
     if (dm < FLEE_RADIUS) this.fleeTime = 1.5;
     if (this.fleeTime > 0) {
       this.fleeTime -= dt;
@@ -214,7 +288,7 @@ export class SurvivorAI extends Walker {
     this.task = 'wander';
     if (!this.wander || this.moveTo(this.wander, dt) < 0.5) {
       let c;
-      do { c = [Math.floor(this.random() * this.grid.w), Math.floor(this.random() * this.grid.h)]; } while (!this.grid.walkable(...c));
+      do { c = [Math.floor(this.random() * this.grid.w), Math.floor(this.random() * this.grid.h), Math.floor(this.random() * this.grid.levels.length)]; } while (!this.grid.walkable(...c));
       this.wander = this.grid.center(...c);
     }
     return out;

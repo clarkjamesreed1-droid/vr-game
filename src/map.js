@@ -43,19 +43,80 @@ function noiseTexture(base, speckle, size = 128, lines = 0) {
   return t;
 }
 
-export function buildMap(scene, def) {
-  const { rows, w, h } = parseLayout(def);
+// Colours / textures per map style.
+const STYLES = {
+  backrooms: {
+    wall: () => noiseTexture('#c9b65e', ['#a8963f', '#e0cf7c', '#8c7d36'], 128, 4),
+    floor: () => noiseTexture('#8a7b3c', ['#5e5226', '#a3934f', '#3f3718'], 128),
+    ceiling: () => noiseTexture('#d9d3b3', ['#b8b090', '#eeeadc'], 128, 2),
+    crate: C.crate, ledge: C.ledge, slab: 0xd9d3b3,
+    light: 0xfff3c4, ambient: 0xfff0c0, fog: 0x15120a, panel: C.lightOn,
+  },
+  workshop: {
+    wall: () => planks('#6a2a1a', '#4a1a10'),
+    floor: () => planks('#7a5530', '#5a3a1a', true),
+    ceiling: () => planks('#4a3018', '#3a2410', true),
+    crate: 0xb02020, ledge: 0x6a4420, slab: 0x5a3a1a,
+    light: 0xffe2b0, ambient: 0xffd8a8, fog: 0x120a06, panel: 0xffd890,
+  },
+};
+
+// Wooden planks (workshop walls/floors), with a candy-cane stripe on walls.
+function planks(base, dark, floor = false) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+  for (let x = 0; x < 128; x += 16) {
+    g.fillStyle = dark; g.fillRect(x, 0, 2, 128);
+    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.15})`; g.fillRect(x + 2, 0, 14, 128);
+  }
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; g.fillRect(Math.random() * 128, Math.random() * 128, 1, 6); }
+  if (!floor) {
+    for (let x = -128; x < 256; x += 16) { // candy-cane trim along the bottom
+      g.fillStyle = (x / 16) % 2 ? '#e8e0d8' : '#c01818';
+      g.beginPath(); g.moveTo(x, 128); g.lineTo(x + 16, 128); g.lineTo(x + 26, 112); g.lineTo(x + 10, 112); g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Lights and fog shared by every map (the active map drives them).
+export function makeLighting(scene) {
+  const hemi = new THREE.HemisphereLight(0xfff3c4, 0x4a4020, 2.0);
+  const ambient = new THREE.AmbientLight(0xfff0c0, 0.45);
+  scene.add(hemi, ambient);
+  const fogColor = new THREE.Color(0x15120a);
+  scene.background = fogColor.clone();
+  scene.fog = new THREE.Fog(fogColor, 3, 16);
+  return { hemi, ambient };
+}
+
+const STAIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
+
+export function buildMap(scene, def, lighting) {
+  const levels = (def.floors || [def.layout]).map((t) => t.trim().split('\n').map((r) => r.trimEnd()));
+  const rows = levels[0];
+  const w = rows[0].length, h = rows.length;
   const cs = def.cellSize;
-  const WH = def.wallHeight;
-  const ox = -(w * cs) / 2; // centre the map on the origin
-  const oz = -(h * cs) / 2;
+  const FH = def.floorHeight || def.wallHeight; // height of one floor
+  const TOP = FH * levels.length;               // roof
+  const style = STYLES[def.style || 'backrooms'];
+  const origin = def.origin || { x: 0, z: 0 };
+  const ox = origin.x - (w * cs) / 2; // centre the map on its origin
+  const oz = origin.z - (h * cs) / 2;
   const cellX = (x) => ox + (x + 0.5) * cs;
   const cellZ = (y) => oz + (y + 0.5) * cs;
+  const root = new THREE.Group();
+  scene.add(root);
 
   const colliders = [];
-  const boxes = { wall: [], crate: [], ledge: [] };
-  const addBox = (kind, x0, y0, z0, x1, y1, z1) => {
-    colliders.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+  const boxes = { wall: [], crate: [], ledge: [], slab: [], tree: [] };
+  const addBox = (kind, x0, y0, z0, x1, y1, z1, solid = true) => {
+    if (solid) colliders.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
     boxes[kind].push([x0, y0, z0, x1, y1, z1]);
   };
 
@@ -63,72 +124,115 @@ export function buildMap(scene, def) {
   const scrollSpots = [];
   let exit = null;
   let gateCell = null;
+  const stairCells = [];
 
-  for (let y = 0; y < h; y++) {
-    // Merge runs of wall cells in a row into one long box.
-    let x = 0;
-    while (x < w) {
-      if (rows[y][x] === '#') {
-        let x2 = x;
-        while (x2 + 1 < w && rows[y][x2 + 1] === '#') x2++;
-        // One collider for the whole run, but one visual block per cell so
-        // the wallpaper texture isn't stretched.
-        colliders.push({ min: new THREE.Vector3(ox + x * cs, 0, oz + y * cs), max: new THREE.Vector3(ox + (x2 + 1) * cs, WH, oz + (y + 1) * cs) });
-        for (let k = x; k <= x2; k++) boxes.wall.push([ox + k * cs, 0, oz + y * cs, ox + (k + 1) * cs, WH, oz + (y + 1) * cs]);
-        x = x2 + 1;
-        continue;
+  levels.forEach((lrows, l) => {
+    const y0 = l * FH;
+    for (let y = 0; y < h; y++) {
+      // Merge runs of wall cells in a row into one long collider, but one
+      // visual block per cell so the texture isn't stretched.
+      let x = 0;
+      while (x < w) {
+        if (lrows[y][x] === '#') {
+          let x2 = x;
+          while (x2 + 1 < w && lrows[y][x2 + 1] === '#') x2++;
+          colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x2 + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
+          for (let k = x; k <= x2; k++) boxes.wall.push([ox + k * cs, y0, oz + y * cs, ox + (k + 1) * cs, y0 + FH, oz + (y + 1) * cs]);
+          x = x2 + 1;
+          continue;
+        }
+        const ch = lrows[y][x];
+        const px = cellX(x), pz = cellZ(y);
+        if (ch === 'P') spawns.push(new THREE.Vector3(px, y0, pz));
+        if (ch === 'S') exit = new THREE.Vector3(px, y0, pz);
+        if (ch === 'G') gateCell = { x, y, pos: new THREE.Vector3(px, y0, pz) };
+        if (ch === 's') scrollSpots.push({ pos: new THREE.Vector3(px, y0, pz), high: false });
+        if (ch === 'h') {
+          const m = 0.15;
+          addBox('ledge', ox + x * cs + m, y0, oz + y * cs + m, ox + (x + 1) * cs - m, y0 + def.ledgeHeight, oz + (y + 1) * cs - m);
+          scrollSpots.push({ pos: new THREE.Vector3(px, y0 + def.ledgeHeight, pz), high: true });
+        }
+        if (ch === 'b') {
+          const m = 0.3;
+          addBox('crate', ox + x * cs + m, y0, oz + y * cs + m, ox + (x + 1) * cs - m, y0 + def.crateHeight, oz + (y + 1) * cs - m);
+        }
+        if (ch === 'T') { // Christmas tree: a stack of cones, one tall box to climb
+          addBox('tree', px - 0.45, y0, pz - 0.45, px + 0.45, y0 + 2.4, pz + 0.45, true);
+        }
+        if (STAIR[ch] && l === 0) stairCells.push({ x, y, dir: STAIR[ch], ch });
+        x++;
       }
-      const ch = rows[y][x];
-      const px = cellX(x), pz = cellZ(y);
-      if (ch === 'P') spawns.push(new THREE.Vector3(px, 0, pz));
-      if (ch === 'S') exit = new THREE.Vector3(px, 0, pz);
-      if (ch === 'G') gateCell = { x, y, pos: new THREE.Vector3(px, 0, pz) };
-      if (ch === 's') scrollSpots.push({ pos: new THREE.Vector3(px, 0, pz), high: false });
-      if (ch === 'h') {
-        const m = 0.15;
-        addBox('ledge', ox + x * cs + m, 0, oz + y * cs + m, ox + (x + 1) * cs - m, def.ledgeHeight, oz + (y + 1) * cs - m);
-        scrollSpots.push({ pos: new THREE.Vector3(px, def.ledgeHeight, pz), high: true });
-      }
-      if (ch === 'b') {
-        const m = 0.3;
-        addBox('crate', ox + x * cs + m, 0, oz + y * cs + m, ox + (x + 1) * cs - m, def.crateHeight, oz + (y + 1) * cs - m);
-      }
-      x++;
     }
+    // Upper floors: a slab under every cell except the stairwell holes.
+    if (l > 0) {
+      for (let y = 0; y < h; y++) {
+        let x = 0;
+        while (x < w) {
+          if (lrows[y][x] === '~') { x++; continue; }
+          let x2 = x;
+          while (x2 + 1 < w && lrows[y][x2 + 1] !== '~') x2++;
+          addBox('slab', ox + x * cs, y0 - 0.2, oz + y * cs, ox + (x2 + 1) * cs, y0, oz + (y + 1) * cs);
+          x = x2 + 1;
+        }
+      }
+    }
+  });
+
+  // Staircases: solid steps, two per cell, rising one floor over the run.
+  const runs = new Map();
+  for (const c of stairCells) {
+    // Find the bottom of this cell's run and its index.
+    let k = 0;
+    while (rows[c.y - c.dir[1] * (k + 1)]?.[c.x - c.dir[0] * (k + 1)] === c.ch) k++;
+    let n = k + 1;
+    while (rows[c.y + c.dir[1] * (n - k)]?.[c.x + c.dir[0] * (n - k)] === c.ch) n++;
+    for (let half = 0; half < 2; half++) {
+      const step = k * 2 + half + 1, steps = n * 2;
+      const top = (FH * step) / steps;
+      // Sub-rectangle of the cell for this half (the half nearer the top is higher).
+      let x0 = ox + c.x * cs, x1 = x0 + cs, z0 = oz + c.y * cs, z1 = z0 + cs;
+      const hcs = cs / 2;
+      if (c.dir[0] > 0) { x0 += half * hcs; x1 = x0 + hcs; }
+      if (c.dir[0] < 0) { x1 -= half * hcs; x0 = x1 - hcs; }
+      if (c.dir[1] > 0) { z0 += half * hcs; z1 = z0 + hcs; }
+      if (c.dir[1] < 0) { z1 -= half * hcs; z0 = z1 - hcs; }
+      addBox('ledge', x0, 0, z0, x1, top, z1);
+    }
+    runs.set(`${c.x},${c.y}`, n);
   }
 
-  // Floor + ceiling (one box each).
+  // Floor + roof.
   const W = w * cs, D = h * cs;
-  addFloorCeiling();
-  function addFloorCeiling() {
-    colliders.push({ min: new THREE.Vector3(ox, -1, oz), max: new THREE.Vector3(ox + W, 0, oz + D) });
-    colliders.push({ min: new THREE.Vector3(ox, WH, oz), max: new THREE.Vector3(ox + W, WH + 0.5, oz + D) });
-    const carpet = noiseTexture('#8a7b3c', ['#5e5226', '#a3934f', '#3f3718'], 128);
-    carpet.repeat.set(W / 2, D / 2);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: carpet }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(ox + W / 2, 0, oz + D / 2);
-    scene.add(floor);
-    const tiles = noiseTexture('#d9d3b3', ['#b8b090', '#eeeadc'], 128, 2);
-    tiles.repeat.set(W / cs, D / cs);
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: tiles }));
-    ceil.rotation.x = Math.PI / 2;
-    ceil.position.set(ox + W / 2, WH, oz + D / 2);
-    scene.add(ceil);
-  }
+  colliders.push({ min: new THREE.Vector3(ox, -1, oz), max: new THREE.Vector3(ox + W, 0, oz + D) });
+  colliders.push({ min: new THREE.Vector3(ox, TOP, oz), max: new THREE.Vector3(ox + W, TOP + 0.5, oz + D) });
+  const floorTex = style.floor();
+  floorTex.repeat.set(W / 2, D / 2);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: floorTex }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(ox + W / 2, 0, oz + D / 2);
+  root.add(floor);
+  const ceilTex = style.ceiling();
+  ceilTex.repeat.set(W / cs, D / cs);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: ceilTex }));
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.set(ox + W / 2, TOP, oz + D / 2);
+  root.add(ceil);
 
-  // Walls, crates, ledges as instanced boxes (one draw call per kind).
+  // Walls, crates, ledges, slabs, trees as instanced boxes (one draw call per kind).
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  const wallTex = noiseTexture('#c9b65e', ['#a8963f', '#e0cf7c', '#8c7d36'], 128, 4);
+  const wallTex = style.wall();
+  const slabTex = style.floor();
   const mats = {
     wall: new THREE.MeshLambertMaterial({ map: wallTex }),
-    crate: new THREE.MeshLambertMaterial({ color: C.crate }),
-    ledge: new THREE.MeshLambertMaterial({ color: C.ledge }),
+    crate: new THREE.MeshLambertMaterial({ color: style.crate }),
+    ledge: new THREE.MeshLambertMaterial({ color: style.ledge }),
+    slab: new THREE.MeshLambertMaterial({ map: slabTex }),
+    tree: new THREE.MeshLambertMaterial({ color: 0x2a1a0a }),
   };
   const m4 = new THREE.Matrix4();
   for (const kind of Object.keys(boxes)) {
     const list = boxes[kind];
-    if (!list.length) continue;
+    if (!list.length || kind === 'tree') continue;
     const inst = new THREE.InstancedMesh(unit, mats[kind], list.length);
     list.forEach(([x0, y0, z0, x1, y1, z1], i) => {
       m4.compose(
@@ -138,41 +242,40 @@ export function buildMap(scene, def) {
       );
       inst.setMatrixAt(i, m4);
     });
-    scene.add(inst);
+    root.add(inst);
   }
+  if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
 
-  // Ceiling light panels on a grid over open floor.
-  const panelMat = new THREE.MeshBasicMaterial({ color: C.lightOn });
+  // Ceiling light panels on a grid over open floor, on every floor.
+  const panelMat = new THREE.MeshBasicMaterial({ color: style.panel });
   const panelSpots = [];
-  for (let y = 1; y < h - 1; y += 3) {
-    for (let x = 1; x < w - 1; x += 3) {
-      if (rows[y][x] !== '#') panelSpots.push([cellX(x), cellZ(y)]);
+  levels.forEach((lrows, l) => {
+    const yTop = (l + 1) * FH - (l < levels.length - 1 ? 0.22 : 0.02);
+    for (let y = 1; y < h - 1; y += 3) {
+      for (let x = 1; x < w - 1; x += 3) {
+        if (lrows[y][x] !== '#' && levels[l + 1]?.[y][x] !== '~') panelSpots.push([cellX(x), yTop, cellZ(y)]);
+      }
     }
-  }
+  });
   const panels = new THREE.InstancedMesh(unit, panelMat, panelSpots.length);
-  panelSpots.forEach(([px, pz], i) => {
-    m4.compose(new THREE.Vector3(px, WH - 0.02, pz), new THREE.Quaternion(), new THREE.Vector3(1.2, 0.03, 0.6));
+  panelSpots.forEach(([px, py, pz], i) => {
+    m4.compose(new THREE.Vector3(px, py, pz), new THREE.Quaternion(), new THREE.Vector3(1.2, 0.03, 0.6));
     panels.setMatrixAt(i, m4);
   });
-  scene.add(panels);
+  root.add(panels);
 
   // The escape gate: a huge barred gate in the outer wall with a corridor
   // to daylight behind it. It rumbles open when all scrolls are found.
-  const gate = buildGate(scene, colliders, gateCell, { w, h, cs, WH });
+  const gate = buildGate(root, colliders, gateCell, { w, h, cs, WH: FH });
 
-  // Lighting + fog.
-  const hemi = new THREE.HemisphereLight(0xfff3c4, 0x4a4020, 2.0);
-  const ambient = new THREE.AmbientLight(0xfff0c0, 0.45);
-  scene.add(hemi, ambient);
-  const fogColor = new THREE.Color(0x15120a);
-  scene.background = fogColor.clone();
-  scene.fog = new THREE.Fog(fogColor, 3, 16);
-
+  const { hemi, ambient } = lighting;
+  const fogColor = new THREE.Color(style.fog);
   let mode = 'normal'; // normal | alarm | dark
+  let blackout = false; // lights fully off (every minute or so)
   let nextFlicker = 4;
   let flickerUntil = 0;
   const red = new THREE.Color(C.alarm);
-  const warm = new THREE.Color(0xfff3c4);
+  const warm = new THREE.Color(style.light);
 
   function tick(t) {
     let k = 1;
@@ -181,7 +284,11 @@ export function buildMap(scene, def) {
       nextFlicker = t + 5 + Math.random() * 10;
     }
     if (t < flickerUntil) k = Math.random() > 0.5 ? 1 : 0.2;
-    if (mode === 'alarm') {
+    if (blackout) {
+      hemi.intensity = 0; ambient.intensity = 0;
+      panelMat.color.setHex(0x000000);
+      scene.fog.color.setHex(0x000000);
+    } else if (mode === 'alarm') {
       const pulse = 0.55 + 0.45 * Math.sin(t * 6);
       hemi.color.copy(red); ambient.color.copy(red);
       hemi.intensity = 1.6 * pulse; ambient.intensity = 0.3 * pulse;
@@ -189,9 +296,9 @@ export function buildMap(scene, def) {
       scene.fog.color.setHex(0x1a0505);
     } else {
       const dark = mode === 'dark' ? 0.15 : 1;
-      hemi.color.copy(warm); ambient.color.setHex(0xfff0c0);
+      hemi.color.copy(warm); ambient.color.setHex(style.ambient);
       hemi.intensity = 2.0 * k * dark; ambient.intensity = 0.45 * k * dark;
-      panelMat.color.setHex(k * dark > 0.5 ? C.lightOn : C.lightOff);
+      panelMat.color.setHex(k * dark > 0.5 ? style.panel : C.lightOff);
       scene.fog.color.copy(fogColor);
     }
     scene.background.copy(scene.fog.color);
@@ -199,19 +306,73 @@ export function buildMap(scene, def) {
   }
 
   return {
+    def,
+    root,
     colliders,
     spawns,
     scrollSpots,
     exit,              // monster spawn
     monsterSpawn: exit,
     gate,
+    floorHeight: FH,
     tick,
     setMode(m) {
       mode = m;
       if (m === 'alarm') gate.open();
-      if (m === 'normal') gate.close();
+      if (m === 'normal') { gate.close(); blackout = false; }
     },
+    setBlackout(on) { blackout = on; },
+    get blackout() { return blackout; },
   };
+}
+
+// Workshop props: Christmas trees, presents with ribbons, workbenches with toys.
+function decorateWorkshop(root, boxes, def) {
+  const treeMat = new THREE.MeshLambertMaterial({ color: 0x1a5a24 });
+  const trunk = new THREE.MeshLambertMaterial({ color: 0x4a2a10 });
+  const star = new THREE.MeshBasicMaterial({ color: 0xffe060 });
+  const bauble = [0xd02020, 0xe0c030, 0x3060e0, 0xe8e8e8].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+  for (const [x0, y0, z0, x1, , z1] of boxes.tree) {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.4, 6), trunk);
+    t.position.set(cx, y0 + 0.2, cz); root.add(t);
+    [[0.75, 0.9, 0.65], [0.6, 0.8, 1.25], [0.42, 0.7, 1.8]].forEach(([r, hh, y]) => {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(r, hh, 8), treeMat);
+      c.position.set(cx, y0 + y, cz); root.add(c);
+    });
+    const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), star);
+    s.position.set(cx, y0 + 2.3, cz); root.add(s);
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, y = 0.5 + Math.random() * 1.5, r = 0.72 * (1 - (y - 0.4) / 1.8) + 0.05;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), bauble[i % 4]);
+      b.position.set(cx + Math.cos(a) * r, y0 + y, cz + Math.sin(a) * r); root.add(b);
+    }
+  }
+  // Ribbons on presents.
+  const ribbon = new THREE.MeshLambertMaterial({ color: 0xf0d040 });
+  for (const [x0, y0, z0, x1, y1, z1] of boxes.crate) {
+    const a = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.02, y1 - y0 + 0.02, 0.08), ribbon);
+    a.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const b = a.clone(); b.scale.set(0.08 / (x1 - x0 + 0.02), 1, (z1 - z0 + 0.02) / 0.08);
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 6, 10), ribbon);
+    bow.position.set((x0 + x1) / 2, y1 + 0.06, (z0 + z1) / 2);
+    root.add(a, b, bow);
+  }
+  // Toys on the workbenches: a little wooden soldier, a ball and a toy block.
+  const toyMats = [0xc02020, 0x2050c0, 0x20a040, 0xe0b020].map((c) => new THREE.MeshLambertMaterial({ color: c }));
+  boxes.ledge.forEach(([x0, y0, z0, x1, y1, z1], i) => {
+    if (y1 - y0 !== def.ledgeHeight) return; // skip stair steps
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), toyMats[i % 4]);
+    ball.position.set(cx - 0.3, y1 + 0.1, cz + 0.2);
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), toyMats[(i + 1) % 4]);
+    block.position.set(cx + 0.3, y1 + 0.08, cz - 0.25); block.rotation.y = 0.5;
+    const soldier = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 8), toyMats[(i + 2) % 4]);
+    soldier.position.set(cx + 0.25, y1 + 0.15, cz + 0.3);
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8), toyMats[1]);
+    hat.position.set(cx + 0.25, y1 + 0.35, cz + 0.3);
+    root.add(ball, block, soldier, hat);
+  });
 }
 
 // ---- Escape gate ---------------------------------------------------------------
