@@ -1,7 +1,9 @@
 // HUSH: entry point. Sets up the VR scene and runs the game loop.
 //
 // URL options:  ?map=test        movement test room (no round)
-//               ?role=monster    force your solo role (or ?role=survivor)
+//               ?role=monster    force your role (or ?role=survivor; host only in multiplayer)
+//               ?peer=host:port  use a local PeerJS server (tests)
+// Multiplayer: HOST / JOIN with a 4-letter code on the page before ENTER VR (see net.js).
 // Flow: factory hub -> Be the Monster lobby (vote map -> mode -> theme) -> round -> lobby.
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
@@ -9,18 +11,19 @@ import { Locomotion, extendArms } from './locomotion.js';
 import { buildWorld, makeSign } from './world.js';
 import { buildMap } from './map.js';
 import backrooms1 from './maps/backrooms1.js';
-import { Round, pickScrollSpots, formatTime } from './round.js';
+import { Round, pickScrollSpots, formatTime, scrollsNeeded } from './round.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
 import { buildLobby } from './lobby.js';
-import { VoteCycle } from './vote.js';
+import { VoteCycle, PHASES } from './vote.js';
+import { Net } from './net.js';
 import { buildHub } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Shadow monkey - build 10';
+export const BUILD = 'Multiplayer - build 11';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -75,6 +78,135 @@ let bot = null;              // AI survivor: { ai, model }
 let releaseIn = 0;           // seconds until the monster is let loose
 let frozenAt = null;         // player held in place (monster waiting to be released)
 
+// ---- Multiplayer (you + one friend) -------------------------------------------
+const net = new Net();
+// The other player, as we last heard from them. Shaped like the AI survivor
+// (model / held / stun / ai.pos) so the monster can grab them the same way.
+const remote = {
+  state: 'idle', look: 'survivor', yaw: 0, seen: false, dead: false, held: false, stun: 0,
+  head: new THREE.Vector3(), shownHead: new THREE.Vector3(),
+  hands: [null, null], handV: [new THREE.Vector3(), new THREE.Vector3()], shownHands: [new THREE.Vector3(), new THREE.Vector3()],
+  heldAt: null, heldAtV: new THREE.Vector3(), speed: 0, lastPoseAt: 0,
+  model: null, modelLook: '', ai: { pos: new THREE.Vector3() },
+};
+let beingHeld = false;       // the monster (your friend) is carrying you
+let guestVote = null;        // vote state from the host: { phase, counts, timeLeft, done }
+let poseTimer = 0, voteSync = 0;
+const mpOn = () => net.connected;
+
+function dropRemoteModel() {
+  if (remote.model && !grab.carried.some((c) => c.obj === remote.model.root)) remote.model.removeFrom(scene);
+  remote.model = null;
+}
+
+net.on('status', ({ status, message }) => {
+  const el = document.getElementById('mpStatus');
+  if (!el) return;
+  el.textContent = status === 'waiting' && !message.startsWith('Friend') ? net.code : message || (status === 'off' ? 'Playing solo' : status);
+  el.className = status === 'waiting' ? 'big' : '';
+  if (status === 'waiting') el.title = 'Tell your friend this code';
+});
+net.on('open', () => {
+  hud.announce(['FRIEND CONNECTED', net.isHost ? 'You are the host' : 'Go to the lobby to vote together'], 4, '#60ff80');
+  sound.chime();
+});
+net.on('close', () => {
+  hud.announce(['YOUR FRIEND LEFT'], 4, '#ff5040');
+  remote.seen = false;
+  beingHeld = false;
+  dropRemoteModel();
+  if (gameState === 'round' && !bot && !monsters.length) goLobby();
+});
+net.on('pose', (m) => {
+  const now = performance.now();
+  const prev = remote.head.clone();
+  remote.state = m.s; remote.look = m.k; remote.yaw = m.y;
+  remote.head.fromArray(m.h);
+  remote.hands = m.a.map((a, i) => (a ? remote.handV[i].fromArray(a) : null));
+  remote.heldAt = m.hp ? remote.heldAtV.fromArray(m.hp) : null;
+  const gap = Math.max(0.02, (now - remote.lastPoseAt) / 1000);
+  remote.speed += (Math.min(4, Math.hypot(remote.head.x - prev.x, remote.head.z - prev.z) / gap) - remote.speed) * 0.3;
+  remote.lastPoseAt = now;
+  if (!remote.seen) { remote.shownHead.copy(remote.head); remote.hands.forEach((h, i) => h && remote.shownHands[i].copy(h)); }
+  remote.seen = true;
+});
+// Voting: the host runs the vote; the guest sends pokes and shows what the host sends.
+net.on('vote', (m) => { if (net.isHost) vote.vote('friend', m.i); });
+net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done }; });
+net.on('vev', (m) => {
+  if (m.type === 'phase') { myVote = -1; sound.beep(440, 0.15, 0.1); }
+  if (m.type === 'result') { lobby.showResult(m.result); sound.chime(); }
+});
+net.on('start', (m) => startRound(m.setup, { role: m.role, spots: m.spots }));
+// Round events from the other player.
+net.on('scroll', (m) => {
+  const it = scrolls.items[m.i];
+  if (it && it.state !== 'gone') scrolls.take(it);
+  if (gameState === 'round') handleEvents(round.collectScroll());
+});
+net.on('escaped', () => { if (gameState === 'round') handleEvents(round.escaped()); });
+net.on('grabbed', () => {
+  if (gameState !== 'round' || role !== 'survivor') return;
+  beingHeld = true;
+  pulseBoth(1, 300);
+  sound.screech();
+  hud.announce(['THE MONSTER GOT YOU!'], 2, '#ff3030');
+});
+net.on('dropped', () => { beingHeld = false; loco.velocity.set(0, 0, 0); });
+net.on('killed', (m) => {
+  if (gameState !== 'round' || role !== 'survivor') return;
+  beingHeld = false;
+  killSurvivor(m.how);
+});
+
+// Host: start a 2-player round (one monster, one survivor).
+function hostStartRound(setup) {
+  const mine = FORCE_ROLE === 'monster' || FORCE_ROLE === 'survivor' ? FORCE_ROLE : (Math.random() < 0.5 ? 'monster' : 'survivor');
+  const theirs = mine === 'monster' ? 'survivor' : 'monster';
+  const spots = setup.theme.id === 'locate'
+    ? pickScrollSpots(world.scrollSpots, scrollsNeeded(1)).map((sp) => world.scrollSpots.indexOf(sp))
+    : [];
+  net.send({ t: 'start', setup, role: theirs, spots });
+  startRound(setup, { role: mine, spots });
+}
+
+// Draw the other player where they are (smoothed between network updates).
+const PALE_HEAD = new THREE.Vector3(0, 0.66, 0.4), MONKEY_HEAD = new THREE.Vector3(0, 1.1, 0.06);
+const _fwd = new THREE.Vector3(), _rootPos = new THREE.Vector3();
+function updateRemote(dt) {
+  const show = mpOn() && remote.seen && remote.state !== 'idle' && !remote.dead;
+  if (remote.held) { remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
+  if (remote.model && (!show || remote.modelLook !== remote.look)) dropRemoteModel();
+  if (!show) return;
+  if (!remote.model) {
+    remote.model = remote.look === 'monster' ? makePaleMonster() : makeSurvivor();
+    remote.modelLook = remote.look;
+    remote.model.addTo(scene);
+  }
+  const k = 1 - Math.exp(-dt * 14);
+  remote.shownHead.lerp(remote.head, k);
+  const hands = remote.hands.map((h, i) => (h ? remote.shownHands[i].lerp(h, k) : null));
+  _fwd.set(-Math.sin(remote.yaw), 0, -Math.cos(remote.yaw));
+  const off = remote.look === 'monster' ? PALE_HEAD : MONKEY_HEAD;
+  _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
+  _rootPos.y -= off.y;
+  remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
+  remote.model.reach(hands);
+  remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
+}
+
+const _arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+function sendPose(dt, headWorld, yaw) {
+  if (!mpOn() || (poseTimer -= dt) > 0) return;
+  poseTimer = 0.05; // 20 times a second
+  const held = remote.held && remote.model && grab.hold >= 0;
+  net.send({
+    t: 'pose', s: gameState, k: playerLook, h: _arr(headWorld), y: +yaw.toFixed(3),
+    a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
+    hp: held ? _arr(remote.model.worldPoint('head')) : null,
+  });
+}
+
 // Red flash when you die (a sphere around your head).
 const deathFx = new THREE.Mesh(
   new THREE.SphereGeometry(0.3, 16, 12),
@@ -88,7 +220,7 @@ const gore = TEST_ROOM ? null : new Gore(scene, world.colliders);
 
 // Grabbing (when you are the monster).
 const RIP_DISTANCE = 0.35;   // pull a part this far from where you grabbed it
-const grab = { hold: -1, pull: -1, part: null, grabPoint: new THREE.Vector3(), carried: [] };
+const grab = { hold: -1, pull: -1, part: null, grabPoint: new THREE.Vector3(), carried: [], prey: null };
 const lastGrab = [false, false];
 const lastHandPos = [new THREE.Vector3(), new THREE.Vector3()];
 const handVel = [new THREE.Vector3(), new THREE.Vector3()];
@@ -172,6 +304,10 @@ function clearAI() {
   grab.carried = []; grab.hold = grab.pull = -1; grab.part = null;
   gore?.clear();
   frozenAt = null;
+  beingHeld = false;
+  remote.dead = remote.held = false;
+  if (remote.model && !remote.model.root.parent) remote.model = null; // was torn apart and cleaned up
+  dropRemoteModel();
   setPlayerLook('survivor');
 }
 
@@ -203,7 +339,8 @@ function goLobby() {
   hud.announce(['LOBBY', 'Poke a poster on the wall to vote'], 4);
 }
 
-function startRound(setup) {
+function startRound(setup, mp = null) {
+  if (!mp && mpOn() && net.isHost) return hostStartRound(setup);
   clearAI();
   roundSetup = setup;
   round.reset(1, setup.theme.id);
@@ -211,6 +348,23 @@ function startRound(setup) {
   world.setMode('normal');
   sound.stopSiren();
   releaseIn = MONSTER_RELEASE_DELAY;
+  if (mp) {
+    // Two real players: your friend is the other side. No AI.
+    role = mp.role;
+    setPlayerLook(role);
+    if (round.theme === 'locate') scrolls.spawn(mp.spots.map((i) => world.scrollSpots[i]));
+    else scrolls.clear();
+    if (role === 'survivor') {
+      loco.setSpawn(randomSpawn());
+      const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls, then escape` : 'Survive for 2:30';
+      hud.announce(['YOU ARE A SURVIVOR', goal, 'Your friend is the MONSTER'], 5, '#f2e6b0');
+    } else {
+      loco.setSpawn(world.exit.clone().setY(SPAWN_DROP));
+      frozenAt = loco.rig.clone();
+      hud.announce(['YOU ARE THE MONSTER', 'Your friend is the survivor', 'Grab them, then rip them apart'], 6, '#ff5040');
+    }
+    return;
+  }
   // Only one real player in the lobby: 50/50 monster or survivor.
   role = FORCE_ROLE === 'monster' || FORCE_ROLE === 'survivor' ? FORCE_ROLE : (Math.random() < 0.5 ? 'monster' : 'survivor');
   setPlayerLook(role);
@@ -256,6 +410,11 @@ function killSurvivor(how = 'touch') {
   } else {
     sound.screech();
     pulseBoth(1, 300);
+    if (grab.prey === remote) {
+      remote.dead = true; remote.held = false;
+      remote.model = null; // its body is now in your hands (see grab.carried)
+      net.send({ t: 'killed', how });
+    }
     bot = null; // its body is now in your hands (see grab.carried)
   }
   handleEvents(ev);
@@ -263,6 +422,7 @@ function killSurvivor(how = 'touch') {
 
 function handleVoteEvents(events) {
   for (const e of events) {
+    if (mpOn() && net.isHost && (e.type === 'phase' || e.type === 'result')) net.send({ t: 'vev', type: e.type, result: e.result });
     if (e.type === 'phase') { myVote = -1; sound.beep(440, 0.15, 0.1); }
     if (e.type === 'decided') sound.beep(660, 0.12, 0.1);
     if (e.type === 'result') { lobby.showResult(e.result); sound.chime(); }
@@ -348,8 +508,11 @@ function updateGrab(dt, loose, headWorld) {
     return true;
   });
 
-  if (!bot || !loose) return;
-  const m = bot.model;
+  // Who can be grabbed: the AI survivor, or your friend.
+  const prey = bot || (mpOn() && remote.model && remote.modelLook === 'survivor' && !remote.dead ? remote : null);
+  grab.prey = prey;
+  if (!prey || !loose) return;
+  const m = prey.model;
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
 
   if (grab.hold < 0) {
@@ -358,7 +521,8 @@ function updateGrab(dt, loose, headWorld) {
       const v = hand(i);
       if (v.distanceTo(m.worldPoint('chest')) < 0.45 || v.distanceTo(m.worldPoint('head')) < 0.3 || v.distanceTo(m.worldPoint('hips')) < 0.35) {
         grab.hold = i;
-        bot.held = true;
+        prey.held = true;
+        if (prey === remote) net.send({ t: 'grabbed' });
         pulse(i, 0.9, 120);
         sound.growl();
         hud.announce(['GOT THEM', 'Other hand: grab the HEAD or HIPS and pull'], 3, '#ff5040');
@@ -372,15 +536,16 @@ function updateGrab(dt, loose, headWorld) {
   if (!handLocals[h] || !grabPressed(h)) {
     // Dropped: it falls where you let go, dazed for a moment, then runs.
     grab.hold = grab.pull = -1;
-    bot.held = false;
-    bot.stun = 1.2;
+    prey.held = false;
+    prey.stun = 1.2;
+    if (prey === remote) net.send({ t: 'dropped' });
     m.resetPull();
     const [cx, cy] = grid.nearestWalkable(hand(h));
-    bot.ai.pos.copy(grid.center(cx, cy));
+    prey.ai.pos.copy(grid.center(cx, cy));
     return;
   }
   m.setHeld(hand(h), yaw + Math.PI);
-  bot.ai.pos.set(hand(h).x, 0, hand(h).z);
+  prey.ai.pos.set(hand(h).x, 0, hand(h).z);
 
   if (grab.pull < 0 && down[j]) {
     const v = hand(j);
@@ -449,6 +614,7 @@ function frame(time) {
 
   loco.update(dt, headLocal, handLocals);
   if (frozenAt) { loco.rig.copy(frozenAt); loco.velocity.set(0, 0, 0); }
+  if (beingHeld && remote.heldAt) { loco.rig.copy(remote.heldAt).sub(headLocal); loco.velocity.set(0, 0, 0); }
   rig.position.copy(loco.rig);
   const headWorld = loco.rig.clone().add(headLocal);
 
@@ -485,23 +651,37 @@ function frame(time) {
 
   // Lobby: vote by poking posters, or leave through the door.
   if (gameState === 'lobby' && lobby.atExit(headWorld)) { pulseBoth(0.5, 100); goHub(); }
-  if (gameState === 'lobby') {
+  // The vote runs on the host (or on you when solo), even while you wait in
+  // the hub for your friend who is in the lobby.
+  const hostsVote = !mpOn() || net.isHost;
+  if (hostsVote && gameState !== 'round' && (gameState === 'lobby' || (mpOn() && remote.state === 'lobby'))) {
     handleVoteEvents(vote.update(dt));
-    if (!vote.done) {
+    if (mpOn() && (voteSync -= dt) <= 0) {
+      voteSync = 0.2;
+      net.send({ t: 'vstate', pi: vote.phaseIndex, c: vote.counts(), tl: vote.timeLeft, done: vote.done });
+    }
+  }
+  const vs = hostsVote ? { phase: vote.phase, counts: vote.counts(), timeLeft: vote.timeLeft, done: vote.done } : guestVote;
+  if (gameState === 'lobby' && vs) {
+    if (!vs.done) {
       for (let i = 0; i < 2; i++) {
         if (!handLocals[i]) continue;
         const h = loco.hands[i];
         const idx = lobby.posterAt(h.visual, loco.cfg.handRadius);
-        if (idx >= 0 && idx !== h.lastPoster && idx !== myVote && vote.vote('me', idx)) {
+        const ok = idx >= 0 && idx < vs.phase.options.length && idx !== h.lastPoster && idx !== myVote
+          && (hostsVote ? vote.vote('me', idx) : (net.send({ t: 'vote', i: idx }), true));
+        if (ok) {
           myVote = idx;
           pulse(i, 0.6, 60);
           sound.beep(990, 0.08, 0.12);
         }
         h.lastPoster = idx;
       }
-      lobby.showPhase(vote.phase, vote.counts(), myVote, vote.timeLeft);
+      lobby.showPhase(vs.phase, vs.counts, myVote, vs.timeLeft);
     }
   }
+
+  updateRemote(dt);
 
   // Round logic.
   if (gameState === 'round') {
@@ -558,12 +738,12 @@ function frame(time) {
 
     scrolls.update(dt, role === 'survivor' ? hands : [null, null], {
       canCollect: round.state === 'collect',
-      onCollect: () => handleEvents(round.collectScroll()),
+      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); handleEvents(round.collectScroll()); },
       haptic: pulse,
     });
     if (round.state === 'escape' && role === 'survivor') {
       const dx = headWorld.x - world.exit.x, dz = headWorld.z - world.exit.z;
-      if (dx * dx + dz * dz < 0.95 * 0.95) handleEvents(round.escaped());
+      if (dx * dx + dz * dz < 0.95 * 0.95) { const ev = round.escaped(); if (ev.length && mpOn()) net.send({ t: 'escaped' }); handleEvents(ev); }
     }
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
@@ -597,6 +777,9 @@ function frame(time) {
     arm.quaternion.setFromUnitVectors(up, tmp.divideScalar(len || 1));
   }
 
+  sendPose(dt, headWorld, yaw);
+  if (!wristLines && net.status === 'waiting') wristLines = ['ROOM CODE', net.code];
+
   if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
   deathFx.material.opacity = deathFade * 0.85;
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
@@ -623,5 +806,13 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// Multiplayer buttons on the page (before ENTER VR).
+document.getElementById('hostBtn')?.addEventListener('click', () => net.host());
+document.getElementById('joinBtn')?.addEventListener('click', () => {
+  const code = document.getElementById('codeIn').value.trim();
+  if (code.length === 4) net.join(code);
+  else document.getElementById('mpStatus').textContent = 'Type the 4-letter code first';
+});
+
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; } };
+window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, net, remote, get beingHeld() { return beingHeld; } };

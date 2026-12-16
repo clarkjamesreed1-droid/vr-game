@@ -22,4 +22,6 @@ Multiplayer VR horror with arm-based locomotion: survivors collect scrolls and e
 - `scripts/autocommit.sh`: auto commit + push
 
 ## Status
-Solo play: factory hub → Be the Monster lobby + voting → 50/50 role roll → round vs AI (pale monster that kills on touch, or an AI survivor you grab, carry, and tear apart) → lobby. Add `?role=monster` or `?role=survivor` to force a role. Next: multiplayer.
+Solo play: factory hub → Be the Monster lobby + voting → 50/50 role roll → round vs AI (pale monster that kills on touch, or an AI survivor you grab, carry, and tear apart) → lobby. Add `?role=monster` or `?role=survivor` to force a role.
+
+2-player multiplayer: on the page, before ENTER VR, one player taps **HOST** and reads out the 4-letter code; the other types it and taps **JOIN**. The host runs the vote; rounds are one monster vs one survivor (no AI). Next: more players.

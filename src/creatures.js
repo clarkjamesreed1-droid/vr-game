@@ -483,6 +483,23 @@ export function makePaleMonster() {
         A.hand.rotation.set(0.2 - lift, Math.PI + A.side * 0.25, 0);
       }
     },
+    // Put the hands where a real player's hands are (world positions or null).
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const A of arms) {
+        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        wr.copy(hw).applyMatrix4(inv);
+        el.addVectors(shW, wr).multiplyScalar(0.5).add(V(A.side * 0.14, 0.16, -0.08));
+        A.upper.span(shW, el);
+        A.fore.span(el, wr);
+        A.elbow.position.copy(el);
+        A.wrist.position.copy(wr);
+        A.hand.position.copy(wr);
+      }
+    },
     addTo(scene) { scene.add(root); },
     removeFrom(scene) { scene.remove(root); },
   };
@@ -629,6 +646,20 @@ export function makeSurvivor() {
         A.hand.rotation.set(mode === 'walk' ? 0.6 : -0.4, Math.PI, 0); // knuckles forward
       }
       aura.tick(dt);
+    },
+
+    // Put the hands where a real player's hands are (world positions or null).
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const A of arms) {
+        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        sh.set(A.side * 0.31, 0.97, 0.04).add(upper.position);
+        hd.copy(hw).applyMatrix4(inv);
+        A.a.span(sh, hd);
+        A.hand.position.copy(hd);
+      }
     },
 
     // Hang the survivor from a hand at its chest; it wriggles.

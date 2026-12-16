@@ -8,13 +8,28 @@
     html, body { margin: 0; height: 100%; background: #1a1608; overflow: hidden; font-family: sans-serif; }
     #intro { position: absolute; top: 16px; left: 16px; right: 16px; color: #f2e6b0; text-align: center; pointer-events: none; }
     #intro h1 { margin: 0 0 6px; letter-spacing: 0.3em; }
+    #mp { pointer-events: auto; display: inline-block; margin-top: 14px; padding: 14px 18px; border: 1px solid #f2e6b055; border-radius: 10px; background: #00000066; }
+    #mp button { font-size: 20px; padding: 10px 22px; margin: 4px; border-radius: 8px; border: 0; background: #f2e6b0; color: #1a1608; font-weight: bold; }
+    #mp input { font-size: 24px; width: 110px; padding: 8px; text-align: center; text-transform: uppercase; letter-spacing: 0.2em; border-radius: 8px; border: 0; }
+    #mpStatus { margin-top: 10px; font-size: 20px; min-height: 1.3em; }
+    #mpStatus.big { font-size: 40px; letter-spacing: 0.15em; font-weight: bold; color: #fff; }
   </style>
 </head>
 <body>
   <div id="intro">
     <h1>HUSH</h1>
     <div>Open this page in your Meta Quest browser and tap <b>ENTER VR</b>.</div>
+    <div id="mp">
+      <div><b>Play with a friend</b> (optional, do this before ENTER VR)</div>
+      <div>
+        <button id="hostBtn">HOST</button>
+        or code <input id="codeIn" maxlength="4" placeholder="ABCD" autocomplete="off">
+        <button id="joinBtn">JOIN</button>
+      </div>
+      <div id="mpStatus">Playing solo</div>
+    </div>
   </div>
+  <script src="./lib/peerjs/peerjs.min.js"></script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

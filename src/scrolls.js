@@ -39,10 +39,12 @@ export class Scrolls {
     for (const spot of spots) {
       const mesh = makeScrollMesh();
       const p = spot.pos.clone();
-      if (!spot.high) { p.x += (Math.random() - 0.5) * 0.6; p.z += (Math.random() - 0.5) * 0.6; }
+      // Same small nudge on every headset (derived from the spot itself).
+      const r = (k) => { const x = Math.sin(spot.pos.x * 12.9898 + spot.pos.z * 78.233 + k * 37.719) * 43758.5453; return x - Math.floor(x); };
+      if (!spot.high) { p.x += (r(1) - 0.5) * 0.6; p.z += (r(2) - 0.5) * 0.6; }
       p.y += 0.045;
       mesh.position.copy(p);
-      mesh.rotation.y = Math.random() * Math.PI;
+      mesh.rotation.y = r(3) * Math.PI;
       this.scene.add(mesh);
       this.items.push({ mesh, pos: mesh.position, state: 'idle', held: 0, vy: 0, hand: -1, lastTick: 0 });
     }
@@ -91,7 +93,7 @@ export class Scrolls {
           this.scene.remove(s.mesh);
           this.heldBy[i] = null;
           haptic(i, 1, 120);
-          onCollect();
+          onCollect(s);
         }
       }
     }

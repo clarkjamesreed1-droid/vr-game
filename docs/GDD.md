@@ -14,7 +14,7 @@
 - **Tech:** WebXR + three.js (JavaScript), runs in the Meta Quest 3S browser.
 - **Hosting:** GitHub Pages from this repo (`main` branch, root folder).
 - **Workflow:** Claude writes and pushes code → developer opens the game link in the headset browser and refreshes → reports how it feels.
-- **Multiplayer (M3):** small real-time server; free-tier hosting to start (choice TBD).
+- **Multiplayer (M3):** first step done: **2 players, peer to peer** (PeerJS/WebRTC; the free public PeerJS server only introduces the headsets). Host gets a 4-letter room code, friend joins. A real server for up to 20 players is still TBD.
 - **Store:** package as a web app (PWA) for the Meta Horizon Store when ready.
 - **Performance budget:** keep scenes simple (low-poly, baked/cheap lighting) to hold 72–90 fps on Quest 3S.
 
@@ -158,6 +158,7 @@ Solo details: monster is released 5 s after the round starts (survivor head star
 - **M1** ✅ Movement prototype in the Quest 3S browser (single player): arm locomotion, gravity, collision feel good
 - **M2** 🚧 Grey-box Backrooms maze + scrolls + escape (single player)
 - **M3** Multiplayer: lobby, join, monster selection, catching, full round loop  ← **CORE complete**
+  - ✅ Step 1: 2 players (host + friend): see each other, shared voting, 1 monster vs 1 survivor, scrolls/escape synced, monster grabs, carries and tears the friend
 - **M4** Add-ons: arm ripping, abilities, hammer, voting, wheel, extra modes
 - **M5** Polish, art, audio, performance on Quest 3S, store submission
 
