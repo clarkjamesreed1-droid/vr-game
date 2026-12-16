@@ -1,0 +1,23 @@
+# HUSH idea board
+
+Ideas the creator wants to keep for later. Not scheduled yet. When one gets
+built, move it into GDD.md / DECISIONS.md.
+
+## Pinned
+
+### Endless Backrooms (wrap-around edges)
+Walk off one edge of the Backrooms and come back in on the opposite side, so the
+maze feels endless. Open questions: how players find the escape gate, the AI
+monster must know the wrap shortcuts, and it may confuse friends in multiplayer.
+
+### Skins and features picked in the lobby
+Choose your look at the lobby (beyond today's 8 colours): skins and features
+(e.g. eyes, masks, hats, patterns, glow colour).
+
+### Extreme Survival mode
+- Very hard to last any time at all. **Your score = how long you survive.**
+- You bring **one item from the lobby** to help you survive.
+- Monsters get **harder / faster the longer you last** (and maybe more of them).
+- Setting: a **post-apocalyptic abandoned building**.
+- **Items spawn around the map** that help you, but you have to go find them,
+  so just hiding isn't a winning strategy.
