@@ -38,3 +38,11 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 - **Killing monsters:** throw things at them. **Rocks** lie around the map
   (common), plus **a few crowbars** (rare, hit harder). Pick up with the
   trigger, throw with a real arm swing (speed of your hand = power).
+- **Lobby items (pick ONE to bring):**
+  - **Med kit:** survive one hit (used once).
+  - **Noise maker:** throw it; every monster goes after the sound for a few seconds.
+  - **Strong arm:** your throws hit twice as hard.
+  - **Low-tier shotgun:** each shot takes **25 health** off a monster.
+- Monsters have **health**. Draft numbers (to tune): level 1 = 100 HP;
+  rock = 10 damage, crowbar = 30, shotgun = 25 per shot; higher levels have
+  more health.
