@@ -14,7 +14,7 @@ const C = {
 
 // Parse the text layout into rows of characters.
 export function parseLayout(def) {
-  const rows = def.layout.trim().split('\n').map((r) => r.trimEnd());
+  const rows = (def.floors ? def.floors[0] : def.layout).trim().split('\n').map((r) => r.trimEnd());
   return { rows, w: rows[0].length, h: rows.length };
 }
 
@@ -96,7 +96,7 @@ export function makeLighting(scene) {
 }
 
 // '~' stairwell holes and '@' (outside the building) get no upper-floor slab.
-const NO_SLAB = '~@';
+const NO_SLAB = '~@%';
 const STAIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 
 export function buildMap(scene, def, lighting) {
@@ -116,7 +116,7 @@ export function buildMap(scene, def, lighting) {
   scene.add(root);
 
   const colliders = [];
-  const boxes = { wall: [], crate: [], ledge: [], slab: [], tree: [] };
+  const boxes = { wall: [], crate: [], ledge: [], slab: [], tree: [], cover: [] };
   const addBox = (kind, x0, y0, z0, x1, y1, z1, solid = true) => {
     if (solid) colliders.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
     boxes[kind].push([x0, y0, z0, x1, y1, z1]);
@@ -161,8 +161,23 @@ export function buildMap(scene, def, lighting) {
         if (ch === 'T') { // Christmas tree: a stack of cones, one tall box to climb
           addBox('tree', px - 0.45, y0, pz - 0.45, px + 0.45, y0 + 2.4, pz + 0.45, true);
         }
-        if (STAIR[ch] && l === 0) stairCells.push({ x, y, dir: STAIR[ch], ch });
+        if (STAIR[ch] && l < levels.length - 1) stairCells.push({ x, y, l, dir: STAIR[ch], ch });
         x++;
+      }
+    }
+    // Upper floors: '%' is a sealed ceiling over the floor below (one tile per
+    // cell so the ceiling texture looks right from underneath).
+    if (l > 0) {
+      for (let y = 0; y < h; y++) {
+        let x = 0;
+        while (x < w) {
+          if (lrows[y][x] !== '%') { x++; continue; }
+          let x2 = x;
+          while (x2 + 1 < w && lrows[y][x2 + 1] === '%') x2++;
+          colliders.push({ min: new THREE.Vector3(ox + x * cs, y0 - 0.2, oz + y * cs), max: new THREE.Vector3(ox + (x2 + 1) * cs, y0, oz + (y + 1) * cs) });
+          for (let k = x; k <= x2; k++) boxes.cover.push([ox + k * cs, y0 - 0.2, oz + y * cs, ox + (k + 1) * cs, y0, oz + (y + 1) * cs]);
+          x = x2 + 1;
+        }
       }
     }
     // Upper floors: a slab under every cell except the stairwell holes.
@@ -184,6 +199,7 @@ export function buildMap(scene, def, lighting) {
   const runs = new Map();
   for (const c of stairCells) {
     // Find the bottom of this cell's run and its index.
+    const rows = levels[c.l];
     let k = 0;
     while (rows[c.y - c.dir[1] * (k + 1)]?.[c.x - c.dir[0] * (k + 1)] === c.ch) k++;
     let n = k + 1;
@@ -198,9 +214,9 @@ export function buildMap(scene, def, lighting) {
       if (c.dir[0] < 0) { x1 -= half * hcs; x0 = x1 - hcs; }
       if (c.dir[1] > 0) { z0 += half * hcs; z1 = z0 + hcs; }
       if (c.dir[1] < 0) { z1 -= half * hcs; z0 = z1 - hcs; }
-      addBox('ledge', x0, 0, z0, x1, top, z1);
+      addBox('ledge', x0, c.l * FH, z0, x1, c.l * FH + top, z1);
     }
-    runs.set(`${c.x},${c.y}`, n);
+    runs.set(`${c.x},${c.y},${c.l}`, n);
   }
 
   // Floor + roof.
@@ -229,6 +245,7 @@ export function buildMap(scene, def, lighting) {
     crate: new THREE.MeshLambertMaterial({ color: style.crate }),
     ledge: new THREE.MeshLambertMaterial({ color: style.ledge }),
     slab: new THREE.MeshLambertMaterial({ map: slabTex }),
+    cover: new THREE.MeshLambertMaterial({ map: style.ceiling() }),
     tree: new THREE.MeshLambertMaterial({ color: 0x2a1a0a }),
   };
   const m4 = new THREE.Matrix4();
@@ -255,7 +272,7 @@ export function buildMap(scene, def, lighting) {
     const yTop = (l + 1) * FH - (l < levels.length - 1 ? 0.22 : 0.02);
     for (let y = 1; y < h - 1; y += 3) {
       for (let x = 1; x < w - 1; x += 3) {
-        if (!'#@'.includes(lrows[y][x]) && levels[l + 1]?.[y][x] !== '~') panelSpots.push([cellX(x), yTop, cellZ(y)]);
+        if (!'#@%'.includes(lrows[y][x]) && levels[l + 1]?.[y][x] !== '~') panelSpots.push([cellX(x), yTop, cellZ(y)]);
       }
     }
   });

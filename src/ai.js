@@ -3,7 +3,7 @@
 // No rendering here, so it can be unit-tested in Node.
 import { Vector3 } from '../lib/three/three.module.js';
 
-const BLOCKED = new Set(['#', 'h', 'b', 'T', '~', '@']); // walls, ledges, crates, trees, holes in an upper floor, outside
+const BLOCKED = new Set(['#', 'h', 'b', 'T', '~', '@', '%']); // walls, ledges, crates, trees, holes in an upper floor, outside, sealed ceiling
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Staircases (on a floor's layout): arrows point the way UP.
 export const STAIR_DIRS = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
@@ -17,17 +17,24 @@ export class Grid {
     Object.assign(this, { w, h, cs, ox, oz, fh });
     this.rows = this.levels[0];
     // Each stair cell: its direction, index from the bottom and run length.
+    // Stairs can be on any floor but the top one; they lead to the floor above.
     this.stairs = new Map();
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const d = STAIR_DIRS[this.rows[y][x]];
-      if (!d || this.stairOf(x - d[0], y - d[1])?.dir === d) continue;
-      let n = 0;
-      while (this.rows[y + d[1] * n]?.[x + d[0] * n] === this.rows[y][x]) n++;
-      for (let k = 0; k < n; k++) this.stairs.set((y + d[1] * k) * w + x + d[0] * k, { dir: d, k, n });
-    }
+    this.levels.forEach((rows, l) => {
+      if (l === this.levels.length - 1) return;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const d = STAIR_DIRS[rows[y][x]];
+        if (!d || this.stairOf(x - d[0], y - d[1], l)?.dir === d) continue;
+        let n = 0;
+        while (rows[y + d[1] * n]?.[x + d[0] * n] === rows[y][x]) n++;
+        for (let k = 0; k < n; k++) this.stairs.set(this.idx(x + d[0] * k, y + d[1] * k, l), { dir: d, k, n });
+      }
+    });
   }
 
-  stairOf(x, y) { return this.stairs?.get(y * this.w + x); }
+  stairOf(x, y, l = 0) {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return undefined;
+    return this.stairs?.get(this.idx(x, y, l));
+  }
   idx(x, y, l = 0) { return (l * this.h + y) * this.w + x; }
 
   walkable(x, y, l = 0) {
@@ -38,19 +45,19 @@ export class Grid {
   // Floor height under a point on level l (stairs ramp up smoothly).
   heightAt(x, z, l = 0) {
     const cx = Math.floor((x - this.ox) / this.cs), cy = Math.floor((z - this.oz) / this.cs);
-    const st = l === 0 ? this.stairOf(cx, cy) : null;
+    const st = this.stairOf(cx, cy, l);
     if (!st) return l * this.fh;
     // Position along the run, 0 at the bottom edge .. 1 at the top edge.
     const fx = (x - this.ox) / this.cs - cx, fz = (z - this.oz) / this.cs - cy;
     const along = st.dir[0] ? (st.dir[0] > 0 ? fx : 1 - fx) : (st.dir[1] > 0 ? fz : 1 - fz);
-    return this.fh * (st.k + along) / st.n;
+    return l * this.fh + this.fh * (st.k + along) / st.n;
   }
 
   cellOf(p) {
     const x = Math.floor((p.x - this.ox) / this.cs), y = Math.floor((p.z - this.oz) / this.cs);
     let l = Math.max(0, Math.min(this.levels.length - 1, Math.floor(((p.y || 0) + 0.6) / this.fh)));
     // Halfway up a staircase you still belong to the floor below.
-    while (l > 0 && !this.walkable(x, y, l) && (this.stairOf(x, y) || this.walkable(x, y, l - 1))) l--;
+    while (l > 0 && !this.walkable(x, y, l) && (this.stairOf(x, y, l - 1) || this.walkable(x, y, l - 1))) l--;
     return [x, y, l];
   }
 
@@ -75,30 +82,30 @@ export class Grid {
   // Cells you can step to from (x, y, l): [nx, ny, nl, cost].
   links(x, y, l = 0) {
     const out = [];
-    const st = l === 0 ? this.stairOf(x, y) : null;
+    const st = this.stairOf(x, y, l);
     if (st) { // on stairs: only up or down the run
       const [dx, dy] = st.dir;
-      if (st.k < st.n - 1) out.push([x + dx, y + dy, 0, 1]);
-      else if (this.walkable(x + dx, y + dy, 1)) out.push([x + dx, y + dy, 1, 1]);
-      if (st.k > 0) out.push([x - dx, y - dy, 0, 1]);
-      else if (this.walkable(x - dx, y - dy, 0)) out.push([x - dx, y - dy, 0, 1]);
+      if (st.k < st.n - 1) out.push([x + dx, y + dy, l, 1]);
+      else if (this.walkable(x + dx, y + dy, l + 1)) out.push([x + dx, y + dy, l + 1, 1]);
+      if (st.k > 0) out.push([x - dx, y - dy, l, 1]);
+      else if (this.walkable(x - dx, y - dy, l) && !this.stairOf(x - dx, y - dy, l)) out.push([x - dx, y - dy, l, 1]);
       return out;
     }
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy;
       if (!this.walkable(nx, ny, l)) continue;
       if (dx && dy && (!this.walkable(x + dx, y, l) || !this.walkable(x, y + dy, l))) continue;
-      const nst = l === 0 ? this.stairOf(nx, ny) : null;
+      const nst = this.stairOf(nx, ny, l);
       if (nst) { // only step onto the bottom of a staircase, going up it
-        if (nst.k === 0 && nst.dir[0] === dx && nst.dir[1] === dy) out.push([nx, ny, 0, 1]);
+        if (nst.k === 0 && nst.dir[0] === dx && nst.dir[1] === dy) out.push([nx, ny, l, 1]);
         continue;
       }
       out.push([nx, ny, l, dx && dy ? 1.414 : 1]);
     }
     if (l > 0) { // top landing: step down onto the top of a staircase
       for (const [dx, dy] of DIRS.slice(0, 4)) {
-        const st2 = this.stairOf(x - dx, y - dy);
-        if (st2 && st2.k === st2.n - 1 && st2.dir[0] === dx && st2.dir[1] === dy) out.push([x - dx, y - dy, 0, 1]);
+        const st2 = this.stairOf(x - dx, y - dy, l - 1);
+        if (st2 && st2.k === st2.n - 1 && st2.dir[0] === dx && st2.dir[1] === dy) out.push([x - dx, y - dy, l - 1, 1]);
       }
     }
     return out;
@@ -171,7 +178,7 @@ export class Walker {
     const field = this.fieldTo(goal);
     let aim, aimLevel = here[2];
     const dist = Math.hypot(target.x - this.pos.x, target.z - this.pos.z) + Math.abs((target.y || 0) - this.pos.y);
-    if (here[2] === goal[2] && !g.stairOf(here[0], here[1]) && Math.abs(here[0] - goal[0]) <= 1 && Math.abs(here[1] - goal[1]) <= 1) {
+    if (here[2] === goal[2] && !g.stairOf(here[0], here[1], here[2]) && Math.abs(here[0] - goal[0]) <= 1 && Math.abs(here[1] - goal[1]) <= 1) {
       aim = target.clone();
     } else {
       const next = g.step(field, here);
@@ -205,7 +212,7 @@ export class Walker {
     const sameCell = cx === hx && cy === hy;
     // Entering a new cell: you're on the aim's level once you reach its cell.
     const lvl = sameCell ? this.level : aimLevel;
-    const ok = (x, y) => g.walkable(x, y, lvl) || (lvl === 0 && g.stairOf(x, y)) || g.walkable(x, y, this.level);
+    const ok = (x, y) => g.walkable(x, y, lvl) || g.stairOf(x, y, lvl) || g.walkable(x, y, this.level);
     // Never step into a blocked cell (slide along walls instead).
     if (ok(cx, cy)) { this.pos.x = nx; this.pos.z = nz; if (!sameCell) this.level = lvl; }
     else {

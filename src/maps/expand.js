@@ -19,7 +19,10 @@ const flipY = (rows) => [...rows].reverse().map((r) => [...r].map((c) => SWAP_Y[
 const OPEN = (c) => c !== undefined && !'#@hbT~<>^vG'.includes(c);
 
 // floorsText: array of layout strings (one per floor) -> array of bigger ones.
-export function expandLayouts(floorsText) {
+// corner (optional): fn(size, openLeft, openTop) -> floors (arrays of strings)
+// that fill the empty corner (e.g. the Atrium). If it has more floors than
+// the map, the maze gets a sealed ceiling ('%') on the floor above it.
+export function expandLayouts(floorsText, corner) {
   const levels = floorsText.map(parse);
   const tw = levels[0][0].length, th = levels[0].length;
   const W = tw * 2 - 1, H = th * 2 - 1; // copies share their border walls
@@ -63,11 +66,26 @@ export function expandLayouts(floorsText) {
       if (!made) throw new Error('expandLayouts: no doorway possible on a seam');
     }
   });
+  if (corner) {
+    const cf = corner(tw, (i) => OPEN(out[0][th - 1 + i]?.[tw - 2]), (i) => OPEN(out[0][th - 2]?.[tw - 1 + i]));
+    const m = out.length;
+    for (let l = m; l < cf.length; l++) {
+      out.push(out[0].map((row) => row.map((c) => (c === '@' || l > m ? '@' : '%'))));
+    }
+    cf.forEach((rows, l) => {
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+        if (rows[y][x] !== '@') out[l][th - 1 + y][tw - 1 + x] = rows[y][x];
+      }
+    });
+  }
   return out.map((g) => '\n' + g.map((r) => r.join('')).join('\n') + '\n');
 }
 
 // Returns a copy of a map definition that is 3x bigger.
+// def.corner: optional corner builder (see expandLayouts).
 export function expandMap(def) {
-  if (def.floors) return { ...def, floors: expandLayouts(def.floors) };
-  return { ...def, layout: expandLayouts([def.layout])[0] };
+  const floors = expandLayouts(def.floors || [def.layout], def.corner);
+  if (floors.length === 1) return { ...def, layout: floors[0] };
+  const { layout, ...rest } = def;
+  return { ...rest, floors, floorHeight: def.floorHeight || def.wallHeight };
 }

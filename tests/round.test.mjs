@@ -67,7 +67,7 @@ test('survival theme: no scrolls, survivors win when time runs out', () => {
 });
 
 test('map has enough scroll spots for a full 20-player room', () => {
-  const n = [...map.layout].filter((c) => c === 's' || c === 'h').length;
+  const n = [...(map.floors || [map.layout]).join('')].filter((c) => c === 's' || c === 'h').length;
   assert.ok(n >= scrollsNeeded(19), `${n} spots`);
 });
 
