@@ -33,3 +33,6 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
     hands with green webbing between the fingers; bent, frog-like back legs
     with webbed feet.
   - Level 3+: to be designed.
+- **Killing monsters:** throw things at them. **Rocks** lie around the map
+  (common), plus **a few crowbars** (rare, hit harder). Pick up with the
+  trigger, throw with a real arm swing (speed of your hand = power).
