@@ -22,3 +22,14 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 - Setting: a **post-apocalyptic abandoned building**.
 - **Items spawn around the map** that help you, but you have to go find them,
   so just hiding isn't a winning strategy.
+- **Monster levels:** you can kill monsters. Every time you kill one, it
+  respawns and a **stronger one that looks different** spawns too.
+  - **Level 1:** the same pale monster as Be the Monster.
+  - **Level 2** (from the creator's reference picture): a gaunt crouching
+    creature that walks on all fours. Long, stringy black hair hanging over its
+    face; big glossy black eyes; a wide mouth full of needle teeth, dripping
+    blood. Grey-green rotting skin with the ribs showing and a ridge of bony
+    spikes running down its spine. Very long, thin arms ending in huge clawed
+    hands with green webbing between the fingers; bent, frog-like back legs
+    with webbed feet.
+  - Level 3+: to be designed.
