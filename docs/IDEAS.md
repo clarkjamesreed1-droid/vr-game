@@ -23,7 +23,9 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 - **Items spawn around the map** that help you, but you have to go find them,
   so just hiding isn't a winning strategy.
 - **Monster levels:** you can kill monsters. Every time you kill one, it
-  respawns and a **stronger one that looks different** spawns too.
+  respawns and a **stronger one that looks different** spawns too, so the
+  number of monsters keeps growing (1, 2, 3, ...). Decided: the killed one
+  comes back as well (answer A).
   - **Level 1:** the same pale monster as Be the Monster.
   - **Level 2** (from the creator's reference picture): a gaunt crouching
     creature that walks on all fours. Long, stringy black hair hanging over its
