@@ -95,6 +95,8 @@ export function makeLighting(scene) {
   return { hemi, ambient };
 }
 
+// '~' stairwell holes and '@' (outside the building) get no upper-floor slab.
+const NO_SLAB = '~@';
 const STAIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 
 export function buildMap(scene, def, lighting) {
@@ -168,9 +170,9 @@ export function buildMap(scene, def, lighting) {
       for (let y = 0; y < h; y++) {
         let x = 0;
         while (x < w) {
-          if (lrows[y][x] === '~') { x++; continue; }
+          if (NO_SLAB.includes(lrows[y][x])) { x++; continue; }
           let x2 = x;
-          while (x2 + 1 < w && lrows[y][x2 + 1] !== '~') x2++;
+          while (x2 + 1 < w && !NO_SLAB.includes(lrows[y][x2 + 1])) x2++;
           addBox('slab', ox + x * cs, y0 - 0.2, oz + y * cs, ox + (x2 + 1) * cs, y0, oz + (y + 1) * cs);
           x = x2 + 1;
         }
@@ -253,7 +255,7 @@ export function buildMap(scene, def, lighting) {
     const yTop = (l + 1) * FH - (l < levels.length - 1 ? 0.22 : 0.02);
     for (let y = 1; y < h - 1; y += 3) {
       for (let x = 1; x < w - 1; x += 3) {
-        if (lrows[y][x] !== '#' && levels[l + 1]?.[y][x] !== '~') panelSpots.push([cellX(x), yTop, cellZ(y)]);
+        if (!'#@'.includes(lrows[y][x]) && levels[l + 1]?.[y][x] !== '~') panelSpots.push([cellX(x), yTop, cellZ(y)]);
       }
     }
   });

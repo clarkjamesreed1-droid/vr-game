@@ -7,7 +7,11 @@
 //   s  scroll spot on the floor    h  high ledge (1.7 m box) with a scroll spot on top
 //   b  low crate (0.8 m), good for cover and climbing
 // Edit freely: keep the outer border as '#'.
-export default {
+// The layout below is one third of the map: the game joins 3 flipped copies
+// of it into an L shape (see expand.js), so the real map is 3x bigger.
+import { expandMap } from './expand.js';
+
+export default expandMap({
   name: 'Backrooms 1',
   cellSize: 1.65,   // 10% bigger than the first version (1.5)
   wallHeight: 3.3,
@@ -48,4 +52,4 @@ export default {
 #......#.....#.....#.s..........#
 ########################G########
 `,
-};
+});

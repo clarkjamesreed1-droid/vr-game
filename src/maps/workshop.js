@@ -7,7 +7,11 @@
 //            and open floor just past the top step.
 //   ~  hole in the upper floor (stairwell)
 // floors[0] is the ground floor, floors[1] the upper floor.
-export default {
+// The layout below is one third of the map: the game joins 3 flipped copies
+// of it into an L shape (see expand.js), so the real map is 3x bigger.
+import { expandMap } from './expand.js';
+
+export default expandMap({
   name: "Santa's Workshop",
   style: 'workshop',
   origin: { x: 400, z: 0 },   // built away from the other maps
@@ -49,4 +53,4 @@ export default {
 #.P.......h.......#
 ###################
 `],
-};
+});
