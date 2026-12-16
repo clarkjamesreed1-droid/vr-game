@@ -34,3 +34,5 @@ Build 15: **jump scare** when the monster gets you (AI touch kill, or a friend m
 Build 16: every Be the Monster map is **3x bigger**. Each map file still holds one hand-drawn section; `src/maps/expand.js` joins three flipped copies into an L shape (shared walls get doorways, one monster spawn, one gate).
 
 Build 17: **The Atrium** in the Backrooms (`src/maps/atrium.js`) fills the empty corner of the L: a wide hallway from the maze leads to one giant room, three floors tall. The upper floors are not real floors, just balconies around the walls and catwalk bridges over the drop, joined by staircases (stairs now work between any floors). The other way out: a door off the first balcony, down a staircase, into another part of the maze. Layout characters added: `%` sealed ceiling, `@` outside the building.
+
+Build 18: the hub's game-modes room is bigger (18 x 16 m, 11 m tall) and has a giant bomb-shelter **blast door** (3x a normal door) on the right wall for the upcoming Extreme Survival mode: hazard stripes, locking wheel, bolts, rivets, a rotating red beacon. Closed ("COMING SOON") for now; `hub.blastDoor.open()` spins the wheel and rolls it aside.

@@ -6,7 +6,8 @@
 // Layout (local metres, origin = HUB_ORIGIN, -Z is "back"):
 //   hall        x -16..16, z -14..14, 9 m tall
 //   tunnel      x -2..2,   z -30..-14, 4 m tall
-//   modes room  x -7..7,   z -40..-30, 6 m tall, doors on the back wall
+//   modes room  x -9..9,   z -46..-30, 11 m tall, doors on the back wall,
+//               giant blast door (Extreme Survival) on the right wall
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildTerminal } from './terminal.js';
@@ -14,7 +15,7 @@ import { buildTerminal } from './terminal.js';
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
-const RW = 7, RH = 6, RZ = -40;          // modes room half-width, height, back wall
+const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
 const T = 0.4;                           // wall thickness
 
 function tex(w, h, draw, repeat) {
@@ -270,9 +271,9 @@ export function buildHub(scene, portalDefs) {
   box(-RW - T, 0, TZ, -TW, RH, TZ + T, roomWall);                      // front, left of tunnel
   box(TW, 0, TZ, RW + T, RH, TZ + T, roomWall);
   box(-TW, TH, TZ, TW, RH, TZ + T, roomWall);
-  plane(6, 1.1, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), 0, RH - 0.8, RZ + 0.03);
-  const roomLight = new THREE.PointLight(0xffd8a0, 2, 14);
-  roomLight.position.set(0, RH - 1, (RZ + TZ) / 2);
+  plane(6, 1.1, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), 0, 5.2, RZ + 0.03);
+  const roomLight = new THREE.PointLight(0xffd8a0, 2.4, 26);
+  roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
   group.add(roomLight);
 
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
@@ -298,6 +299,9 @@ export function buildHub(scene, portalDefs) {
     plane(2.4, 0.75, signTex('COMING SOON', { fg: '#808080', border: '#444' }), x, 3.8, RZ + 0.05);
   }
 
+  const blast = buildBlastDoor(group, RW, (RZ + TZ) / 2);
+  box(RW - 1.0, 0, blast.z - 3.3, RW, 9.6, blast.z + 3.3, null); // the closed door is solid
+
   // Merge everything static.
   for (const [mat, geos] of pending) {
     const merged = mergeGeometries(geos);
@@ -310,7 +314,9 @@ export function buildHub(scene, portalDefs) {
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 8),
     portals,
+    blastDoor: blast,
     tick(t) {
+      blast.tick(t);
       for (const p of portals) p.glowMat.opacity = 0.6 + 0.25 * Math.sin(t * 2 + p.x);
       if (t > next) { flickerUntil = t + 0.8; next = t + 3 + Math.random() * 6; }
       lampMat.color.setHex(t < flickerUntil && Math.random() > 0.5 ? 0x504030 : 0xffd890);
@@ -325,6 +331,137 @@ export function buildHub(scene, portalDefs) {
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
       }
       return null;
+    },
+  };
+}
+
+// ---- Blast door ----------------------------------------------------------------
+// A giant bomb-shelter blast door (3x a normal mode door) set into the right
+// wall at local (x, ., z), facing into the room. Extreme Survival goes here.
+// Closed for now ("COMING SOON"); open() rolls it aside for when the mode exists.
+function hazardTex() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d8a810'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#111';
+  for (let i = -256; i < 512; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 32, 0); g.lineTo(i + 32 - 256, 256); g.lineTo(i - 256, 256); g.fill(); }
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(60,40,20,${Math.random() * 0.35})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 6, 2 + Math.random() * 4); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function doorTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 768;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a5048'; g.fillRect(0, 0, 512, 768);
+  for (let i = 0; i < 2500; i++) { // grime and rust
+    const r = Math.random();
+    g.fillStyle = r < 0.5 ? `rgba(20,20,18,${Math.random() * 0.25})` : `rgba(110,55,20,${Math.random() * 0.3})`;
+    g.fillRect(Math.random() * 512, Math.random() * 768, 1 + Math.random() * 10, 1 + Math.random() * 6);
+  }
+  for (let i = 0; i < 40; i++) { // rust streaks running down
+    const x = Math.random() * 512, y = Math.random() * 600;
+    const grd = g.createLinearGradient(0, y, 0, y + 160);
+    grd.addColorStop(0, 'rgba(120,50,15,0.45)'); grd.addColorStop(1, 'rgba(120,50,15,0)');
+    g.fillStyle = grd; g.fillRect(x, y, 3 + Math.random() * 5, 160);
+  }
+  g.font = 'bold 54px Impact, Arial Black, sans-serif';
+  g.textAlign = 'center';
+  g.fillStyle = 'rgba(200,190,160,0.75)';
+  g.fillText('BLAST DOOR', 256, 150);
+  g.font = 'bold 30px Arial, sans-serif';
+  g.fillText('SHELTER 06  ·  DO NOT OPEN', 256, 195);
+  g.fillStyle = 'rgba(160,20,10,0.8)';
+  g.font = 'bold 46px Impact, Arial Black, sans-serif';
+  g.fillText('☢', 256, 690);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function buildBlastDoor(parent, x, z) {
+  const W = 6, H = 9;                       // opening: 3x a normal door (2 x 3 m)
+  const root = new THREE.Group();
+  root.position.set(x, 0, z);
+  root.rotation.y = -Math.PI / 2;           // local +z faces into the room
+  parent.add(root);
+  const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0, to = root) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); to.add(m); return m;
+  };
+  const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const concrete = L(0x6a6862), steel = L(0x3d423e), dark = L(0x1a1c1b), bolt = L(0x8a8a80);
+  const hazard = new THREE.MeshLambertMaterial({ map: hazardTex() });
+
+  // Thick concrete surround with hazard-striped jambs and lintel.
+  add(new THREE.BoxGeometry(W + 2.4, 1.2, 1.0), concrete, 0, H + 0.6, 0.3);
+  add(new THREE.BoxGeometry(1.2, H, 1.0), concrete, -W / 2 - 0.6, H / 2, 0.3);
+  add(new THREE.BoxGeometry(1.2, H, 1.0), concrete, W / 2 + 0.6, H / 2, 0.3);
+  add(new THREE.BoxGeometry(0.5, H, 0.06), hazard, -W / 2 - 0.35, H / 2, 0.83);
+  add(new THREE.BoxGeometry(0.5, H, 0.06), hazard, W / 2 + 0.35, H / 2, 0.83);
+  add(new THREE.BoxGeometry(W + 1.2, 0.5, 0.06), hazard, 0, H + 0.35, 0.83);
+  add(new THREE.BoxGeometry(W + 2.4, 0.15, 1.6), hazard, 0, 0.075, 1.0); // sill
+
+  // The door leaf (in its own group so it can roll aside later).
+  const leaf = new THREE.Group();
+  root.add(leaf);
+  add(new THREE.BoxGeometry(W, H, 0.7), new THREE.MeshLambertMaterial({ map: doorTex() }), 0, H / 2, 0.35, 0, 0, 0, leaf);
+  // Reinforcing ribs, rivets.
+  for (const y of [1.2, 3.4, 5.6, 7.8]) {
+    add(new THREE.BoxGeometry(W - 0.3, 0.35, 0.18), steel, 0, y, 0.78, 0, 0, 0, leaf);
+    for (let bx = -W / 2 + 0.4; bx <= W / 2 - 0.3; bx += 0.55) add(new THREE.SphereGeometry(0.06, 6, 4), bolt, bx, y, 0.88, 0, 0, 0, leaf);
+  }
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.3, H - 0.4, 0.16), steel, sx * (W / 2 - 0.25), H / 2, 0.78, 0, 0, 0, leaf);
+  // Locking bolts sticking out into the frame.
+  for (const y of [1.5, 4.5, 7.5]) for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.14, 0.14, 0.7, 10), bolt, sx * (W / 2 + 0.05), y, 0.45, 0, 0, Math.PI / 2, leaf);
+  // Big locking wheel.
+  const wheel = new THREE.Group();
+  wheel.position.set(0, 4.5, 1.05);
+  leaf.add(wheel);
+  add(new THREE.TorusGeometry(1.05, 0.1, 8, 28), L(0x7a1a12), 0, 0, 0, 0, 0, 0, wheel);
+  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(2.1, 0.12, 0.1), L(0x7a1a12), 0, 0, 0, 0, 0, (i * Math.PI) / 4, wheel);
+  add(new THREE.CylinderGeometry(0.28, 0.28, 0.35, 16), dark, 0, 0, -0.1, Math.PI / 2, 0, 0, wheel);
+  // Huge hinges and hydraulic rams on the left.
+  for (const y of [1.6, 7.4]) {
+    add(new THREE.CylinderGeometry(0.32, 0.32, 1.4, 14), steel, -W / 2 - 0.15, y, 0.95, 0, 0, 0);
+    add(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 10), bolt, -W / 2 - 0.75, y + (y < 4 ? 1.6 : -1.6), 0.95);
+  }
+
+  // Red rotating warning beacon and signs above.
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2010 });
+  add(new THREE.CylinderGeometry(0.22, 0.25, 0.35, 12), beaconMat, 0, H + 1.45, 0.75);
+  add(new THREE.BoxGeometry(0.6, 0.12, 0.4), dark, 0, H + 1.22, 0.75);
+  const beacon = new THREE.SpotLight(0xff2010, 30, 22, 0.5, 0.5, 1.2);
+  beacon.position.set(0, H + 1.45, 0.75);
+  root.add(beacon); root.add(beacon.target);
+  const sign = (text, w, h, y, fg, bg) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: signTex(text, { fg, bg, border: '#d8a810', w: 1024, h: 200 }) }));
+    m.position.set(0, y, 0.84); root.add(m); return m;
+  };
+  sign('EXTREME SURVIVAL', 5.2, 1.0, -1, '#ff4030', '#140808').position.set(0, H + 0.4, 1.12);
+  const soon = sign('COMING SOON', 3.2, 0.62, 0, '#c0b080', '#111');
+  soon.position.set(0, 2.6, 1.13);
+  soon.rotation.z = -0.06;
+
+  let openT = -1;
+  return {
+    z, root, leaf, wheel,
+    isOpen: false,
+    open() { if (openT < 0) { openT = 0; this.isOpen = true; soon.visible = false; } },
+    tick(t, dt = 1 / 72) {
+      // Beacon sweeps round.
+      const a = t * 3;
+      beacon.target.position.set(Math.sin(a) * 6, 2, 0.75 + Math.cos(a) * 6);
+      beaconMat.color.setHex(Math.sin(a) > 0 ? 0xff2010 : 0x701008);
+      if (openT >= 0 && openT < 6) { // wheel spins, then the leaf rolls aside
+        openT += dt;
+        wheel.rotation.z = Math.min(openT, 2) * Math.PI * 1.5;
+        leaf.position.x = openT > 2 ? Math.min(1, (openT - 2) / 4) ** 2 * (W + 0.6) : 0;
+      }
     },
   };
 }

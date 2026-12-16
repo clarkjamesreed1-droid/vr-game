@@ -15,6 +15,7 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 (e.g. eyes, masks, hats, patterns, glow colour).
 
 ### Extreme Survival mode
+- **Started from its own giant blast door** in the hub's game-modes room (built in build 18; closed, "COMING SOON" until the mode exists).
 - Very hard to last any time at all. **Your score = how long you survive.**
 - You bring **one item from the lobby** to help you survive.
 - Monsters get **harder / faster the longer you last** (and maybe more of them).

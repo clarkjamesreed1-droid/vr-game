@@ -24,7 +24,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'The Atrium - build 17';
+export const BUILD = 'Blast door - build 18';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
