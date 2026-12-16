@@ -23,7 +23,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Multiplayer - build 11';
+export const BUILD = 'Lobby computer - build 12';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -107,7 +107,7 @@ net.on('status', ({ status, message }) => {
   if (status === 'waiting') el.title = 'Tell your friend this code';
 });
 net.on('open', () => {
-  hud.announce(['FRIEND CONNECTED', net.isHost ? 'You are the host' : 'Go to the lobby to vote together'], 4, '#60ff80');
+  hud.announce(['FRIEND CONNECTED', net.isHost ? 'You are the host' : 'Vote on the lobby posters together'], 4, '#60ff80');
   sound.chime();
 });
 net.on('close', () => {
@@ -158,6 +158,31 @@ net.on('killed', (m) => {
   beingHeld = false;
   killSurvivor(m.how);
 });
+
+// The lobby computer: type a friend's code and JOIN, or HOST a room.
+let typedCode = '';
+let termNote = '', termNoteTime = 0;
+function terminalKey(k) {
+  if (k.length === 1) { if (typedCode.length < 4) typedCode += k; }
+  else if (k === 'DEL') typedCode = typedCode.slice(0, -1);
+  else if (k === 'HOST') { typedCode = ''; net.host(); }
+  else if (k === 'JOIN') {
+    if (typedCode.length === 4) net.join(typedCode);
+    else { termNote = 'Type all 4 letters first'; termNoteTime = 2.5; }
+  } else if (k === 'LEAVE') { typedCode = ''; net.leave(); }
+}
+function drawTerminal(dt) {
+  const T = lobby.terminal;
+  termNoteTime -= dt;
+  const typed = (typedCode + '____').slice(0, 4).split('').join(' ');
+  const st = net.status;
+  if (termNoteTime > 0) T.show('CALL A FRIEND', typed, termNote, '#ffd060');
+  else if (st === 'waiting') T.show('YOUR ROOM CODE', net.code, net.message.startsWith('Friend') ? 'Your friend left. Waiting for them...' : 'Tell your friend this code. Waiting...');
+  else if (st === 'connected') T.show('CONNECTED', net.code, `${net.message} Press LEAVE to play solo.`);
+  else if (st === 'connecting') T.show(net.isHost ? 'MAKING A ROOM' : 'CALLING...', net.isHost ? '. . .' : typed, net.message, '#ffd060');
+  else if (st === 'error') T.show('CALL A FRIEND', typed, `${net.message}. Check the code and JOIN again.`, '#ff6050');
+  else T.show('CALL A FRIEND', typed, 'Type your friend\'s code and press JOIN, or press HOST', '#60ff80');
+}
 
 // Host: start a 2-player round (one monster, one survivor).
 function hostStartRound(setup) {
@@ -336,7 +361,7 @@ function goLobby() {
   sound.stopSiren();
   scrolls.clear();
   loco.setSpawn(lobby.spawn.clone().setY(SPAWN_DROP));
-  hud.announce(['LOBBY', 'Poke a poster on the wall to vote'], 4);
+  hud.announce(['LOBBY', 'Poke a poster on the wall to vote', 'Computer behind you: play with a friend'], 4);
 }
 
 function startRound(setup, mp = null) {
@@ -661,6 +686,16 @@ function frame(time) {
       net.send({ t: 'vstate', pi: vote.phaseIndex, c: vote.counts(), tl: vote.timeLeft, done: vote.done });
     }
   }
+  if (gameState === 'lobby') {
+    for (let i = 0; i < 2; i++) {
+      const h = loco.hands[i];
+      const k = handLocals[i] ? lobby.terminal.keyAt(h.visual, loco.cfg.handRadius) : null;
+      if (k && k !== h.lastKey) { terminalKey(k); lobby.terminal.press(k); pulse(i, 0.5, 40); sound.beep(k.length > 1 ? 660 : 1200, 0.05, 0.1); }
+      h.lastKey = k;
+    }
+    drawTerminal(dt);
+  }
+  lobby?.terminal.tick(dt, t);
   const vs = hostsVote ? { phase: vote.phase, counts: vote.counts(), timeLeft: vote.timeLeft, done: vote.done } : guestVote;
   if (gameState === 'lobby' && vs) {
     if (!vs.done) {
@@ -815,4 +850,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, net, remote, get beingHeld() { return beingHeld; } };
+window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, world, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, terminalKey, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };

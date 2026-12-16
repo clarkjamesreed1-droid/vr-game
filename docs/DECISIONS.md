@@ -31,3 +31,4 @@
 | 2026-12-15 | Survivors are **monkeys**; arms are **1.35× longer** than real arms so hands reach the floor before your body | User request |
 | 2026-12-16 | Survivor look: **shadow monkey** (black with glowing purple cracks, pale mask with glowing white eyes, ear discs, chest patch, ember aura), no crown, no tail. Player's own survivor arms use the same cracked black fur | User reference image |
 | 2026-12-16 | First multiplayer: **2 players peer-to-peer** with PeerJS (free public matchmaking server, WebRTC between headsets), 4-letter room code. Host runs the vote and picks roles; each side reports its own scrolls/escape; the monster's side decides grabs and kills and carries the friend's view | User wants to play with a friend now; no server to host yet |
+| 2026-12-16 | In-VR **lobby computer** (desk + CRT + poke keyboard, A–Z without I/O, DEL/HOST/JOIN/LEAVE) on the lobby's back wall, so friends can connect without leaving VR | User request |

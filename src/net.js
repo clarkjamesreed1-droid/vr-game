@@ -48,10 +48,13 @@ export class Net {
   }
 
   leave() {
-    this.conn?.close();
+    const had = this.conn;
+    this.conn = null;
+    had?.close();
     this.peer?.destroy();
-    this.peer = this.conn = null;
+    this.peer = null;
     this.setStatus('off');
+    if (had) this.emit('close');
   }
 
   host(tries = 0) {

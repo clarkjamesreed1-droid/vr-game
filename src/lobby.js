@@ -2,6 +2,7 @@
 // hand, and a header showing what's being voted on. Built far away from the
 // maps (x = +200 m) in the same scene, so travelling there is a teleport.
 import * as THREE from '../lib/three/three.module.js';
+import { buildTerminal } from './terminal.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
 const HALF = 4;       // room is 8 x 8 m
@@ -212,8 +213,15 @@ export function buildLobby(scene) {
 
   let slots = []; // poster index -> option index for the current phase
 
+  // Old computer on a desk against the back wall, right of the door: type a
+  // friend's room code to join them, or host your own room.
+  const TERM_X = 2.4;
+  const terminal = buildTerminal(group, new THREE.Vector3(TERM_X, 0, HALF), Math.PI);
+  box(TERM_X - 0.55, 0, HALF - 0.62, TERM_X + 0.55, 0.52, HALF); // desk
+
   return {
     colliders,
+    terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 1.5),
 
     // Show the posters for a vote phase (1-3 options, centred).
