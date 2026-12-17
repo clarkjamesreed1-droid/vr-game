@@ -308,6 +308,7 @@ export function buildMap(scene, def, lighting) {
   }
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs });
+  if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
 
   // Ceiling light panels on a grid over open floor, on every floor.
   const panelMat = new THREE.MeshBasicMaterial({ color: style.panel });
@@ -390,6 +391,132 @@ export function buildMap(scene, def, lighting) {
     setBlackout(on) { blackout = on; },
     get blackout() { return blackout; },
   };
+}
+
+// Backrooms props: abandoned office junk (office chairs, plastic chairs, some
+// knocked over, folding tables, filing cabinets, piles of cardboard boxes,
+// water coolers, desks with old monitors, wet-floor signs). Scattered with a
+// seeded random so every player sees the same rooms. Only in open cells
+// against a wall (never in 1-cell corridors), pushed towards the wall.
+// They're solid: you can bump into them and climb on them.
+function decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed }) {
+  let h = 2166136261;
+  for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const mats = {
+    metal: L(0x4a4a48), chrome: L(0x9a9a98), fabric: L(0x2c3440), plasticW: L(0xd8d2c0), plasticB: L(0x3a5a8a),
+    plasticR: L(0x8a3020), wood: L(0xa08050), card: L(0x9a7a48), tape: L(0xc8b070), cabinet: L(0x8a8878),
+    water: new THREE.MeshLambertMaterial({ color: 0x6aa0d0, transparent: true, opacity: 0.7 }), screen: L(0x101814),
+    yellow: L(0xe0c020), dark: L(0x202020),
+  };
+  const geos = new Map();
+  // Parts: [material, geometry] in the prop's own space (floor at y = 0, facing +z).
+  const B = (m, w, hh, d, x, y, z, rx = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, hh, d); g.rotateX(rx); g.rotateZ(rz); g.translate(x, y, z); return [m, g]; };
+  const Cy = (m, r0, r1, hh, x, y, z, seg = 8) => { const g = new THREE.CylinderGeometry(r0, r1, hh, seg); g.translate(x, y, z); return [m, g]; };
+  const PROPS = {
+    officeChair() {
+      const p = [Cy('metal', 0.03, 0.03, 0.32, 0, 0.25, 0), B('fabric', 0.5, 0.08, 0.48, 0, 0.45, 0), B('fabric', 0.46, 0.5, 0.07, 0, 0.78, -0.22, -0.08)];
+      for (let i = 0; i < 5; i++) { const g = new THREE.BoxGeometry(0.04, 0.035, 0.3); g.translate(0, 0.06, 0.15); g.rotateY(i * Math.PI * 0.4); p.push(['metal', g]); }
+      for (const sx of [-1, 1]) p.push(B('metal', 0.04, 0.04, 0.3, sx * 0.25, 0.6, 0));
+      return p;
+    },
+    plasticChair(c) {
+      const p = [B(c, 0.44, 0.04, 0.42, 0, 0.44, 0), B(c, 0.42, 0.42, 0.04, 0, 0.7, -0.21, -0.12)];
+      for (const [x, z] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) p.push(Cy('chrome', 0.014, 0.014, 0.44, x, 0.22, z, 6));
+      return p;
+    },
+    table() {
+      const p = [B('wood', 1.3, 0.04, 0.65, 0, 0.73, 0)];
+      for (const [x, z] of [[-0.6, -0.28], [0.6, -0.28], [-0.6, 0.28], [0.6, 0.28]]) p.push(Cy('metal', 0.018, 0.018, 0.71, x, 0.355, z, 6));
+      return p;
+    },
+    desk() {
+      const p = [B('wood', 1.3, 0.05, 0.7, 0, 0.74, 0), B('wood', 0.04, 0.72, 0.66, -0.62, 0.36, 0), B('wood', 0.42, 0.72, 0.66, 0.42, 0.36, 0),
+        B('plasticW', 0.42, 0.36, 0.4, -0.15, 0.95, -0.08), B('screen', 0.34, 0.27, 0.01, -0.15, 0.96, 0.125), B('plasticW', 0.45, 0.03, 0.15, -0.15, 0.78, 0.22)];
+      for (let k = 0; k < 3; k++) p.push(B('dark', 0.3, 0.012, 0.01, 0.42, 0.18 + k * 0.22, 0.335));
+      return p;
+    },
+    cabinet() {
+      const tall = rnd() < 0.5;
+      const hh = tall ? 1.32 : 0.72, n = tall ? 4 : 2;
+      const p = [B('cabinet', 0.46, hh, 0.6, 0, hh / 2, 0)];
+      for (let k = 0; k < n; k++) { p.push(B('dark', 0.42, 0.01, 0.01, 0, (k + 1) * hh / n - 0.01, 0.305)); p.push(B('chrome', 0.12, 0.025, 0.02, 0, (k + 0.6) * hh / n, 0.31)); }
+      if (!tall && rnd() < 0.5) p.push(B('card', 0.36, 0.26, 0.32, 0.02, hh + 0.13, 0)); // a box on top
+      return p;
+    },
+    boxes() {
+      const p = [];
+      let y = 0;
+      const n = 1 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) {
+        const w = 0.35 + rnd() * 0.25, hh = 0.25 + rnd() * 0.2, d = 0.3 + rnd() * 0.2;
+        const x = (rnd() - 0.5) * 0.1 + (k === 0 && n > 1 && rnd() < 0.4 ? 0.45 : 0);
+        const g = new THREE.BoxGeometry(w, hh, d); g.rotateY((rnd() - 0.5) * 0.5); g.translate(x, y + hh / 2, 0);
+        p.push(['card', g]);
+        const t = new THREE.BoxGeometry(0.06, 0.006, d + 0.005); t.translate(0, hh / 2 + 0.002, 0);
+        t.applyMatrix4(new THREE.Matrix4().makeTranslation(x, y + hh / 2, 0)); p.push(['tape', t]);
+        if (!(k === 0 && x > 0.3)) y += hh;
+      }
+      return p;
+    },
+    cooler() {
+      return [B('plasticW', 0.32, 0.95, 0.32, 0, 0.475, 0), Cy('water', 0.14, 0.14, 0.42, 0, 1.16, 0, 12), Cy('water', 0.06, 0.14, 0.06, 0, 0.98, 0, 12), B('plasticB', 0.05, 0.04, 0.04, -0.06, 0.75, 0.17), B('plasticR', 0.05, 0.04, 0.04, 0.06, 0.75, 0.17)];
+    },
+    sign() {
+      const p = [];
+      for (const s of [-1, 1]) p.push(B('yellow', 0.32, 0.6, 0.02, 0, 0.3, s * 0.1, -s * 0.17));
+      p.push(B('dark', 0.2, 0.03, 0.005, 0, 0.42, 0.105, -0.17), B('dark', 0.2, 0.03, 0.005, 0, 0.32, 0.12, -0.17));
+      return p;
+    },
+  };
+  // Weighted pick: chairs most often.
+  const TABLE = [['officeChair', 5], ['plasticChair', 6], ['table', 2], ['desk', 2], ['cabinet', 3], ['boxes', 4], ['cooler', 1], ['sign', 1]];
+  const total = TABLE.reduce((a, [, w]) => a + w, 0);
+  const pick = () => { let r = rnd() * total; for (const [k, w] of TABLE) if ((r -= w) < 0) return k; return 'boxes'; };
+  const chairColor = () => ['plasticW', 'plasticW', 'plasticB', 'plasticR'][Math.floor(rnd() * 4)];
+
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), box = new THREE.Box3();
+  const place = (parts, x, y, z, ry, tip = 0) => {
+    m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(tip, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+    box.makeEmpty();
+    for (const [m, g] of parts) {
+      g.applyMatrix4(m4);
+      g.computeBoundingBox(); box.union(g.boundingBox);
+      if (!geos.has(m)) geos.set(m, []);
+      geos.get(m).push(g.index ? g.toNonIndexed() : g);
+    }
+    box.min.y = Math.max(box.min.y, y);
+    colliders.push({ min: box.min.clone(), max: box.max.clone() });
+  };
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  levels.forEach((rows, l) => {
+    const y0 = l * FH;
+    const at = (x, y) => rows[y]?.[x];
+    for (let y = 1; y < rows.length - 1; y++) for (let x = 1; x < rows[y].length - 1; x++) {
+      if (at(x, y) !== '.') continue;
+      const walls = DIRS.filter(([dx, dy]) => at(x + dx, y + dy) === '#');
+      const corridor = (at(x - 1, y) === '#' && at(x + 1, y) === '#') || (at(x, y - 1) === '#' && at(x, y + 1) === '#');
+      if (corridor) continue;
+      if (walls.length) {
+        if (rnd() > 0.11) continue;
+        const [dx, dy] = walls[Math.floor(rnd() * walls.length)];
+        const side = (rnd() - 0.5) * cs * 0.5;
+        const px = cellX(x) + dx * cs * 0.27 + (dy ? side : 0), pz = cellZ(y) + dy * cs * 0.27 + (dx ? side : 0);
+        const face = Math.atan2(-dx, -dy) + (rnd() - 0.5) * 0.6; // facing away from the wall
+        const kind = pick();
+        const parts = kind === 'plasticChair' ? PROPS.plasticChair(chairColor()) : PROPS[kind]();
+        const tipped = (kind === 'officeChair' || kind === 'plasticChair') && rnd() < 0.25;
+        place(parts, px, y0 + (tipped ? 0.22 : 0), pz, face, tipped ? -Math.PI / 2 : 0);
+      } else if (rnd() < 0.025) {
+        // A lone chair in the middle of an empty room (creepy).
+        const kind = rnd() < 0.5 ? 'officeChair' : 'plasticChair';
+        const parts = kind === 'plasticChair' ? PROPS.plasticChair(chairColor()) : PROPS[kind]();
+        place(parts, cellX(x) + (rnd() - 0.5) * 0.5, y0, cellZ(y) + (rnd() - 0.5) * 0.5, rnd() * Math.PI * 2);
+      }
+    }
+  });
+  for (const [m, list] of geos) root.add(new THREE.Mesh(mergeGeometries(list), mats[m]));
 }
 
 // Workshop props: Christmas trees, presents with ribbons, workbenches with toys.
