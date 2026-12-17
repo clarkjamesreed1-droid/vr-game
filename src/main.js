@@ -29,7 +29,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Extreme Survival - build 20';
+export const BUILD = 'Slippery walls - build 21';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';

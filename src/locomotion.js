@@ -12,6 +12,10 @@
 //    pushing down into the floor lifts you up.
 //  - Lifting the hand off the surface releases it. If no hand is touching,
 //    you keep the speed you had (that's the jump) and gravity pulls you down.
+//  - Walls and ceilings are SLIPPERY: a hand on a wall slides along it and
+//    can only push you away from it (wall jumps), it never holds you, so you
+//    don't stick to walls and gravity keeps working. Only floors and the
+//    tops of things (surfaces facing up) grip.
 //  - Your body (a capsule from your eyes down to roughly where your hands
 //    hang) collides with walls and floors so you can't pass through them.
 
@@ -31,10 +35,13 @@ export const DEFAULTS = {
   maxFallSpeed: 20,        // m/s
   groundFriction: 8,       // how fast body sliding stops when resting on floor
   respawnBelowY: -20,
+  wallPushDeadzone: 0.8,   // m/s, gentle touches on a wall don't bounce you
+  gripNormalY: 0.6,        // surfaces facing up more than this grip; the rest are slippery
 };
 
 const _v = new Vector3();
 const _up = new Vector3(0, 1, 0);
+const _w = new Vector3();
 
 // Long arms: your virtual hands reach further than your real ones, measured
 // from each shoulder. With 1.35, relaxed hanging hands reach below your body,
@@ -108,6 +115,7 @@ export class Locomotion {
       last: new Vector3(),
       justTouched: false,
       impactSpeed: 0,
+      slippery: false,           // touching a wall/ceiling (slides, doesn't hold)
     }));
   }
 
@@ -127,6 +135,11 @@ export class Locomotion {
     return this.hands.some((h) => h.contact);
   }
 
+  // A hand that is holding on (touching a floor or the top of something).
+  get anyGrip() {
+    return this.hands.some((h) => h.contact && !h.slippery);
+  }
+
   // Set body length so relaxed hanging hands sit `margin` below the body
   // (hands touch the floor first).
   calibrate(headLocal, handLocals, margin = 0) {
@@ -142,10 +155,11 @@ export class Locomotion {
     const c = this.cfg;
     dt = Math.min(dt, 1 / 30); // avoid huge steps after a hitch
     const before = this.rig.clone();
-    const wasContact = this.anyContact;
+    const wasGrip = this.anyGrip;
 
-    // 1. Free flight: gravity + momentum when no hand is holding on.
-    if (!wasContact) {
+    // 1. Free flight: gravity + momentum when no hand is holding on
+    //    (hands on walls don't hold you).
+    if (!wasGrip) {
       this.velocity.y = Math.max(this.velocity.y - c.gravity * dt, -c.maxFallSpeed);
       if (this.grounded) {
         const f = Math.exp(-c.groundFriction * dt);
@@ -158,8 +172,9 @@ export class Locomotion {
 
     // 2. Hands.
     const head = this.rig.clone().add(headLocal);
-    const corr = new Vector3();
-    let n = 0;
+    const corr = new Vector3();      // from gripping hands
+    const push = new Vector3();      // from slippery (wall) hands
+    let n = 0, m = 0;
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i];
       const local = handLocals[i];
@@ -172,6 +187,8 @@ export class Locomotion {
         _v.subVectors(phys, h.anchor);
         if (_v.dot(h.normal) > c.releaseDistance || h.anchor.distanceTo(head) > c.maxArmLength) {
           h.contact = false;
+        } else if (h.slippery) {
+          this.slide(h, phys, push) && m++;
         } else {
           corr.add(h.anchor).sub(phys);
           n++;
@@ -186,9 +203,14 @@ export class Locomotion {
           h.impactSpeed = h.last.distanceTo(phys) / dt;
           h.anchor.copy(hit.pos);
           h.normal.copy(hit.normal);
-          corr.add(hit.pos).sub(phys);
-          n++;
-          h.visual.copy(hit.pos);
+          h.slippery = hit.normal.y < c.gripNormalY;
+          if (h.slippery) {
+            this.slide(h, phys, push) && m++;
+          } else {
+            corr.add(hit.pos).sub(phys);
+            n++;
+            h.visual.copy(hit.pos);
+          }
         } else {
           h.visual.copy(phys);
         }
@@ -196,29 +218,62 @@ export class Locomotion {
       h.last.copy(h.visual);
     }
 
-    // 3. Move the body so stuck hands stay where they are.
-    if (n > 0) {
-      this.rig.addScaledVector(corr, 1 / n);
-      this.resolveBody(headLocal);
-    }
+    // 3. Move the body so gripping hands stay where they are, and away from
+    //    walls that hands are pushing into.
+    if (n > 0) this.rig.addScaledVector(corr, 1 / n);
+    if (m > 0) this.rig.addScaledVector(push, 1 / m);
+    if (n > 0 || m > 0) this.resolveBody(headLocal);
 
-    // 4. Track velocity; launch when the last hand lets go.
+    // 4. Track velocity; launch when the last gripping hand lets go.
     const frameVel = this.rig.clone().sub(before).divideScalar(dt);
-    if (this.anyContact) {
+    if (this.anyGrip) {
       this.history.push(frameVel);
       if (this.history.length > c.velocityFrames) this.history.shift();
       this.velocity.set(0, 0, 0);
-    } else if (wasContact) {
-      const avg = new Vector3();
-      for (const v of this.history) avg.add(v);
-      if (this.history.length) avg.divideScalar(this.history.length);
-      avg.multiplyScalar(c.jumpMultiplier);
-      if (avg.length() > c.maxJumpSpeed) avg.setLength(c.maxJumpSpeed);
-      this.velocity.copy(avg);
-      this.history.length = 0;
+    } else {
+      if (wasGrip) {
+        const avg = new Vector3();
+        for (const v of this.history) avg.add(v);
+        if (this.history.length) avg.divideScalar(this.history.length);
+        avg.multiplyScalar(c.jumpMultiplier);
+        if (avg.length() > c.maxJumpSpeed) avg.setLength(c.maxJumpSpeed);
+        this.velocity.copy(avg);
+        this.history.length = 0;
+      }
+      // Wall push-off: shoving a hand into a wall throws you away from it.
+      if (m > 0) {
+        push.divideScalar(m * dt);
+        const len = push.length();
+        if (len > c.wallPushDeadzone) {
+          _v.copy(push).divideScalar(len);
+          const want = Math.min((len - c.wallPushDeadzone) * c.jumpMultiplier * 1.5, c.maxJumpSpeed);
+          const have = this.velocity.dot(_v);
+          if (have < want) this.velocity.addScaledVector(_v, want - have);
+        }
+      }
     }
 
     if (this.rig.y + headLocal.y < c.respawnBelowY) this.respawn();
+  }
+
+  // A hand on a wall: it slides along the wall with your real hand, and only
+  // the part of the movement INTO the wall pushes your body away. Returns
+  // true when it pushed.
+  slide(h, phys, push) {
+    _v.subVectors(phys, h.anchor);
+    const dn = _v.dot(h.normal);              // < 0: hand is pressed into the wall
+    h.anchor.add(_v.addScaledVector(h.normal, -dn)); // anchor stays on the wall surface
+    // Slid off the edge of the wall (doorway, corner): let go.
+    _w.copy(h.anchor);
+    if (resolveSphere(_w, this.cfg.handRadius * 1.3, this.boxes).lengthSq() === 0) {
+      h.contact = false;
+      h.visual.copy(phys);
+      return false;
+    }
+    h.visual.copy(h.anchor).addScaledVector(h.normal, Math.max(dn, 0));
+    if (dn >= 0) return false;
+    push.addScaledVector(h.normal, -dn);
+    return true;
   }
 
   // Move a hand from `from` to `to`; return the first surface it touches.
