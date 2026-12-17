@@ -1,7 +1,9 @@
 // HUSH: the MONSTER SELECT room (one off the hub, one off the Be the Monster
 // lobby). Each monster stands on a slowly turning pedestal with a sign: its
 // level, name, ability, and how many escapes unlock it. Poke the big button
-// in front of a pedestal to pick that monster. Locked ones are black shadows.
+// in front of a pedestal to pick that monster. Locked ones stand in a cage
+// (you can still see exactly what they look like) and their sign says how
+// many more escapes you need.
 //
 // Built in its own frame: the doorway is at z = 0 (x -1..1), the room goes
 // towards +z. Placed in a parent group (hub/lobby) at `at` (parent-local)
@@ -10,9 +12,12 @@ import * as THREE from '../lib/three/three.module.js';
 import { MONSTER_SKINS, isUnlocked } from './monsters.js';
 import { makeMonsterModel } from './creatures.js';
 
-const HW = 4.8, DEPTH = 6.5, H = 3.4, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
+const HW = 7.0, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
 const PED_Z = 4.4, BTN_Z = 3.45, BTN_Y = 1.0;
-const SLOT_X = [3.45, 1.15, -1.15, -3.45]; // level 1 on your left as you walk in
+const SLOT_GAP = 2.3;
+// Level 1 on your left as you walk in, one pedestal per monster.
+const SLOT_X = MONSTER_SKINS.map((_, i) => ((MONSTER_SKINS.length - 1) / 2 - i) * SLOT_GAP);
+const MODEL_SIZE = { watcher: 0.68, screecher: 0.72 };
 
 function canvasPlane(w, h, px = 512) {
   const c = document.createElement('canvas');
@@ -55,14 +60,19 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
   box(DOOR, 0, 0, HW + T, H, 0.2, wall);
   box(-DOOR, DOOR_H, 0, DOOR, H, 0.2, wall);
   box(-HW, 0, DEPTH - 0.02, HW, 0.15, DEPTH, trim, false);  // skirting
-  // Red light, plus a lamp over each pedestal.
+  // A red light and two warm lamps (few lights: cheap on the headset).
   const light = new THREE.PointLight(0xff5040, 6, 12, 1.2);
   light.position.set(0, H - 0.4, DEPTH / 2);
   group.add(light);
+  for (const x of [-HW / 2, HW / 2]) {
+    const lamp = new THREE.PointLight(0xfff0e0, 9, 9, 1.2);
+    lamp.position.set(x, H - 0.5, PED_Z - 0.8);
+    group.add(lamp);
+  }
 
   // Header over the door (inside) and a sign over the door (outside).
-  const head = canvasPlane(3.2, 0.5, 1024);
-  head.m.position.set(0, 3.0, DEPTH - 0.01); head.m.rotation.y = Math.PI;
+  const head = canvasPlane(4.4, 0.55, 1024);
+  head.m.position.set(0, 3.78, DEPTH - 0.01); head.m.rotation.y = Math.PI;
   group.add(head.m);
   const out = canvasPlane(2.2, 0.45, 512);
   out.m.position.set(0, DOOR_H + 0.3, -0.01); out.m.rotation.y = Math.PI;
@@ -76,25 +86,32 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     out.tex.needsUpdate = true;
   }
 
-  const black = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  const barMat = new THREE.MeshLambertMaterial({ color: 0x6a6460 });
+  const barGeo = new THREE.CylinderGeometry(0.018, 0.018, 1, 6);
   const slots = MONSTER_SKINS.map((skin, i) => {
     const x = SLOT_X[i];
     box(x - 0.55, 0, PED_Z - 0.55, x + 0.55, 0.5, PED_Z + 0.55, stone);
     const turn = new THREE.Group();
     turn.position.set(x, 0.5, PED_Z);
     group.add(turn);
-    const model = makeMonsterModel(skin.id, skin.id === 'watcher' ? 0.68 : 0.9);
+    const model = makeMonsterModel(skin.id, MODEL_SIZE[skin.id] || 0.9);
     model.addTo(turn);
-    // Keep the real materials, so locked ones can be shown as a shadow.
-    const meshes = [];
-    model.root.traverse((o) => { if (o.isMesh) meshes.push([o, o.material]); });
-    const lamp = new THREE.SpotLight(0xfff0e0, 0, 4, 0.5, 0.6, 1);
-    lamp.position.set(x, H - 0.1, PED_Z - 0.4);
-    lamp.target = turn;
-    group.add(lamp);
+    // A cage of bars around the locked ones (the monster is still in plain view).
+    const cage = new THREE.Group();
+    cage.position.set(x, 0.5, PED_Z);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const bar = new THREE.Mesh(barGeo, barMat);
+      bar.scale.y = 2.4; bar.position.set(Math.cos(a) * 0.62, 1.2, Math.sin(a) * 0.62);
+      cage.add(bar);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.025, 6, 24), barMat);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 2.4;
+    cage.add(ring);
+    group.add(cage);
     // Sign on the back wall.
-    const sign = canvasPlane(2.05, 1.15, 512);
-    sign.m.position.set(x, 2.15, DEPTH - 0.01); sign.m.rotation.y = Math.PI;
+    const sign = canvasPlane(2.1, 1.3, 512);
+    sign.m.position.set(x, 2.75, DEPTH - 0.01); sign.m.rotation.y = Math.PI;
     group.add(sign.m);
     // Select button on a post in front of the pedestal.
     box(x - 0.07, 0, BTN_Z - 0.07, x + 0.07, BTN_Y - 0.04, BTN_Z + 0.07, stone);
@@ -102,7 +119,7 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.07, 20), btnMat);
     btn.position.set(x, BTN_Y, BTN_Z);
     group.add(btn);
-    return { skin, x, turn, model, meshes, sign, btn, btnMat, lamp, state: '' };
+    return { skin, x, turn, model, cage, sign, btn, btnMat, state: '' };
   });
 
   function drawSign(s, esc, selected) {
@@ -112,20 +129,43 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     s.state = state;
     const g = s.sign.c.getContext('2d'), W = s.sign.c.width, Hh = s.sign.c.height;
     g.fillStyle = selected ? '#0a2a10' : '#140808'; g.fillRect(0, 0, W, Hh);
-    g.strokeStyle = selected ? '#40ff60' : unlocked ? '#c09040' : '#602020'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, Hh - 10);
+    g.strokeStyle = selected ? '#40ff60' : unlocked ? '#c09040' : '#802020'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, Hh - 10);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#c0a080'; g.font = 'bold 34px sans-serif'; g.fillText(`LEVEL ${s.skin.level}`, W / 2, 44);
-    g.fillStyle = unlocked ? '#ffe0c0' : '#806060'; g.font = 'bold 52px sans-serif'; g.fillText(unlocked ? s.skin.name : '? ? ?', W / 2, 100);
-    g.fillStyle = '#ff8060'; let f = 34; do { g.font = `${f}px sans-serif`; f -= 2; } while (g.measureText(s.skin.ability).width > W - 30); g.fillText(s.skin.ability, W / 2, 158);
-    g.font = 'bold 34px sans-serif';
-    if (selected) { g.fillStyle = '#60ff80'; g.fillText('SELECTED', W / 2, 222); }
-    else if (unlocked) { g.fillStyle = '#f2e6b0'; g.fillText('PRESS THE BUTTON', W / 2, 222); }
-    else { g.fillStyle = '#ff4040'; g.font = 'bold 30px sans-serif'; g.fillText(`LOCKED: escape ${s.skin.need} times (${esc}/${s.skin.need})`, W / 2, 222); }
+    const fit = (text, size, bold = '') => { let f = size; do { g.font = `${bold}${f}px sans-serif`; f -= 2; } while (g.measureText(text).width > W - 34 && f > 12); };
+    g.fillStyle = '#c0a080'; g.font = 'bold 32px sans-serif'; g.fillText(`LEVEL ${s.skin.level}`, W / 2, 40);
+    g.fillStyle = '#ffe0c0'; fit(s.skin.name, 54, 'bold '); g.fillText(s.skin.name, W / 2, 92);
+    // The ability, on up to two lines.
+    g.fillStyle = '#ffb070'; g.font = 'bold 26px sans-serif'; g.fillText('ABILITY', W / 2, 140);
+    const words = s.skin.ability.split(' ');
+    let lines = [s.skin.ability];
+    g.font = '30px sans-serif';
+    if (g.measureText(s.skin.ability).width > W - 34) {
+      let best = 1, bestW = 1e9;
+      for (let k = 1; k < words.length; k++) {
+        const w = Math.max(g.measureText(words.slice(0, k).join(' ')).width, g.measureText(words.slice(k).join(' ')).width);
+        if (w < bestW) { bestW = w; best = k; }
+      }
+      lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+    }
+    g.fillStyle = '#ff8060';
+    lines.forEach((l, k) => { fit(l, 30); g.fillText(l, W / 2, (lines.length === 1 ? 182 : 176) + k * 33); });
+    if (selected) { g.fillStyle = '#60ff80'; g.font = 'bold 38px sans-serif'; g.fillText('SELECTED', W / 2, 262); }
+    else if (unlocked) { g.fillStyle = '#f2e6b0'; g.font = 'bold 36px sans-serif'; g.fillText('PRESS THE BUTTON', W / 2, 262); }
+    else {
+      const more = s.skin.need - esc;
+      g.fillStyle = '#ff4040'; g.font = 'bold 34px sans-serif';
+      g.fillText(`LOCKED: ${more} MORE ESCAPE${more === 1 ? '' : 'S'}`, W / 2, 250);
+      // Progress bar.
+      const bx = 40, bw = W - 80, by = 280, bh = 22;
+      g.fillStyle = '#301010'; g.fillRect(bx, by, bw, bh);
+      g.fillStyle = '#c03030'; g.fillRect(bx, by, bw * Math.min(1, esc / s.skin.need), bh);
+      g.strokeStyle = '#802020'; g.lineWidth = 3; g.strokeRect(bx, by, bw, bh);
+      g.fillStyle = '#ffd0c0'; g.font = 'bold 18px sans-serif'; g.fillText(`${esc} / ${s.skin.need}`, W / 2, by + bh / 2 + 1);
+    }
     s.sign.tex.needsUpdate = true;
-    for (const [m, mat] of s.meshes) m.material = unlocked ? mat : black;
+    s.cage.visible = !unlocked;
     s.btnMat.color.setHex(selected ? 0x20c040 : unlocked ? 0xc02020 : 0x303030);
     s.btnMat.emissive.setHex(selected ? 0x0a4010 : unlocked ? 0x300808 : 0x000000);
-    s.lamp.intensity = unlocked ? 8 : 1.5;
   }
   let headKey = '';
   function drawHeader(esc) {

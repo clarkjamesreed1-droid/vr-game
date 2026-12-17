@@ -300,6 +300,51 @@ export class Sound {
     src.start(t); src.stop(t + 1);
   }
 
+  // The Screecher: a long, piercing, wavering high-pitched screech.
+  highScreech(D = 2.4) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, t);
+    master.gain.exponentialRampToValueAtTime(0.55, t + 0.05);
+    master.gain.setValueAtTime(0.55, t + D - 0.5);
+    master.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(512);
+    for (let i = 0; i < 512; i++) { const x = (i / 255.5) - 1; curve[i] = Math.tanh(x * 3); }
+    shaper.curve = curve;
+    shaper.connect(master).connect(this.listener.getInput());
+    for (const [f0, type] of [[2900, 'sawtooth'], [3700, 'square'], [4600, 'sawtooth'], [2200, 'triangle']]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0 * 0.7, t);
+      o.frequency.exponentialRampToValueAtTime(f0, t + 0.15);
+      o.frequency.setValueAtTime(f0, t + D - 0.6);
+      o.frequency.exponentialRampToValueAtTime(f0 * 0.8, t + D);
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = 9 + Math.random() * 6; depth.gain.value = f0 * 0.04;
+      lfo.connect(depth).connect(o.frequency);
+      const g = ctx.createGain(); g.gain.value = 0.22;
+      o.connect(g).connect(shaper);
+      o.start(t); o.stop(t + D); lfo.start(t); lfo.stop(t + D);
+    }
+  }
+
+  // The Shade fades out of (or back into) sight.
+  shadowFade(out = true) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(out ? 320 : 70, t);
+    o.frequency.exponentialRampToValueAtTime(out ? 60 : 300, t + 0.9);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1);
+    o.connect(g).connect(this.listener.getInput());
+    o.start(t); o.stop(t + 1);
+    this.whoosh();
+  }
+
   // Pins knocked over (a short clatter).
   clatter(n = 5) {
     for (let i = 0; i < n; i++) setTimeout(() => this.beep(900 + Math.random() * 900, 0.06, 0.06, 'square'), i * 35 + Math.random() * 30);

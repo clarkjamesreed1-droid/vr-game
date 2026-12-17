@@ -84,3 +84,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Scream** is broadcast with the monster's head position; each survivor checks their own distance and freezes themselves (reusing frozenAt).
 - The user also showed a picture of a well-known film character for level 3; it was declined (copyrighted character) and replaced by an original monster, The Watcher.
 
+## Build 31
+- **Locked monsters are visible** (the user wants players to see what they're working towards): real materials, a cage of bars instead of a black silhouette, and "N MORE ESCAPES" + progress bar on the sign.
+- **Room lights:** 6 pedestals would have meant 6 spotlights; replaced by 2 point lamps + the red light (fewer lights = cheaper shaders on the Quest).
+- **Level 5 look and level 6 name were chosen by Claude** (the design question was interrupted): The Shade (smoke + porcelain mask) and The Screecher. Easy to rename in `src/monsters.js`.
+- **Shadow walk** is a pose flag (`iv`): other players hide the model, tag and marker while it's set. The AI survivor keeps fleeing from where the Shade vanished.
+- **Screech blur without post-processing:** two smeared translucent spheres on the camera plus fog pulled in to 0.2-3.5 m and tinted grey, restored afterwards. It hits every survivor in the round (the user said "everyone's vision"), not just nearby ones.
+- **Tall monster:** the Screecher's `head` (where the player's eyes go) is its chest; `face` is the real face, used for the jump scare and the name tag.

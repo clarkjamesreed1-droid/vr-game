@@ -31,6 +31,21 @@ test('the Hollow unlocks at 60 and can scream', () => {
   assert.equal(M.selectSkin('hollow'), true);
   assert.equal(M.mySkin().scream, true);
 });
+test('the Shade unlocks at 80 and can shadow walk', () => {
+  M.setEscapes(79);
+  assert.equal(M.selectSkin('shade'), false);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['shade']);
+  assert.equal(M.selectSkin('shade'), true);
+  assert.equal(M.mySkin().shadow, true);
+});
+test('the Screecher unlocks at 100 and can screech', () => {
+  M.setEscapes(99);
+  assert.equal(M.selectSkin('screecher'), false);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['screecher']);
+  assert.equal(M.selectSkin('screecher'), true);
+  assert.equal(M.mySkin().screech, true);
+  assert.equal(M.MONSTER_SKINS.length, 6);
+});
 test('a picked monster that is locked again falls back to the pale one', () => {
   M.setEscapes(5);
   assert.equal(M.mySkin().id, 'pale');

@@ -65,3 +65,8 @@ Build 30: **MONSTER SELECT: a ladder of monsters for Be the Monster** (`src/mons
 - Level 3, THE WATCHER (40 escapes): immune to lights out (the lights stay on for you; you still see the survivor markers). Tall, thin and hunched, covered in blinking eyes, mouth stitched shut.
 - Level 4, THE HOLLOW (60 escapes): scream with A or X; survivors within 8 m freeze for 2 seconds (30 s cooldown; the wrist shows when it's ready). Black and starved on four long limbs, wearing a cracked white skull with a gaping, fanged mouth.
 Other players see you as your monster, and its face is the jump scare when it gets them. Preview the models: `tests/preview.html?model=hag|watcher|hollow`.
+
+Build 31: **Two more monsters, and a clearer select room.** The Monster Select room is wider (6 pedestals) and taller. Locked monsters are now shown as they really look, standing in a cage. Each sign shows the level, the name, the ability (in full), and for locked ones "LOCKED: N MORE ESCAPES" with a progress bar (escapes / needed).
+- Level 5, THE SHADE (80 escapes): shadow walk with A or X: you turn completely invisible for 6 seconds (no body, no name tag, no lights-out marker; 30 s cooldown). A legless figure of drifting black smoke with a cracked porcelain mask and two pinpoint white eyes.
+- Level 6, THE SCREECHER (100 escapes): screech with A or X: a piercing high-pitched screech that blurs every survivor's vision for 6 seconds (a smeared grey haze and thick fog that clears at the end; 30 s cooldown). Far too tall and thin, black, with a long white skull mask, a gaping fanged mouth and arms whose claws drag on the floor. It towers over players: your eyes are at its chest.
+Preview: `tests/preview.html?model=shade|screecher`.

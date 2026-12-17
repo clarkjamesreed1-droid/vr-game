@@ -35,7 +35,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Monster select - build 30';
+export const BUILD = 'Shade + Screecher - build 31';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -231,6 +231,9 @@ net.on('pose', (m) => {
   if (m.s === 'round' || m.s === 'survival') { r.dead = !!m.d; r.out = !!m.o; }
   r.sp = m.sp; r.rid = m.rid;
   r.skin = skinById(m.ms).id;
+  const iv = !!m.iv && m.k === 'monster';
+  if (iv !== !!r.iv && m.s === 'round' && gameState === 'round') sound.shadowFade(iv);
+  r.iv = iv;
   r.arms = Array.isArray(m.ar) ? m.ar.map((c) => (c >= 0 ? colorIndex(c) : -1)) : null;
   r.head.fromArray(m.h);
   r.hands = m.a.map((a, i) => (a ? r.handV[i].fromArray(a) : null));
@@ -282,6 +285,34 @@ function doScream(headWorld) {
   pulseBoth(1, 400);
   if (mpOn() && roundPlayers) net.send({ t: 'scream', p: _arr(headWorld) });
   if (bot && bot.ai.pos.distanceTo(headWorld) < SCREAM_RANGE + 1) bot.stun = Math.max(bot.stun, SCREAM_STUN);
+}
+// The Shade (level 5): shadow walk, invisible for a while.
+const SHADOW_TIME = 6, SHADOW_COOLDOWN = 30;
+let shadowT = 0;
+const shadowFrom = new THREE.Vector3(); // where it vanished (the bot loses track)
+function doShadowWalk(headWorld) {
+  screamCooldown = SHADOW_COOLDOWN;
+  shadowT = SHADOW_TIME;
+  shadowFrom.copy(headWorld);
+  sound.shadowFade(true);
+  pulseBoth(0.6, 300);
+  hud.announce(['SHADOW WALK', "You're invisible!"], 2, '#b080ff');
+}
+// The Screecher (level 6): a screech that blurs every survivor's vision.
+const SCREECH_BLUR = 6, SCREECH_COOLDOWN = 30;
+net.on('screech', (m) => {
+  if (!inMyRound(m)) return;
+  remotes.get(m.f)?.model?.scream?.();
+  sound.highScreech();
+  if (role !== 'survivor' || myDead || myOut) return;
+  startBlur();
+});
+function doScreech() {
+  screamCooldown = SCREECH_COOLDOWN;
+  sound.highScreech();
+  pulseBoth(1, 500);
+  if (mpOn() && roundPlayers) net.send({ t: 'screech' });
+  if (bot) bot.stun = Math.max(bot.stun, 1.5);
 }
 for (const type of ['la', 'arm', 'barm']) {
   net.on(type, (m) => {
@@ -475,7 +506,7 @@ function updateRemote(remote, dt) {
   const lookKey = remote.look === 'monster' ? `monster:${remote.skin || 'pale'}` : `survivor:${remote.color}`;
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
-  remote.tag.visible = show;
+  remote.tag.visible = show && !remote.iv;
   if (!show) return;
   if (!remote.model) {
     remote.model = remote.look === 'monster' ? makeMonsterModel(remote.skin || 'pale', SIZE.monster) : makeSurvivor(remote.color, SIZE.survivor);
@@ -497,8 +528,9 @@ function updateRemote(remote, dt) {
     for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
   }
   remote.model.reach(hands);
+  remote.model.root.visible = !remote.iv; // the Shade's shadow walk
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
-  remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 : 0.35;
+  remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * SIZE.monster : 0) : 0.35;
 }
 
 const _arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
@@ -512,7 +544,7 @@ function sendPose(dt, headWorld, yaw) {
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) ? 1 : 0, o: myOut ? 1 : 0,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id,
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined,
     sp: gameState === 'survival' ? survival.place : undefined, rid: gameState === 'survival' ? survival.rid : undefined,
   });
 }
@@ -525,6 +557,60 @@ const deathFx = new THREE.Mesh(
 deathFx.renderOrder = 20;
 camera.add(deathFx);
 let deathFade = 0;
+// The Screecher's screech: your vision smears and washes out for a while
+// (a smudgy layer over your eyes plus thick fog; cheap on the headset).
+function smearTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(150,150,158,0.55)'; g.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 140; k++) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = 10 + Math.random() * 40;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    const a = 0.15 + Math.random() * 0.3, v = Math.random() < 0.5 ? 200 : 60;
+    grd.addColorStop(0, `rgba(${v},${v},${v + 8},${a})`); grd.addColorStop(1, `rgba(${v},${v},${v + 8},0)`);
+    g.fillStyle = grd;
+    g.beginPath(); g.ellipse(x, y, r * 2.5, r * 0.6, Math.random() * 3, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+const blurFx = [0.2, 0.24].map((r, i) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshBasicMaterial({ map: smearTexture(), side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+  m.renderOrder = 19 - i; m.visible = false;
+  camera.add(m);
+  return m;
+});
+let blurT = 0, blurSaved = null;
+const BLUR_GREY = new THREE.Color(0x7a7a80);
+function startBlur() {
+  if (!blurSaved && scene.fog) blurSaved = { near: scene.fog.near, far: scene.fog.far, color: scene.fog.color.clone() };
+  blurT = SCREECH_BLUR;
+  pulseBoth(1, 800);
+  hud.announce(['THE SCREECH!', "You can't see!"], 2, '#c0c0d0');
+}
+function endBlur() {
+  blurT = 0;
+  for (const m of blurFx) m.visible = false;
+  if (blurSaved && scene.fog) { scene.fog.near = blurSaved.near; scene.fog.far = blurSaved.far; scene.fog.color.copy(blurSaved.color); }
+  blurSaved = null;
+}
+function updateBlur(dt, t) {
+  if (blurT <= 0) return;
+  if ((blurT -= dt) <= 0) { endBlur(); return; }
+  // Strongest at first, clearing up over the last second and a half.
+  const k = Math.min(1, blurT / 1.5, (SCREECH_BLUR - blurT) / 0.2);
+  blurFx.forEach((m, i) => {
+    m.visible = true;
+    m.material.opacity = k * (0.75 + Math.sin(t * (7 + i * 3)) * 0.12);
+    m.rotation.set(Math.sin(t * 0.9 + i) * 0.3, t * (i ? -0.5 : 0.4), Math.sin(t * 1.3) * 0.2);
+  });
+  if (scene.fog && blurSaved) {
+    scene.fog.near = THREE.MathUtils.lerp(blurSaved.near, 0.2, k);
+    scene.fog.far = THREE.MathUtils.lerp(blurSaved.far, 3.5, k);
+    scene.fog.color.copy(blurSaved.color).lerp(BLUR_GREY, k);
+  }
+}
 let killHow = '';            // 'head' | 'half' | 'touch'
 const gore = TEST_ROOM ? null : new Gore(scene, allColliders());
 // Survivors can rip their own arms off, carry arms around and put them on (arms.js).
@@ -567,7 +653,7 @@ function updateScare(dt) {
   const d = t < 0.15 ? 1.7 - 1.3 * (t / 0.15) ** 2 : 0.4 + Math.sin(t * 11) * 0.03;
   const shake = t > 0.1 && t < 1.45 ? 0.04 : 0.005;
   // Root placed so the monster's eyes are right in front of yours.
-  _scarePos.set((Math.random() - 0.5) * shake, -(m.head?.y ?? 0.68) - 0.02 + (Math.random() - 0.5) * shake, -d - (m.head?.z ?? 0.4));
+  _scarePos.set((Math.random() - 0.5) * shake, -((m.face || m.head)?.y ?? 0.68) - 0.02 + (Math.random() - 0.5) * shake, -d - ((m.face || m.head)?.z ?? 0.4));
   hud.banner.visible = false;
   m.update(dt * 4, _scarePos, _scareHead, 3);
   m.root.rotation.z = (Math.random() - 0.5) * shake * 4;
@@ -700,7 +786,8 @@ const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
-  stunT = 0; screamCooldown = 0;
+  stunT = 0; screamCooldown = 0; shadowT = 0;
+  endBlur();
   scareSkin = 'pale';
   arms.reset(myColor);
   for (const m of monsters) { m.skitter?.stop(); m.model.removeFrom(scene); }
@@ -1195,7 +1282,7 @@ function updateBlackout(t, live) {
   if (dark) {
     if (role === 'survivor') {
       for (const m of monsters) targets.push(_mk.copy(m.ai.pos).setY(m.ai.pos.y + 1.0 * SIZE.monster).clone());
-      for (const r of remotes.values()) if (r.model && r.look === 'monster' && !r.dead) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
+      for (const r of remotes.values()) if (r.model && r.look === 'monster' && !r.dead && !r.iv) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
     } else {
       if (bot) targets.push(bot.model.worldPoint('head').add(new THREE.Vector3(0, 0.25, 0)));
       for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
@@ -1405,7 +1492,7 @@ function frame(time) {
       if (bot.stun > 0) { bot.stun -= dt; bot.ai.moving = 0; }
       else if (live && !bot.held) {
         const r = bot.ai.update(dt, {
-          monster: headWorld, scrolls: scrolls.available(), alarm: round.state === 'escape',
+          monster: shadowT > 0 ? shadowFrom : headWorld, scrolls: scrolls.available(), alarm: round.state === 'escape',
           exit: world.gate.pos, theme: round.theme,
         });
         busy = bot.ai.task === 'collect';
@@ -1418,9 +1505,16 @@ function frame(time) {
     // Frozen by a scream: let go after a moment.
     if (stunT > 0 && (stunT -= dt) <= 0) frozenAt = null;
     // The Hollow's scream: A or X.
+    // The Shade's shadow walk and the Screecher's screech use the same button.
     screamCooldown = Math.max(0, screamCooldown - dt);
+    if (shadowT > 0 && (shadowT -= dt) <= 0) { shadowT = 0; sound.shadowFade(false); hud.announce(['VISIBLE AGAIN'], 1.5, '#b080ff'); }
     const screamBtn = pressed(0, BTN.ax) || pressed(1, BTN.ax);
-    if (role === 'monster' && mySkin().scream && loose && screamBtn && !screamLatch && screamCooldown <= 0) doScream(headWorld);
+    if (role === 'monster' && loose && screamBtn && !screamLatch && screamCooldown <= 0) {
+      const sk = mySkin();
+      if (sk.scream) doScream(headWorld);
+      else if (sk.shadow) doShadowWalk(headWorld);
+      else if (sk.screech) doScreech();
+    }
     screamLatch = screamBtn;
     gore.update(dt);
 
@@ -1434,7 +1528,8 @@ function frame(time) {
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
     else if (role === 'monster' && live) {
-      const scr = mySkin().scream ? (screamCooldown > 0 ? `  ·  SCREAM ${Math.ceil(screamCooldown)}s` : '  ·  SCREAM: A/X') : '';
+      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : '';
+      const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: A/X`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
     }
     else if (myDead && live) { wristLines = ['DEAD - WATCHING', `${round.alive} alive · ${formatTime(round.timeLeft)}`]; wristColor = '#ff6050'; }
@@ -1485,6 +1580,7 @@ function frame(time) {
 
   if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
   if (!updateScare(dt)) deathFx.material.opacity = deathFade * 0.85;
+  updateBlur(dt, t);
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
   hub?.tick(t);
@@ -1519,4 +1615,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
