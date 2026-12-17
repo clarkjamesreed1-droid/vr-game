@@ -4,7 +4,7 @@
 <style>body{margin:0;background:#222}</style></head>
 <body>
 <!-- Dev tool: look at a monster model outside VR.
-     preview.html?model=crawler|pale|hag|watcher|hollow|shade|screecher|survivor|hands|gore&yaw=0.6&dist=2.2&y=0.6&walk=1
+     preview.html?model=crawler|pale|hag|watcher|hollow|shade|screecher|lurker|survivor|hands|gore&yaw=0.6&dist=2.2&y=0.6&walk=1
      hands: &rx=&ry=&rz= turns both hands (radians) from the controller grip pose. -->
 <script type="module">
 import * as THREE from '../lib/three/three.module.js';
@@ -48,7 +48,7 @@ function goreModel() {
     gore.update(dt);
   } };
 }
-const model = which === 'gore' ? goreModel() : ['pale', 'hag', 'watcher', 'hollow', 'shade', 'screecher'].includes(which) ? makeMonsterModel(which, 1) : which === 'survivor' ? makeSurvivor(+(q.get('c') || 0), 1) : which === 'hands' ? handsModel() : makeCrawler(1);
+const model = which === 'gore' ? goreModel() : ['pale', 'hag', 'watcher', 'hollow', 'shade', 'screecher', 'lurker'].includes(which) ? makeMonsterModel(which, 1) : which === 'survivor' ? makeSurvivor(+(q.get('c') || 0), 1) : which === 'hands' ? handsModel() : makeCrawler(1);
 model.addTo(scene);
 const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 50);
 const yaw = +(q.get('yaw') ?? 0.6), dist = +(q.get('dist') ?? 2.4), cy = +(q.get('y') ?? 0.6);

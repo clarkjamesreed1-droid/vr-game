@@ -12,7 +12,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { MONSTER_SKINS, isUnlocked } from './monsters.js';
 import { makeMonsterModel } from './creatures.js';
 
-const HW = 7.0, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
+const HW = 8.2, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
 const PED_Z = 4.4, BTN_Z = 3.45, BTN_Y = 1.0;
 const SLOT_GAP = 2.3;
 // Level 1 on your left as you walk in, one pedestal per monster.

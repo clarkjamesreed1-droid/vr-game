@@ -9,6 +9,7 @@ export const MONSTER_SKINS = [
   { id: 'hollow', level: 4, name: 'THE HOLLOW', need: 60, ability: 'Scream (A/X): freezes survivors nearby', speed: 1, seeDark: false, scream: true },
   { id: 'shade', level: 5, name: 'THE SHADE', need: 80, ability: 'Shadow walk (A/X): invisible for 6 seconds', speed: 1, seeDark: false, shadow: true },
   { id: 'screecher', level: 6, name: 'THE SCREECHER', need: 100, ability: "Screech (A/X): blurs everyone's vision for 6 seconds", speed: 1, seeDark: false, screech: true },
+  { id: 'lurker', level: 7, name: 'THE LURKER', need: 150, ability: 'Teleport (A/X): vanish and reappear at a random spot', speed: 1, seeDark: false, teleport: true },
 ];
 const KEY_ESC = 'hush.escapes', KEY_SKIN = 'hush.monster';
 const store = typeof localStorage !== 'undefined' ? localStorage : new Map();

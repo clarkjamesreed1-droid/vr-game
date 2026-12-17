@@ -1282,6 +1282,7 @@ export function makeMonsterModel(id, size = 1) {
   if (id === 'hollow') return makeHollow(size);
   if (id === 'shade') return makeShade(size);
   if (id === 'screecher') return makeScreecher(size);
+  if (id === 'lurker') return makeLurker(size);
   return makePaleMonster(size);
 }
 
@@ -1736,6 +1737,197 @@ export function makeScreecher(size = 1) {
         Lg.thigh.span(hip, kn); Lg.shin.span(kn, ft);
         Lg.knee.position.copy(kn);
         Lg.foot.position.copy(ft).add(V(0, 0, 0.06));
+      }
+    },
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const A of arms) {
+        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
+      }
+    },
+    addTo(scene) { scene.add(root); },
+    removeFrom(scene) { scene.remove(root); },
+  };
+}
+
+// Level 7: THE LURKER. A starved, pale, blotchy thing on all fours, its
+// impossibly long, bony limbs splayed out wide like a spider's, its face a
+// skull with deep black eye pits and a huge open mouth of crooked teeth.
+// (Teleport: it can vanish and reappear somewhere else in the maze.)
+let _lurkerMap;
+function lurkerMap() {
+  if (_lurkerMap) return _lurkerMap;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c4b4a2'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {               // grubby blotches and bruises
+    const v = Math.random();
+    g.fillStyle = v < 0.45 ? `rgba(90,70,60,${Math.random() * 0.18})` : v < 0.6 ? `rgba(120,60,70,${Math.random() * 0.12})` : `rgba(235,225,210,${Math.random() * 0.12})`;
+    const r = 2 + Math.random() * 10;
+    g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, r, 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = 'rgba(60,45,40,0.3)'; g.lineWidth = 1;  // sinew lines
+  for (let i = 0; i < 120; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 8, y + 10 + Math.random() * 25); g.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const bump = new THREE.CanvasTexture(c);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  _lurkerMap = { map, bump };
+  return _lurkerMap;
+}
+export function makeLurker(size = 1) {
+  mats();
+  const lm = lurkerMap();
+  const skin = new THREE.MeshLambertMaterial({ color: 0xffffff, map: lm.map, bumpMap: lm.bump, bumpScale: 3 });
+  const knob = new THREE.MeshLambertMaterial({ color: 0xa89484, map: lm.map });
+  const throat = new THREE.MeshBasicMaterial({ color: 0x240406 });
+  const gum = new THREE.MeshLambertMaterial({ color: 0x5a2626 });
+  const yellowTooth = new THREE.MeshLambertMaterial({ color: 0xd8c8a0 });
+  const root = new THREE.Group();
+  root.scale.setScalar(size);
+  const body = new THREE.Group();
+  root.add(body);
+  const torso = new THREE.Group();
+  body.add(torso);
+  const sphere = new THREE.SphereGeometry(1, 12, 9);
+
+  // Body hunched up high between the limbs: hips (back) -> ribs -> shoulders.
+  const spine = new THREE.CatmullRomCurve3([V(0, 0.98, -0.32), V(0, 1.08, -0.12), V(0, 1.1, 0.08), V(0, 1.06, 0.26), V(0, 0.98, 0.38)]);
+  for (let k = 0; k <= 18; k++) {
+    const tt = k / 18, p = spine.getPoint(tt);
+    const w = tt < 0.25 ? 0.1 : tt < 0.45 ? 0.08 : tt < 0.85 ? 0.13 : 0.15;
+    const seg = new THREE.Mesh(sphere, skin);
+    seg.scale.set(w, 0.085, w * 0.8);
+    seg.position.copy(p);
+    seg.quaternion.setFromUnitVectors(UP, spine.getTangent(tt).normalize());
+    torso.add(seg);
+  }
+  for (let k = 0; k < 10; k++) {                       // knobbly spine
+    const v = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 5), knob);
+    v.position.copy(spine.getPoint(0.05 + k * 0.09)).add(V(0, 0.085, 0));
+    torso.add(v);
+  }
+  for (const x of [-0.2, 0.2]) {                       // bony shoulder blades
+    const sb = new THREE.Mesh(sphere, skin);
+    sb.scale.set(0.09, 0.06, 0.1); sb.position.set(x, 1.06, 0.32);
+    torso.add(sb);
+  }
+  mergeStatic(torso);
+
+  // Head: thrust forward and low, a skull under thin skin.
+  const HEAD = V(0, 1.0, 0.6);
+  const head = new THREE.Group();
+  head.position.copy(HEAD);
+  body.add(head);
+  const neck = limb(skin, 0.06, 0.05);
+  body.add(neck);
+  const cranium = new THREE.Mesh(sphere, skin);
+  cranium.scale.set(0.15, 0.14, 0.15); cranium.position.set(0, 0.06, -0.02);
+  const cheeks = new THREE.Mesh(sphere, skin);
+  cheeks.scale.set(0.13, 0.09, 0.11); cheeks.position.set(0, -0.03, 0.04);
+  head.add(cranium, cheeks);
+  for (const x of [-0.062, 0.062]) {                   // deep black eye pits
+    const pit = new THREE.Mesh(sphere, _darkMat);
+    pit.scale.set(0.046, 0.056, 0.03); pit.position.set(x, 0.035, 0.125);
+    const brow = new THREE.Mesh(sphere, skin);
+    brow.scale.set(0.058, 0.022, 0.035); brow.position.set(x, 0.1, 0.12); brow.rotation.z = -Math.sign(x) * 0.25;
+    head.add(pit, brow);
+  }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 3), _darkMat);
+  nose.rotation.x = Math.PI; nose.position.set(0, -0.025, 0.15);
+  head.add(nose);
+  mergeStatic(head);
+  // Jaw: a huge mouth, wide open, crooked yellow teeth.
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.08, 0.06);
+  head.add(jaw);
+  const mouth = new THREE.Mesh(sphere, throat);
+  mouth.scale.set(0.07, 0.115, 0.05); mouth.position.set(0, -0.075, 0.07);
+  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.01, 6, 18), gum);
+  lips.scale.set(1, 1.5, 1); lips.position.set(0, -0.075, 0.1);
+  const chin = new THREE.Mesh(sphere, skin);
+  chin.scale.set(0.09, 0.035, 0.07); chin.position.set(0, -0.2, 0.06);
+  jaw.add(mouth, lips, chin);
+  for (let k = 0; k < 26; k++) {
+    const top = k < 13, i = k % 13;
+    const a = ((i + 0.5) / 13) * Math.PI;
+    const x = Math.cos(a) * 0.065, z = 0.1 + Math.sin(a) * 0.015;
+    const len = 0.025 + Math.random() * 0.025;
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.007, len, 4), yellowTooth);
+    tooth.position.set(x, top ? 0.02 - len / 2 : -0.17 + len / 2, z);
+    tooth.rotation.set(top ? Math.PI : 0, 0, (Math.random() - 0.5) * 0.4);
+    jaw.add(tooth);
+  }
+  mergeStatic(jaw);
+
+  // Four very long, bony limbs, elbows and knees jutting up and out,
+  // hands and feet with long knobbly fingers splayed on the floor.
+  const sh = [-1, 1].map((x) => V(x * 0.2, 1.0, 0.34));
+  const arms = [-1, 1].map((side) => {
+    const upper = limb(skin, 0.06, 0.042, 9), fore = limb(skin, 0.042, 0.028, 9);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), knob);
+    const hand = makeClawHand(2.0, skin);
+    mergeStatic(hand);
+    root.add(upper, fore, elbow, hand);
+    return { side, upper, fore, elbow, hand };
+  });
+  const legs = [-1, 1].map((side) => {
+    const thigh = limb(skin, 0.07, 0.048, 9), shin = limb(skin, 0.046, 0.03, 9);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), knob);
+    const foot = makeClawHand(1.7, skin);
+    mergeStatic(foot);
+    root.add(thigh, shin, knee, foot);
+    return { side, thigh, shin, knee, foot };
+  });
+
+  let t = 0;
+  const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0), hip = V(0, 0, 0), kn = V(0, 0, 0), ft = V(0, 0, 0);
+  const setArm = (A, s, w) => {
+    // Elbow sticks up and out, like a spider's leg.
+    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.12, 0.14, 0.04));
+    A.upper.span(s, el); A.fore.span(el, w);
+    A.elbow.position.copy(el);
+    A.hand.position.copy(w);
+  };
+  return {
+    root, radius: 0.7 * size, size, head: HEAD,
+    update(dt, pos, heading, speed) {
+      t += dt * (1.3 + speed * 2.6);
+      root.position.copy(pos);
+      if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
+      const moving = Math.min(1, speed / 1.2);
+      body.position.y = Math.abs(Math.sin(t)) * 0.05 * moving;
+      body.position.x = Math.sin(t) * 0.03 * moving;
+      head.rotation.x = 0.05 + Math.sin(t * 0.5) * 0.05;
+      head.rotation.z = Math.sin(t * 0.33) * 0.2 + (Math.random() < 0.012 ? 0.5 : 0);   // jerky twitches
+      jaw.rotation.x = 0.25 + Math.max(0, Math.sin(t * 0.6)) * 0.12;
+      neck.span(V(0, 1.02, 0.36).add(body.position), head.position.clone().add(body.position).add(V(0, 0, -0.1)));
+      for (const A of arms) {
+        const ph = t + (A.side > 0 ? Math.PI : 0);
+        const lift = Math.max(0, Math.cos(ph)) * 0.25 * moving;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        wr.set(A.side * 0.85, 0.03 + lift, 0.8 + Math.sin(ph) * 0.3 * moving);
+        setArm(A, shW, wr);
+        A.hand.rotation.set(0.15 - lift, Math.PI + A.side * 0.7, 0);
+      }
+      for (const Lg of legs) {
+        const ph = t + (Lg.side > 0 ? 0 : Math.PI);
+        hip.set(Lg.side * 0.14, 0.98, -0.32).add(body.position);
+        ft.set(Lg.side * 0.75, 0.03 + Math.max(0, Math.sin(ph)) * 0.12 * moving, -0.7 + Math.cos(ph) * 0.3 * moving);
+        kn.set(Lg.side * 0.55, 0.78, (hip.z + ft.z) / 2 - 0.02);
+        Lg.thigh.span(hip, kn); Lg.shin.span(kn, ft);
+        Lg.knee.position.copy(kn);
+        Lg.foot.position.copy(ft);
+        Lg.foot.rotation.set(0.15, Math.PI - Lg.side * 0.9, 0);
       }
     },
     reach(handsWorld) {

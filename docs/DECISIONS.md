@@ -91,3 +91,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Shadow walk** is a pose flag (`iv`): other players hide the model, tag and marker while it's set. The AI survivor keeps fleeing from where the Shade vanished.
 - **Screech blur without post-processing:** two smeared translucent spheres on the camera plus fog pulled in to 0.2-3.5 m and tinted grey, restored afterwards. It hits every survivor in the round (the user said "everyone's vision"), not just nearby ones.
 - **Tall monster:** the Screecher's `head` (where the player's eyes go) is its chest; `face` is the real face, used for the jump scare and the name tag.
+
+## Build 32
+- **Lurker teleport** picks a random walkable, non-stair cell (any floor, not past the exit gate) at least 10 m from the Lurker and 5 m from every survivor (else the farthest-from-survivors cell that is 10 m away). Name "The Lurker" chosen by Claude (none given).
+- Remote players **snap** (no lerp) when their head jumps more than 4 m or after a `tp` message, so teleports don't look like a slide across the map.

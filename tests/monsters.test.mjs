@@ -44,7 +44,14 @@ test('the Screecher unlocks at 100 and can screech', () => {
   assert.deepEqual(M.addEscape().map((s) => s.id), ['screecher']);
   assert.equal(M.selectSkin('screecher'), true);
   assert.equal(M.mySkin().screech, true);
-  assert.equal(M.MONSTER_SKINS.length, 6);
+});
+test('the Lurker unlocks at 150 and can teleport', () => {
+  M.setEscapes(149);
+  assert.equal(M.selectSkin('lurker'), false);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['lurker']);
+  assert.equal(M.selectSkin('lurker'), true);
+  assert.equal(M.mySkin().teleport, true);
+  assert.equal(M.MONSTER_SKINS.length, 7);
 });
 test('a picked monster that is locked again falls back to the pale one', () => {
   M.setEscapes(5);

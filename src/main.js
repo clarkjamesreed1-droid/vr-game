@@ -35,7 +35,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Shade + Screecher - build 31';
+export const BUILD = 'The Lurker - build 32';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -314,6 +314,51 @@ function doScreech() {
   if (mpOn() && roundPlayers) net.send({ t: 'screech' });
   if (bot) bot.stun = Math.max(bot.stun, 1.5);
 }
+// The Lurker (level 7): teleport to a random spot in the maze (never right
+// on top of a survivor, and always well away from where it was).
+const TELEPORT_COOLDOWN = 30;
+function teleportSpot(from) {
+  const people = [];
+  for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out) people.push(r.shownHead);
+  if (bot && !bot.held) people.push(bot.ai.pos);
+  const c = new THREE.Vector3();
+  let best = null, bestD = -1;
+  for (let tries = 0; tries < 300; tries++) {
+    const l = Math.floor(Math.random() * grid.levels.length);
+    const x = Math.floor(Math.random() * grid.w), y = Math.floor(Math.random() * grid.h);
+    if (!grid.walkable(x, y, l) || grid.stairOf(x, y, l)) continue;
+    grid.center(x, y, l, c);
+    if (world.gate?.isPast?.(_V(c.x, c.y + 1.5, c.z))) continue;
+    const far = Math.hypot(c.x - from.x, c.z - from.z) + Math.abs(c.y - from.y) * 3;
+    const nearest = Math.min(99, ...people.map((p) => Math.hypot(p.x - c.x, p.z - c.z) + Math.abs(p.y - c.y) * 3));
+    if (far > 10 && nearest > 5) return c;
+    if (far > 10 && nearest > bestD) { bestD = nearest; best = c.clone(); }
+  }
+  return best;
+}
+function doTeleport(headWorld) {
+  const to = teleportSpot(headWorld);
+  if (!to) return;
+  screamCooldown = TELEPORT_COOLDOWN;
+  const from = headWorld.clone();
+  loco.rig.set(to.x - headLocal.x, to.y + SPAWN_DROP, to.z - headLocal.z);
+  loco.velocity.set(0, 0, 0);
+  loco.history.length = 0;
+  for (const h of loco.hands) { h.contact = false; h.tracked = false; }
+  sound.shadowFade(false);
+  pulseBoth(1, 300);
+  deathFx.material.color.setHex(0x000000); deathFade = 0.6;
+  hud.announce(['TELEPORTED!'], 1.5, '#c0a0ff');
+  if (mpOn() && roundPlayers) net.send({ t: 'tp', a: _arr(from), b: _arr(to) });
+}
+net.on('tp', (m) => {
+  if (!inMyRound(m)) return;
+  const head = loco.rig.clone().add(headLocal);
+  if (head.distanceTo(_V(...m.a)) < 12) sound.shadowFade(true);
+  if (head.distanceTo(_V(...m.b)) < 12) setTimeout(() => sound.shadowFade(false), 150);
+  const r = remotes.get(m.f);
+  if (r) r.snap = true;
+});
 for (const type of ['la', 'arm', 'barm']) {
   net.on(type, (m) => {
     if (!inMyRound(m)) return;
@@ -516,6 +561,8 @@ function updateRemote(remote, dt) {
   const tagKey = `${remote.name}|${remote.color}`;
   if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(remote.name || 'PLAYER', MONKEY_COLORS[remote.color].crack); }
   const k = 1 - Math.exp(-dt * 14);
+  // A teleport (or any big jump): appear there at once, don't slide.
+  if (remote.snap || remote.shownHead.distanceTo(remote.head) > 4) { remote.shownHead.copy(remote.head); remote.hands.forEach((h, i) => h && remote.shownHands[i].copy(h)); remote.snap = false; }
   remote.shownHead.lerp(remote.head, k);
   const hands = remote.hands.map((h, i) => (h ? remote.shownHands[i].lerp(h, k) : null));
   _fwd.set(-Math.sin(remote.yaw), 0, -Math.cos(remote.yaw));
@@ -1514,6 +1561,7 @@ function frame(time) {
       if (sk.scream) doScream(headWorld);
       else if (sk.shadow) doShadowWalk(headWorld);
       else if (sk.screech) doScreech();
+      else if (sk.teleport) doTeleport(headWorld);
     }
     screamLatch = screamBtn;
     gore.update(dt);
@@ -1528,7 +1576,7 @@ function frame(time) {
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
     else if (role === 'monster' && live) {
-      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : '';
+      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : '';
       const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: A/X`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
     }
@@ -1578,7 +1626,7 @@ function frame(time) {
   net.tick(dt);
   if (!wristLines && (gameState === 'hub' || gameState === 'lobby') && net.code && (net.status === 'waiting' || net.status === 'connected')) wristLines = ['ROOM CODE', net.code];
 
-  if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
+  if (deathFade > 0 && (deathFade = Math.max(0, deathFade - dt * 0.35)) === 0) deathFx.material.color.setHex(0x8a0000);
   if (!updateScare(dt)) deathFx.material.opacity = deathFade * 0.85;
   updateBlur(dt, t);
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
