@@ -28,10 +28,11 @@ import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
-import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
+import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
+import { Arms } from './arms.js';
 
-export const BUILD = 'Survival team + lobby toys - build 24';
+export const BUILD = 'Rip your arms off - build 25';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -199,6 +200,7 @@ net.on('leave', ({ f }) => {
   const r = remotes.get(f);
   removeRemote(f);
   survival?.playerLeft(f);
+  arms.playerLeft(f);
   hud.announce([`${name} LEFT`, `${net.count} of ${MAX_PLAYERS} players`], 3, '#ff5040');
   playerLeftRound(f, r);
 });
@@ -217,6 +219,7 @@ net.on('pose', (m) => {
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
   if (m.s === 'round' || m.s === 'survival') { r.dead = !!m.d; r.out = !!m.o; }
   r.sp = m.sp; r.rid = m.rid;
+  r.arms = Array.isArray(m.ar) ? m.ar.map((c) => (c >= 0 ? colorIndex(c) : -1)) : null;
   r.head.fromArray(m.h);
   r.hands = m.a.map((a, i) => (a ? r.handV[i].fromArray(a) : null));
   r.heldAt = m.hp ? r.heldAtV.fromArray(m.hp) : null;
@@ -242,6 +245,13 @@ net.on('start', (m) => {
 });
 // Round events from other players (only from players in this round).
 const inMyRound = (m) => gameState === 'round' && roundPlayers?.has(m.f);
+for (const type of ['la', 'arm', 'barm']) {
+  net.on(type, (m) => {
+    if (!inMyRound(m)) return;
+    const res = arms.onMessage(m, net.id, (id, k) => remotes.get(id)?.model?.shoulderWorld?.(k));
+    if (res === 'got') { pulseBoth(0.8, 200); hud.announce([`${remoteName(m.f)} GAVE YOU AN ARM`], 3, '#60ff80'); }
+  });
+}
 net.on('scroll', (m) => {
   if (!inMyRound(m)) return;
   const it = scrolls.items[m.i];
@@ -284,6 +294,7 @@ net.on('killed', (m) => {
     const piece = tearApart(r.model, m.how === 'head' ? 'head' : 'lower');
     gore.drop(piece, _V((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2), m.how === 'head' ? 0.15 : 0.02);
     gore.drop(r.model.root, _V(0, 0.5, 0), 0.02);
+    arms.addBody(m.v, r.model);
     r.model = null; // now belongs to the gore (cleared after the round)
   }
   r.dead = true; r.heldBy = null;
@@ -441,6 +452,10 @@ function updateRemote(remote, dt) {
   _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
+  if (remote.model.setArm) {
+    const ar = remote.state === 'round' && remote.arms ? remote.arms : [remote.color, remote.color];
+    for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
+  }
   remote.model.reach(hands);
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
   remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 : 0.35;
@@ -457,6 +472,7 @@ function sendPose(dt, headWorld, yaw) {
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) ? 1 : 0, o: myOut ? 1 : 0,
+    ar: gameState === 'round' ? arms.mine : undefined,
     sp: gameState === 'survival' ? survival.place : undefined, rid: gameState === 'survival' ? survival.rid : undefined,
   });
 }
@@ -471,6 +487,13 @@ camera.add(deathFx);
 let deathFade = 0;
 let killHow = '';            // 'head' | 'half' | 'touch'
 const gore = TEST_ROOM ? null : new Gore(scene, allColliders());
+// Survivors can rip their own arms off, carry arms around and put them on (arms.js).
+const arms = new Arms({
+  scene, gore, sound,
+  makeArm: (c) => makeLooseArm(c, SIZE.survivor),
+  send: (m) => { if (mpOn() && roundPlayers) net.send(m); },
+  onChange: () => applyMyArms(),
+});
 
 // ---- Jump scare -------------------------------------------------------------------
 // When the monster gets you: its face lunges into your view, shaking, with
@@ -598,6 +621,10 @@ const armMeshes = [0, 1].map(() => {
   return m;
 });
 
+// Your shoulder (world), from your head and which way you face.
+function myShoulder(i, headWorld, yaw) {
+  return new THREE.Vector3(i === 0 ? -0.18 : 0.18, -0.28, 0).multiplyScalar(playerSize).applyAxisAngle(up, yaw).add(headWorld);
+}
 function pulse(slot, strength, ms) {
   const act = sources[slot]?.gamepad?.hapticActuators?.[0];
   if (act?.pulse) act.pulse(Math.min(1, strength), ms);
@@ -613,6 +640,7 @@ const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
+  arms.reset(myColor);
   for (const m of monsters) { m.skitter?.stop(); m.model.removeFrom(scene); }
   monsters = [];
   if (bot) bot.model.removeFrom(scene);
@@ -645,6 +673,7 @@ function setPlayerLook(r) {
     for (const h of handMeshes) if (h) scene.remove(h);
     handMeshes = [0, 1].map((i) => { const m = makeMonkeyHand(1.25, myColor, i ? 1 : -1); m.visible = false; scene.add(m); return m; });
     handColor = myColor;
+    handMeshColor[0] = handMeshColor[1] = myColor;
   }
   // Body size.
   const s = r === 'monster' ? SIZE.monster : SIZE.survivor;
@@ -656,6 +685,23 @@ function setPlayerLook(r) {
   loco.cfg.bodyRadius = 0.16 * s;
   handMeshes.forEach((h) => h.scale.setScalar(1.25 * s));
   clawHands.forEach((h) => h.scale.setScalar(1.15 * s));
+  applyMyArms();
+}
+// Your arms can be other colours (an arm someone gave you, see arms.js).
+const handMeshColor = [-1, -1];
+function applyMyArms() {
+  if (playerLook === 'monster' || !handMeshes[0]) return;
+  for (const i of [0, 1]) {
+    const c = gameState === 'round' && arms.mine[i] >= 0 ? arms.mine[i] : myColor;
+    armMeshes[i].material = monkeyMaterials(c).fur;
+    if (handMeshColor[i] === c) continue;
+    scene.remove(handMeshes[i]);
+    handMeshes[i] = makeMonkeyHand(1.25, c, i ? 1 : -1);
+    handMeshes[i].scale.setScalar(1.25 * playerSize);
+    handMeshes[i].visible = false;
+    scene.add(handMeshes[i]);
+    handMeshColor[i] = c;
+  }
 }
 setPlayerLook('survivor');
 
@@ -828,6 +874,7 @@ function killSurvivor(how = 'touch', victim = null) {
   pulseBoth(1, 300);
   if (victim?.id) {
     victim.dead = true; victim.held = false;
+    arms.addBody(victim.id, victim.model);
     victim.model = null; // its body is now in your hands (see grab.carried)
     net.send({ t: 'killed', v: victim.id, how });
   } else bot = null; // its body is now in your hands (see grab.carried)
@@ -841,6 +888,8 @@ function leaveMyBody(how) {
   if (how !== 'head' && how !== 'half') return;
   const body = makeSurvivor(myColor, SIZE.survivor);
   body.addTo(scene);
+  for (const k of [0, 1]) body.setArm(k, arms.mine[k]);
+  arms.addBody(net.id || 'me', body);
   const p = loco.rig.clone().add(headLocal);
   p.y = gore.floorUnder(p);
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
@@ -1125,6 +1174,8 @@ function frame(time) {
     }
   }
 
+  // A ripped-off arm can't do anything.
+  if (gameState === 'round') for (let i = 0; i < 2; i++) if (!arms.has(i)) handLocals[i] = null;
   // Long arms: stretch hand positions out from the shoulders.
   const headYaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
   if (!debugInput?.raw) {
@@ -1306,6 +1357,19 @@ function frame(time) {
     else if (round.state === 'collect') wristLines = [`SCROLLS ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
     else if (round.state === 'escape') { wristLines = ['ESCAPE!', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
     else if (round.state === 'survive') wristLines = ['SURVIVE', formatTime(round.timeLeft)];
+
+    // Arms: rip yours off, pick arms up, put them on (yours or a friend's).
+    const armLines = arms.update(dt, {
+      active: playing,
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: handQuats[i], trigger: pressed(i, BTN.trigger), busy: !!scrolls.heldBy[i] } : null)),
+      shoulders: [0, 1].map((i) => myShoulder(i, headWorld, headYaw)),
+      others: [...remotes.values()].filter((r) => r.state === 'round' && roundPlayers?.get(r.id) === 'survivor' && !r.dead && !r.out && r.model?.shoulderWorld)
+        .map((r) => ({ id: r.id, shoulders: [0, 1].map((k) => r.model.shoulderWorld(k)), arms: [0, 1].map((k) => r.model.armColor(k)) })),
+      remoteHand: (id, i) => { const r = remotes.get(id); return r?.hands[i] ? r.shownHands[i] : null; },
+      floorUnder: (p) => gore.floorUnder(p),
+      haptic: pulse,
+    });
+    if (armLines) { wristLines = armLines; wristColor = '#ff6050'; }
   }
 
   // Draw hands and arms.
@@ -1321,9 +1385,7 @@ function frame(time) {
     handMeshes[i].quaternion.copy(handQuats[i]);
     clawHands[i].position.copy(h.visual);
     clawHands[i].quaternion.copy(handQuats[i]);
-    const shoulder = new THREE.Vector3(i === 0 ? -0.18 : 0.18, -0.28, 0).multiplyScalar(playerSize)
-      .applyAxisAngle(up, yaw)
-      .add(headWorld);
+    const shoulder = myShoulder(i, headWorld, yaw);
     tmp.subVectors(h.visual, shoulder);
     const len = tmp.length();
     const arm = armMeshes[i];
@@ -1372,4 +1434,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

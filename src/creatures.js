@@ -640,7 +640,13 @@ export function makeSurvivor(ci = 0, size = 1) {
     const a = limb(fur, 0.075, 0.055, 6);
     const hand = makeMonkeyHand(1.8, ci, side);
     upper.add(a, hand);
-    return { side, a, hand, turn: handTurn(side) };
+    // Bloody shoulder stump, shown when the arm is ripped off.
+    const stump = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), gore);
+    stump.scale.set(0.07, 0.07, 0.07);
+    stump.position.set(side * 0.31, 0.97, 0.04);
+    stump.visible = false;
+    upper.add(stump);
+    return { side, a, hand, turn: handTurn(side), color: ci, handColor: ci, stump };
   });
   const _tilt = new THREE.Quaternion();
 
@@ -798,6 +804,27 @@ export function makeSurvivor(ci = 0, size = 1) {
       return lower;
     },
 
+    // Arms: k = 0 left, 1 right. ci = colour of the arm on that shoulder, or
+    // -1 when it has been ripped off.
+    armColor(k) { return arms[k].color; },
+    setArm(k, c) {
+      const A = arms[k];
+      if (c >= 0 && c !== A.handColor) { // an arm of another colour
+        const hand = makeMonkeyHand(1.8, c, A.side);
+        hand.position.copy(A.hand.position); hand.quaternion.copy(A.hand.quaternion);
+        upper.remove(A.hand); upper.add(hand); A.hand = hand; A.handColor = c;
+        A.a.material = c === ci ? fur : monkeyMaterials(c).fur;
+      }
+      A.color = c;
+      A.a.visible = A.hand.visible = c >= 0;
+      A.stump.visible = c < 0;
+    },
+    armHandWorld(k, out = new THREE.Vector3()) { return arms[k].hand.getWorldPosition(out); },
+    shoulderWorld(k, out = new THREE.Vector3()) {
+      root.updateMatrixWorld(true);
+      return out.set(arms[k].side * 0.31, 0.97, 0.04).add(upper.position).applyMatrix4(root.matrixWorld);
+    },
+
     addTo(scene) { scene.add(root); },
     removeFrom(scene) {
       scene.remove(root);
@@ -806,4 +833,24 @@ export function makeSurvivor(ci = 0, size = 1) {
     },
   };
   return self;
+}
+
+// A ripped-off monkey arm (for carrying around and putting back on).
+// Origin at the middle of the arm; the torn shoulder end is +Y, the hand -Y.
+export function makeLooseArm(ci = 0, size = 1) {
+  const g = new THREE.Group();
+  const M = monkeyMaterials(ci);
+  const a = limb(M.fur, 0.075, 0.055, 6);
+  a.span(V(0, 0.42, 0), V(0, -0.36, 0));
+  const hand = makeMonkeyHand(1.8, ci, 1);
+  hand.position.set(0, -0.38, 0);
+  const flesh = organMats();
+  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), flesh.flesh);
+  stump.rotation.x = -Math.PI / 2; stump.position.y = 0.425;
+  const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.06, 7), flesh.bone);
+  bone.position.y = 0.45;
+  g.add(a, hand, stump, bone);
+  g.scale.setScalar(size);
+  g.userData.color = ci;
+  return g;
 }

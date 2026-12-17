@@ -71,3 +71,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Gore persists:** landed blood moved from the short-lived drops to a separate splat mesh (8000 max) cleared only when the round resets.
 - **Lobby toys are local physics.** Ball positions are not synced (each player has their own balls); notes and the DO NOT PRESS button are broadcast to players in the lobby, as they are short one-off events.
 
+## Build 25
+- **Arms are owned by whoever holds them.** Loose arms have an id made by their creator; pick/drop/gone are broadcast, and a held arm follows the holder's hand from their pose. If two players grab the same arm at once, whoever already holds it keeps it.
+- **Only you can take your own arm off** (the rip check only looks at your own hands and arms). Giving is a message to the receiver, who puts it on the empty shoulder (or another empty one, or drops it if none).
+- **Bodies:** each client keeps its own copy of a dead survivor's body; pulling an arm off broadcasts `barm` so every copy loses that arm.
+- **3-second holds** for rip / put on / give / pull off, with haptics building up and a countdown on the wrist.
+
