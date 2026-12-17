@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<!-- Dev tool: networking only (no game), for testing rooms with many players. -->
+<html><body>
+<script src="../lib/peerjs/peerjs.min.js"></script>
+<script type="module">
+  import { Net } from '../src/net.js';
+  const net = new Net();
+  window.got = [];
+  for (const t of ['hello', 'pose', 'join', 'leave']) net.on(t, (m) => window.got.push({ t, f: m.f, x: m.x }));
+  setInterval(() => net.tick(0.05), 50);
+  window.net = net;
+</script>
+</body></html>

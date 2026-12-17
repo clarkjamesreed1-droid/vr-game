@@ -4,7 +4,11 @@
 // Survival theme: countdown -> survive (no scrolls) -> won (time up) / lost
 // - Scrolls needed = ceil(survivors x 1.5). The monster doesn't count.
 // - One shared 2:30 clock covers collecting AND escaping.
-// - Clock hits 0 before every survivor is out: the monster wins.
+// - Several survivors: one dying doesn't end the round (they watch). The
+//   round ends when every survivor is dead or out through the gate.
+//   Survivors win if at least one escaped (or, in Survival, is still alive
+//   when the clock runs out); otherwise the monster wins.
+// - Clock hits 0 before anyone is out: the monster wins.
 
 export const ROUND_SECONDS = 150;
 export const COUNTDOWN_SECONDS = 5;
@@ -40,6 +44,9 @@ export class Round {
     this.theme = theme;
     this.needed = theme === 'locate' ? scrollsNeeded(survivors) : 0;
     this.found = 0;
+    this.alive = survivors;     // still in the round (not dead, not out)
+    this.out = 0;               // escaped through the gate
+    this.dead = 0;
     this.state = 'countdown';
     this.countdown = COUNTDOWN_SECONDS;
     this.timeLeft = ROUND_SECONDS;
@@ -59,7 +66,10 @@ export class Round {
       if (this.timeLeft === 0) { this.state = 'won'; this.endTimer = 6; ev.push({ type: 'survived' }); }
     } else if (this.state === 'collect' || this.state === 'escape') {
       this.timeLeft = Math.max(0, this.timeLeft - dt);
-      if (this.timeLeft === 0) { this.state = 'lost'; this.endTimer = 6; ev.push({ type: 'lost' }); }
+      if (this.timeLeft === 0) {
+        if (this.out > 0) { this.state = 'won'; this.endTimer = 6; ev.push({ type: 'won' }); }
+        else { this.state = 'lost'; this.endTimer = 6; ev.push({ type: 'lost' }); }
+      }
     } else {
       if (this.endTimer > 0) {
         this.endTimer -= dt;
@@ -77,19 +87,42 @@ export class Round {
     return ev;
   }
 
-  // The monster caught the (last) survivor.
+  get live() { return ['collect', 'escape', 'survive'].includes(this.state); }
+
+  // The monster caught a survivor. 'died' while others are still going;
+  // when nobody is left: 'killed' (monster wins) or 'won' (someone got out).
   killed() {
-    if (!['collect', 'escape', 'survive'].includes(this.state)) return [];
-    this.state = 'lost';
-    this.endTimer = 4;
-    return [{ type: 'killed' }];
+    if (!this.live || this.alive <= 0) return [];
+    this.alive--;
+    this.dead++;
+    const ev = [{ type: 'died', left: this.alive }];
+    if (this.alive === 0) ev.push(...this.finish(true));
+    return ev;
   }
 
+  // A survivor went through the open gate.
   escaped() {
-    if (this.state !== 'escape') return [];
-    this.state = 'won';
-    this.endTimer = 6;
-    return [{ type: 'won' }];
+    if (this.state !== 'escape' || this.alive <= 0) return [];
+    this.alive--;
+    this.out++;
+    const ev = [{ type: 'escaped', left: this.alive }];
+    if (this.alive === 0) ev.push(...this.finish(false));
+    return ev;
+  }
+
+  // A survivor left the game mid-round.
+  left() {
+    if (!this.live || this.alive <= 0) return [];
+    this.alive--;
+    if (this.alive === 0) return this.finish(false);
+    return [];
+  }
+
+  finish(byKill) {
+    if (this.out > 0) { this.state = 'won'; this.endTimer = 6; return [{ type: 'won' }]; }
+    this.state = 'lost';
+    this.endTimer = byKill ? 4 : 6;
+    return [{ type: byKill ? 'killed' : 'lost' }];
   }
 
   get monsterSpeed() {

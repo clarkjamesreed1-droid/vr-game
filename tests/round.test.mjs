@@ -29,7 +29,46 @@ test('collecting all scrolls triggers the alarm, escaping wins', () => {
   assert.equal(r.state, 'escape');
   assert.ok(ev.some((e) => e.type === 'alarm'));
   assert.equal(r.monsterSpeed, 1.1);
-  assert.ok(r.escaped().some((e) => e.type === 'won'));
+  assert.ok(!r.escaped().some((e) => e.type === 'won'), 'one of two out: not over yet');
+  assert.ok(r.escaped().some((e) => e.type === 'won'), 'both out: survivors win');
+});
+
+test('many survivors: one dying does not end the round', () => {
+  const r = new Round(9);
+  run(r, 6);
+  const ev = r.killed();
+  assert.deepEqual(ev.map((e) => e.type), ['died']);
+  assert.equal(r.state, 'collect');
+  for (let i = 0; i < 7; i++) r.killed();
+  assert.equal(r.alive, 1);
+  assert.deepEqual(r.killed().map((e) => e.type), ['died', 'killed']);
+  assert.equal(r.state, 'lost');
+});
+
+test('some escape, the rest die: survivors win', () => {
+  const r = new Round(3);
+  run(r, 6);
+  for (let i = 0; i < 5; i++) r.collectScroll();
+  r.escaped();
+  r.killed();
+  const ev = r.killed();
+  assert.ok(ev.some((e) => e.type === 'won'));
+});
+
+test('clock runs out after someone escaped: survivors win', () => {
+  const r = new Round(3);
+  run(r, 6);
+  for (let i = 0; i < 5; i++) r.collectScroll();
+  r.escaped();
+  const ev = run(r, ROUND_SECONDS + 1);
+  assert.ok(ev.some((e) => e.type === 'won'));
+});
+
+test('a survivor leaving mid-round counts them out', () => {
+  const r = new Round(2, 'survival');
+  run(r, 6);
+  r.killed();
+  assert.deepEqual(r.left().map((e) => e.type), ['lost']);
 });
 
 test('time runs out while collecting: monster wins', () => {

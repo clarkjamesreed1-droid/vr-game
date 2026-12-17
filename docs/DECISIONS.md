@@ -51,3 +51,10 @@
 
 ## Build 21: slippery walls
 The creator asked not to stick to walls. Hands now only grip surfaces that face up (normal.y > 0.6: floors, crate tops, steps). On walls and ceilings a hand slides with your real hand and only the part of the motion going INTO the wall moves your body (away from it); gravity keeps working while touching a wall. A hard shove (faster than 0.8 m/s) launches you off the wall. Trade-off: you can no longer climb straight up walls by gripping them; you climb by grabbing the tops of things instead.
+
+## Build 22: up to 10 players
+- Star network: everyone connects to the host, who relays (no mesh: 10 headsets x 9 links would be too heavy). Poses are collected by the host and sent to each guest as one bundle 15x a second, instead of relaying 20 x 9 messages a second to each guest.
+- Room cap 10 (host + 9). The 11th gets a "room is full" message and is hung up on.
+- Only players standing in the lobby when the vote ends play the round; the host doesn't have to be one of them.
+- Roles: 1 random monster; "Two monsters" = 2 when 3+ players. A dead survivor watches (invisible) instead of ending the round; the round ends when every survivor is dead or out. Anyone escaped = survivors win.
+- Infection mode still plays like One Monster (caught survivors don't turn yet). Extreme Survival is still solo.

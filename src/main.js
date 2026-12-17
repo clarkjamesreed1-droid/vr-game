@@ -18,18 +18,19 @@ import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
+import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
 import { buildLobby } from './lobby.js';
 import { VoteCycle, PHASES } from './vote.js';
-import { Net } from './net.js';
+import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Slippery walls - build 21';
+export const BUILD = '10 players - build 22';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -117,84 +118,173 @@ let bot = null;              // AI survivor: { ai, model }
 let releaseIn = 0;           // seconds until the monster is let loose
 let frozenAt = null;         // player held in place (monster waiting to be released)
 
-// ---- Multiplayer (you + one friend) -------------------------------------------
+// ---- Multiplayer (up to 10 players, see net.js) ----------------------------------
 const net = new Net();
-// The other player, as we last heard from them. Shaped like the AI survivor
-// (model / held / stun / ai.pos) so the monster can grab them the same way.
-const remote = {
-  state: 'idle', look: 'survivor', yaw: 0, seen: false, dead: false, held: false, stun: 0,
-  head: new THREE.Vector3(), shownHead: new THREE.Vector3(),
-  hands: [null, null], handV: [new THREE.Vector3(), new THREE.Vector3()], shownHands: [new THREE.Vector3(), new THREE.Vector3()],
-  heldAt: null, heldAtV: new THREE.Vector3(), speed: 0, lastPoseAt: 0,
-  model: null, modelLook: '', ai: { pos: new THREE.Vector3() }, color: 0, name: '', tag: null, tagKey: '',
-};
-let beingHeld = false;       // the monster (your friend) is carrying you
+// The other players, as we last heard from them (id -> remote). Each is shaped
+// like the AI survivor (model / held / stun / ai.pos) so the monster can grab
+// them the same way.
+const remotes = new Map();
+function getRemote(id) {
+  let r = remotes.get(id);
+  if (!r) {
+    r = {
+      id, state: 'idle', look: 'survivor', yaw: 0, seen: false, dead: false, out: false, held: false, heldBy: null, stun: 0,
+      head: new THREE.Vector3(), shownHead: new THREE.Vector3(),
+      hands: [null, null], handV: [new THREE.Vector3(), new THREE.Vector3()], shownHands: [new THREE.Vector3(), new THREE.Vector3()],
+      heldAt: null, heldAtV: new THREE.Vector3(), heldVictim: null, speed: 0, lastPoseAt: 0,
+      model: null, modelLook: '', ai: { pos: new THREE.Vector3() }, color: 0, name: '', tag: null, tagKey: '',
+    };
+    remotes.set(id, r);
+  }
+  return r;
+}
+const remoteName = (id) => (remotes.get(id)?.name || 'A PLAYER');
+let beingHeldBy = null;      // id of the monster player carrying you
+let roundPlayers = null;     // multiplayer round: id -> 'monster' | 'survivor' (you included)
+let myDead = false;          // you died this round (now watching)
+let myOut = false;           // you escaped this round
 let guestVote = null;        // vote state from the host: { phase, counts, timeLeft, done }
 let poseTimer = 0, voteSync = 0;
 const mpOn = () => net.connected;
 
-function dropRemoteModel() {
-  if (remote.model && !grab.carried.some((c) => c.obj === remote.model.root)) remote.model.removeFrom(scene);
-  remote.model = null;
+function dropRemoteModel(r) {
+  if (r.model && !grab.carried.some((c) => c.obj === r.model.root)) r.model.removeFrom(scene);
+  r.model = null;
+}
+function removeRemote(id) {
+  const r = remotes.get(id);
+  if (!r) return;
+  if (grab.prey === r) { grab.hold = grab.pull = -1; grab.prey = null; }
+  if (beingHeldBy === id) beingHeldBy = null;
+  dropRemoteModel(r);
+  if (r.tag) scene.remove(r.tag);
+  remotes.delete(id);
 }
 
 net.on('status', ({ status, message }) => {
   const el = document.getElementById('mpStatus');
   if (!el) return;
-  el.textContent = status === 'waiting' && !message.startsWith('Friend') ? net.code : message || (status === 'off' ? 'Playing solo' : status);
+  el.textContent = status === 'waiting' && !message.startsWith('Everyone') ? net.code
+    : status === 'connected' && net.isHost ? `${net.code}  ·  ${message}`
+    : message || (status === 'off' ? 'Playing solo' : status);
   el.className = status === 'waiting' ? 'big' : '';
-  if (status === 'waiting') el.title = 'Tell your friend this code';
+  if (status === 'waiting') el.title = 'Tell your friends this code';
 });
 net.on('open', () => {
-  hud.announce(['FRIEND CONNECTED', net.isHost ? 'You are the host' : 'Vote on the lobby posters together'], 4, '#60ff80');
+  if (net.isHost) return; // the host hears about each player in 'join'
+  hud.announce(['CONNECTED', `${net.count} of ${MAX_PLAYERS} players in the room`, 'Vote on the lobby posters together'], 4, '#60ff80');
   sound.chime();
 });
+net.on('join', () => {
+  hud.announce(['A PLAYER JOINED', `${net.count} of ${MAX_PLAYERS} players`], 3, '#60ff80');
+  sound.chime();
+});
+net.on('leave', ({ f }) => {
+  const name = remoteName(f);
+  const r = remotes.get(f);
+  removeRemote(f);
+  hud.announce([`${name} LEFT`, `${net.count} of ${MAX_PLAYERS} players`], 3, '#ff5040');
+  playerLeftRound(f, r);
+});
+// You lost the connection (or left): everyone else is gone.
 net.on('close', () => {
-  hud.announce(['YOUR FRIEND LEFT'], 4, '#ff5040');
-  remote.seen = false;
-  beingHeld = false;
-  dropRemoteModel();
-  if (gameState === 'round' && !bot && !monsters.length) goLobby();
+  const inMpRound = gameState === 'round' && roundPlayers;
+  for (const id of [...remotes.keys()]) removeRemote(id);
+  beingHeldBy = null;
+  hud.announce([net.isHost ? 'ROOM CLOSED' : 'LOST THE ROOM', 'Playing solo'], 4, '#ff5040');
+  if (inMpRound) goLobby();
 });
 net.on('pose', (m) => {
   const now = performance.now();
-  const prev = remote.head.clone();
-  remote.state = m.s; remote.look = m.k; remote.yaw = m.y; remote.color = colorIndex(m.c || 0); remote.name = String(m.n || '').slice(0, 10);
-  remote.head.fromArray(m.h);
-  remote.hands = m.a.map((a, i) => (a ? remote.handV[i].fromArray(a) : null));
-  remote.heldAt = m.hp ? remote.heldAtV.fromArray(m.hp) : null;
-  const gap = Math.max(0.02, (now - remote.lastPoseAt) / 1000);
-  remote.speed += (Math.min(4, Math.hypot(remote.head.x - prev.x, remote.head.z - prev.z) / gap) - remote.speed) * 0.3;
-  remote.lastPoseAt = now;
-  if (!remote.seen) { remote.shownHead.copy(remote.head); remote.hands.forEach((h, i) => h && remote.shownHands[i].copy(h)); }
-  remote.seen = true;
+  const r = getRemote(m.f);
+  const prev = r.head.clone();
+  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
+  if (m.s === 'round') { r.dead = !!m.d; r.out = !!m.o; }
+  r.head.fromArray(m.h);
+  r.hands = m.a.map((a, i) => (a ? r.handV[i].fromArray(a) : null));
+  r.heldAt = m.hp ? r.heldAtV.fromArray(m.hp) : null;
+  r.heldVictim = m.hv || null;
+  const gap = Math.max(0.02, (now - r.lastPoseAt) / 1000);
+  r.speed += (Math.min(4, Math.hypot(r.head.x - prev.x, r.head.z - prev.z) / gap) - r.speed) * 0.3;
+  r.lastPoseAt = now;
+  if (!r.seen) { r.shownHead.copy(r.head); r.hands.forEach((h, i) => h && r.shownHands[i].copy(h)); }
+  r.seen = true;
 });
-// Voting: the host runs the vote; the guest sends pokes and shows what the host sends.
-net.on('vote', (m) => { if (net.isHost) vote.vote('friend', m.i); });
+// Voting: the host runs the vote; guests send pokes and show what the host sends.
+net.on('vote', (m) => { if (net.isHost) vote.vote(m.f, m.i); });
 net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done }; });
 net.on('vev', (m) => {
   if (m.type === 'phase') { myVote = -1; sound.beep(440, 0.15, 0.1); }
   if (m.type === 'result') { lobby.showResult(m.result); sound.chime(); }
 });
-net.on('start', (m) => startRound(m.setup, { role: m.role, spots: m.spots }));
-// Round events from the other player.
+net.on('start', (m) => {
+  if (gameState !== 'lobby') return; // only players waiting in the lobby play
+  if (m.solo) startRound(m.setup, null, true);
+  else startRound(m.setup, { roles: m.roles, spots: m.spots });
+});
+// Round events from other players (only from players in this round).
+const inMyRound = (m) => gameState === 'round' && roundPlayers?.has(m.f);
 net.on('scroll', (m) => {
+  if (!inMyRound(m)) return;
   const it = scrolls.items[m.i];
   if (it && it.state !== 'gone') scrolls.take(it);
-  if (gameState === 'round') handleEvents(round.collectScroll());
+  handleEvents(round.collectScroll());
 });
-net.on('escaped', () => { if (gameState === 'round') handleEvents(round.escaped()); });
-net.on('grabbed', () => {
-  if (gameState !== 'round' || role !== 'survivor') return;
-  beingHeld = true;
-  jumpScare();
+net.on('escaped', (m) => {
+  if (!inMyRound(m)) return;
+  const r = getRemote(m.f);
+  if (r.out) return;
+  r.out = true;
+  const ev = round.escaped();
+  if (ev.length && !ev.some((e) => e.type === 'won')) hud.announce([`${remoteName(m.f)} ESCAPED`, `${round.alive} still inside`], 3, '#60ff80');
+  handleEvents(ev);
 });
-net.on('dropped', () => { beingHeld = false; loco.velocity.set(0, 0, 0); });
+net.on('grabbed', (m) => {
+  if (!inMyRound(m)) return;
+  if (m.v === net.id) {
+    if (role !== 'survivor' || myDead || myOut) return;
+    beingHeldBy = m.f;
+    jumpScare();
+  } else getRemote(m.v).heldBy = m.f;
+});
+net.on('dropped', (m) => {
+  if (m.v === net.id) { if (beingHeldBy === m.f) { beingHeldBy = null; loco.velocity.set(0, 0, 0); } }
+  else if (remotes.has(m.v)) getRemote(m.v).heldBy = null;
+});
 net.on('killed', (m) => {
-  if (gameState !== 'round' || role !== 'survivor') return;
-  beingHeld = false;
-  killSurvivor(m.how);
+  if (!inMyRound(m)) return;
+  if (m.v === net.id) {
+    if (role !== 'survivor') return;
+    beingHeldBy = null;
+    killSurvivor(m.how);
+    return;
+  }
+  const r = getRemote(m.v);
+  if (r.dead) return;
+  r.dead = true; r.heldBy = null;
+  const ev = round.killed();
+  if (ev.length === 1) hud.announce([`${remoteName(m.v)} WAS KILLED`, `${round.alive} survivor${round.alive === 1 ? '' : 's'} left`], 3, '#ff5040');
+  handleEvents(ev);
 });
+
+// A player left in the middle of a round.
+function playerLeftRound(id, r) {
+  if (gameState !== 'round' || !roundPlayers?.has(id)) return;
+  const was = roundPlayers.get(id);
+  roundPlayers.delete(id);
+  const left = [...roundPlayers.values()];
+  if (!left.includes('monster')) {
+    hud.announce(['THE MONSTER LEFT', 'Back to the lobby'], 4, '#ff5040');
+    goLobby();
+    return;
+  }
+  if (!left.includes('survivor')) {
+    hud.announce(['EVERYONE ELSE LEFT', 'Back to the lobby'], 4, '#ff5040');
+    goLobby();
+    return;
+  }
+  if (was === 'survivor' && !(r?.dead || r?.out)) handleEvents(round.left());
+}
 
 // The computers (hub + lobby). Pages: CODE (HOST, or type a friend's code and
 // JOIN), NAME (your name tag) and COLOR (your monkey colour).
@@ -237,28 +327,36 @@ function drawTerminal(T, dt) {
   const typed = (typedCode + '____').slice(0, 4).split('').join(' ');
   const st = net.status;
   if (termNoteTime > 0) T.show(termPage === 'code' ? 'CALL A FRIEND' : 'HUSH COMPUTER', termPage === 'name' ? (myName || '_') : typed, termNote, '#ffd060');
-  else if (termPage === 'name') T.show('YOUR NAME TAG', myName || '_', 'Type your name (DEL erases). Your friend sees it above your head.');
+  else if (termPage === 'name') T.show('YOUR NAME TAG', myName || '_', 'Type your name (DEL erases). Other players see it above your head.');
   else if (termPage === 'color') {
     const c = MONKEY_COLORS[myColor];
     T.show(`YOUR COLOR ${myColor + 1}/${MONKEY_COLORS.length}`, c.name, 'Press COLOR again for the next one', '#60ff80', c.crack);
   }
-  else if (st === 'waiting') T.show('YOUR ROOM CODE', net.code, net.message.startsWith('Friend') ? 'Your friend left. Waiting for them...' : 'Tell your friend this code. Waiting...');
-  else if (st === 'connected') T.show('CONNECTED', net.code, `${net.message} Press LEAVE to play solo.`);
+  else if (st === 'waiting') T.show('YOUR ROOM CODE', net.code, net.message.startsWith('Everyone') ? 'Everyone left. Waiting for players...' : `Tell your friends this code. Up to ${MAX_PLAYERS} players.`);
+  else if (st === 'connected') T.show('CONNECTED', net.code, `${net.count} of ${MAX_PLAYERS} players. Press LEAVE to play solo.`);
   else if (st === 'connecting') T.show(net.isHost ? 'MAKING A ROOM' : 'CALLING...', net.isHost ? '. . .' : typed, net.message, '#ffd060');
   else if (st === 'error') T.show('CALL A FRIEND', typed, `${net.message}. Check the code and JOIN again.`, '#ff6050');
   else T.show('CALL A FRIEND', typed, 'Type a friend\'s code + JOIN, or HOST. NAME / COLOR below.', '#60ff80');
 }
 
-// Host: start a 2-player round (one monster, one survivor).
+// Host: start a round for everyone waiting in the lobby (you too, if you're there).
+// One player is the monster (two for "Two monsters" with 3+ players), the rest survive.
 function hostStartRound(setup) {
-  const mine = FORCE_ROLE === 'monster' || FORCE_ROLE === 'survivor' ? FORCE_ROLE : (Math.random() < 0.5 ? 'monster' : 'survivor');
-  const theirs = mine === 'monster' ? 'survivor' : 'monster';
-  useMap(setup.map.id);
+  const players = [...(gameState === 'lobby' ? [net.id] : []), ...[...remotes.values()].filter((r) => r.state === 'lobby').map((r) => r.id)];
+  if (players.length <= 1) {
+    // Nobody to play with: a solo round against the AI.
+    if (players[0] === net.id) startRound(setup, null, true);
+    else if (players[0]) net.sendTo(players[0], { t: 'start', setup, solo: true });
+    return;
+  }
+  const roles = assignRoles(players, setup.mode?.id, { force: FORCE_ROLE, me: net.id });
+  const survivors = Object.values(roles).filter((r) => r === 'survivor').length;
+  const w = worlds[setup.map?.id] || worlds.backrooms1;
   const spots = setup.theme.id === 'locate'
-    ? pickScrollSpots(world.scrollSpots, scrollsNeeded(1)).map((sp) => world.scrollSpots.indexOf(sp))
+    ? pickScrollSpots(w.scrollSpots, scrollsNeeded(survivors)).map((sp) => w.scrollSpots.indexOf(sp))
     : [];
-  net.send({ t: 'start', setup, role: theirs, spots });
-  startRound(setup, { role: mine, spots });
+  for (const id of players) if (id !== net.id) net.sendTo(id, { t: 'start', setup, roles, spots });
+  if (roles[net.id]) startRound(setup, { roles, spots });
 }
 
 // Draw the other player where they are (smoothed between network updates).
@@ -288,11 +386,15 @@ function makeNameTag() {
   return sprite;
 }
 const _fwd = new THREE.Vector3(), _rootPos = new THREE.Vector3();
-function updateRemote(dt) {
-  const show = mpOn() && remote.seen && remote.state !== 'idle' && !remote.dead;
+function updateRemotes(dt) {
+  for (const r of remotes.values()) updateRemote(r, dt);
+}
+function updateRemote(remote, dt) {
+  // Only draw players in the same place as you (not in solo Extreme Survival).
+  const show = mpOn() && remote.seen && remote.state === gameState && gameState !== 'survival' && gameState !== 'idle' && !remote.dead;
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
   const lookKey = remote.look === 'monster' ? 'monster' : `survivor:${remote.color}`;
-  if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel();
+  if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show;
   if (!show) return;
@@ -320,11 +422,13 @@ const _arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
 function sendPose(dt, headWorld, yaw) {
   if (!mpOn() || (poseTimer -= dt) > 0) return;
   poseTimer = 0.05; // 20 times a second
-  const held = remote.held && remote.model && grab.hold >= 0;
+  const p = grab.prey;
+  const held = p?.id && p.held && p.model && grab.hold >= 0;
   net.send({
     t: 'pose', s: gameState, k: playerLook, c: myColor, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
-    hp: held ? _arr(remote.model.worldPoint('head')) : null,
+    hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
+    d: myDead ? 1 : 0, o: myOut ? 1 : 0,
   });
 }
 
@@ -473,13 +577,17 @@ function clearAI() {
   grab.carried = []; grab.hold = grab.pull = -1; grab.part = null;
   gore?.clear();
   frozenAt = null;
-  beingHeld = false;
+  beingHeldBy = null;
+  roundPlayers = null;
+  myDead = myOut = false;
   scare.done = false;
   for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
   world.setBlackout?.(false);
-  remote.dead = remote.held = false;
-  if (remote.model && !remote.model.root.parent) remote.model = null; // was torn apart and cleaned up
-  dropRemoteModel();
+  for (const r of remotes.values()) {
+    r.dead = r.held = r.out = false; r.heldBy = null;
+    if (r.model && !r.model.root.parent) r.model = null; // was torn apart and cleaned up
+    dropRemoteModel(r);
+  }
   setPlayerLook('survivor');
 }
 
@@ -564,34 +672,41 @@ function goSurvival() {
   survival.enterStation();
 }
 
-function startRound(setup, mp = null) {
-  if (!mp && mpOn() && net.isHost) return hostStartRound(setup);
+// mp: { roles: {id: role}, spots } for a multiplayer round. local: play solo
+// even though you're connected (nobody else in the lobby).
+function startRound(setup, mp = null, local = false) {
+  if (!mp && !local && mpOn() && net.isHost) return hostStartRound(setup);
   clearAI();
   world.setMode('normal');
   useMap(setup.map?.id || 'backrooms1');
   loco.boxes = world.colliders;
   showPlace(null);
   roundSetup = setup;
-  round.reset(1, setup.theme.id);
+  const survivorCount = mp ? Object.values(mp.roles).filter((r) => r === 'survivor').length : 1;
+  round.reset(survivorCount, setup.theme.id);
   gameState = 'round';
   setFog(3, 16);
   world.setMode('normal');
   sound.stopSiren();
   releaseIn = MONSTER_RELEASE_DELAY;
   if (mp) {
-    // Two real players: your friend is the other side. No AI.
-    role = mp.role;
+    // Real players on both sides. No AI.
+    roundPlayers = new Map(Object.entries(mp.roles));
+    role = mp.roles[net.id];
     setPlayerLook(role);
     if (round.theme === 'locate') scrolls.spawn(mp.spots.map((i) => world.scrollSpots[i]));
     else scrolls.clear();
+    const monsterIds = [...roundPlayers].filter(([, r]) => r === 'monster').map(([id]) => id);
+    const names = (ids) => ids.map((id) => (id === net.id ? 'YOU' : remoteName(id))).join(' + ');
     if (role === 'survivor') {
       loco.setSpawn(randomSpawn());
       const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls, then escape` : 'Survive for 2:30';
-      hud.announce(['YOU ARE A SURVIVOR', goal, 'Your friend is the MONSTER'], 5, '#f2e6b0');
+      hud.announce(['YOU ARE A SURVIVOR', goal, `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
     } else {
-      loco.setSpawn(world.monsterSpawn.clone().add(DROP));
+      const k = monsterIds.indexOf(net.id);
+      loco.setSpawn(world.monsterSpawn.clone().add(DROP).add(new THREE.Vector3(k * 1.2, 0, 0)));
       frozenAt = loco.rig.clone();
-      hud.announce(['YOU ARE THE MONSTER', 'Your friend is the survivor', 'Grab them, then rip them apart'], 6, '#ff5040');
+      hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, 'Grab them, then rip them apart'], 6, '#ff5040');
     }
     return;
   }
@@ -627,25 +742,51 @@ function startRound(setup, mp = null) {
 }
 const COUNTDOWN_PLUS_RELEASE = () => Math.ceil(round.countdown + releaseIn);
 
-// Monster caught the survivor (you, or the AI).
-function killSurvivor(how = 'touch') {
-  const ev = round.killed();
-  if (!ev.length) return;
-  killHow = how;
+// A monster caught a survivor. You're the survivor: victim is null. You're
+// the monster: victim is who you killed (the AI survivor or another player).
+let iJustDied = false;
+function killSurvivor(how = 'touch', victim = null) {
   if (role === 'survivor') {
+    if (myDead || myOut) return;
+    const ev = round.killed();
+    if (!ev.length) return;
+    myDead = true;
+    beingHeldBy = null;
+    killHow = how;
     jumpScare();
     if (scare.t < 0) deathFade = 1; // (already scared when grabbed)
     loco.velocity.set(0, 0, 0);
-  } else {
-    sound.screech();
-    pulseBoth(1, 300);
-    if (grab.prey === remote) {
-      remote.dead = true; remote.held = false;
-      remote.model = null; // its body is now in your hands (see grab.carried)
-      net.send({ t: 'killed', how });
+    if (ev.length === 1) { // others are still alive: watch them
+      const msg = () => hud.announce(['YOU DIED', `${round.alive} still alive`, 'You can watch, nobody can see you'], 4, '#ff3030');
+      if (scare.t >= 0) scare.after = msg; else msg();
     }
-    bot = null; // its body is now in your hands (see grab.carried)
+    iJustDied = true;
+    handleEvents(ev);
+    iJustDied = false;
+    return;
   }
+  const ev = round.killed();
+  if (!ev.length) return;
+  killHow = how;
+  sound.screech();
+  pulseBoth(1, 300);
+  if (victim?.id) {
+    victim.dead = true; victim.held = false;
+    victim.model = null; // its body is now in your hands (see grab.carried)
+    net.send({ t: 'killed', v: victim.id, how });
+  } else bot = null; // its body is now in your hands (see grab.carried)
+  if (ev.length === 1) hud.announce(['GOT ONE!', `${round.alive} survivor${round.alive === 1 ? '' : 's'} left`], 3, '#ff5040');
+  handleEvents(ev);
+}
+
+// You went through the open gate.
+function iEscaped() {
+  if (myOut || myDead) return;
+  const ev = round.escaped();
+  if (!ev.length) return;
+  myOut = true;
+  if (mpOn() && roundPlayers) net.send({ t: 'escaped' });
+  if (!ev.some((e) => e.type === 'won')) hud.announce(['YOU ESCAPED!', `Waiting for ${round.alive} more...`], 5, '#60ff80');
   handleEvents(ev);
 }
 
@@ -689,8 +830,8 @@ function handleEvents(events) {
         sound.stopSiren();
         world.setMode('normal');
         sound.sting(false);
-        if (role === 'monster') { hud.announce(['THE SURVIVOR ESCAPED', 'You lose'], 6, '#ff5040'); if (bot) { bot.model.removeFrom(scene); bot = null; } }
-        else hud.announce(['YOU ESCAPED!', 'Survivors win'], 6, '#60ff80');
+        if (role === 'monster') { hud.announce([round.out > 1 ? `${round.out} SURVIVORS ESCAPED` : 'THE SURVIVOR ESCAPED', 'You lose'], 6, '#ff5040'); if (bot) { bot.model.removeFrom(scene); bot = null; } }
+        else hud.announce([myOut ? 'YOU ESCAPED!' : 'A SURVIVOR ESCAPED', 'Survivors win'], 6, '#60ff80');
         break;
       case 'lost':
         sound.stopSiren();
@@ -702,11 +843,11 @@ function handleEvents(events) {
       case 'killed':
         sound.stopSiren();
         world.setMode('dark');
-        if (role === 'monster') hud.announce([killHow === 'head' ? 'YOU TORE THEIR HEAD OFF' : killHow === 'half' ? 'YOU RIPPED THEM IN HALF' : 'YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
-        else {
+        if (role === 'monster') hud.announce([round.survivors > 1 ? 'NOBODY LEFT ALIVE' : killHow === 'head' ? 'YOU TORE THEIR HEAD OFF' : killHow === 'half' ? 'YOU RIPPED THEM IN HALF' : 'YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
+        else if (iJustDied) {
           const died = () => hud.announce(['YOU DIED', 'Back to the lobby...'], 3, '#ff3030');
           if (scare.t >= 0) scare.after = died; else died(); // after the jump scare
-        }
+        } else hud.announce(['EVERYONE IS DEAD', 'THE MONSTER WINS'], 4, '#ff3030');
         break;
       case 'over':
         goLobby();
@@ -740,29 +881,32 @@ function updateGrab(dt, loose, headWorld) {
     return true;
   });
 
-  // Who can be grabbed: the AI survivor, or your friend.
-  const prey = bot || (mpOn() && remote.model && remote.modelLook.startsWith('survivor') && !remote.dead ? remote : null);
-  grab.prey = prey;
-  if (!prey || !loose) return;
-  const m = prey.model;
+  if (!loose) return;
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
 
   if (grab.hold < 0) {
+    // Who can be grabbed: the AI survivor, or survivor players (alive, inside,
+    // not already in another monster's hands).
+    const prey = [bot, ...[...remotes.values()].filter((r) => r.model && r.modelLook.startsWith('survivor') && !r.dead && !r.out && !r.heldBy && (!roundPlayers || roundPlayers.get(r.id) === 'survivor'))].filter(Boolean);
     for (let i = 0; i < 2; i++) {
       if (!down[i]) continue;
       const v = hand(i);
-      if (v.distanceTo(m.worldPoint('chest')) < 0.45 || v.distanceTo(m.worldPoint('head')) < 0.3 || v.distanceTo(m.worldPoint('hips')) < 0.35) {
-        grab.hold = i;
-        prey.held = true;
-        if (prey === remote) net.send({ t: 'grabbed' });
-        pulse(i, 0.9, 120);
-        sound.growl();
-        hud.announce(['GOT THEM', 'Other hand: grab the HEAD or HIPS and pull'], 3, '#ff5040');
-        break;
-      }
+      const p = prey.find(({ model: m }) => v.distanceTo(m.worldPoint('chest')) < 0.45 || v.distanceTo(m.worldPoint('head')) < 0.3 || v.distanceTo(m.worldPoint('hips')) < 0.35);
+      if (!p) continue;
+      grab.hold = i;
+      grab.prey = p;
+      p.held = true;
+      if (p.id) net.send({ t: 'grabbed', v: p.id });
+      pulse(i, 0.9, 120);
+      sound.growl();
+      hud.announce(['GOT THEM', 'Other hand: grab the HEAD or HIPS and pull'], 3, '#ff5040');
+      break;
     }
     return;
   }
+  const prey = grab.prey;
+  if (!prey?.model) { grab.hold = grab.pull = -1; grab.prey = null; return; }
+  const m = prey.model;
 
   const h = grab.hold, j = 1 - h;
   if (!handLocals[h] || !grabPressed(h)) {
@@ -770,7 +914,8 @@ function updateGrab(dt, loose, headWorld) {
     grab.hold = grab.pull = -1;
     prey.held = false;
     prey.stun = 1.2;
-    if (prey === remote) net.send({ t: 'dropped' });
+    grab.prey = null;
+    if (prey.id) net.send({ t: 'dropped', v: prey.id });
     m.resetPull();
     const cell = grid.nearestWalkable(hand(h));
     prey.ai.pos.copy(grid.center(...cell));
@@ -803,7 +948,8 @@ function updateGrab(dt, loose, headWorld) {
       grab.carried.push({ obj: m.root, hand: h, offset: m.root.position.clone().sub(hand(h)), lift: 0.02 });
       grab.hold = grab.pull = -1;
       pulseBoth(1, 400);
-      killSurvivor(part === 'head' ? 'head' : 'half');
+      grab.prey = null;
+      killSurvivor(part === 'head' ? 'head' : 'half', prey);
     }
   }
 }
@@ -837,7 +983,7 @@ function markerSprite(kind) {
   scene.add(sp);
   return sp;
 }
-const markers = { monster: [0, 1, 2].map(() => markerSprite('monster')), survivor: [0, 1, 2].map(() => markerSprite('survivor')) };
+const markers = { monster: [...Array(MAX_PLAYERS)].map(() => markerSprite('monster')), survivor: [...Array(MAX_PLAYERS)].map(() => markerSprite('survivor')) };
 const _mk = new THREE.Vector3();
 function updateBlackout(t, live) {
   const elapsed = ROUND_SECONDS - round.timeLeft;
@@ -855,10 +1001,10 @@ function updateBlackout(t, live) {
   if (dark) {
     if (role === 'survivor') {
       for (const m of monsters) targets.push(_mk.copy(m.ai.pos).setY(m.ai.pos.y + 1.0 * SIZE.monster).clone());
-      if (remote.model && remote.look === 'monster' && !remote.dead) targets.push(remote.shownHead.clone().setY(remote.shownHead.y + 0.3));
+      for (const r of remotes.values()) if (r.model && r.look === 'monster' && !r.dead) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
     } else {
       if (bot) targets.push(bot.model.worldPoint('head').add(new THREE.Vector3(0, 0.25, 0)));
-      if (remote.model && remote.look !== 'monster' && !remote.dead) targets.push(remote.shownHead.clone().setY(remote.shownHead.y + 0.3));
+      for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
     }
   }
   const list = role === 'survivor' ? markers.monster : markers.survivor;
@@ -917,7 +1063,8 @@ function frame(time) {
 
   loco.update(dt, headLocal, handLocals);
   if (frozenAt) { loco.rig.copy(frozenAt); loco.velocity.set(0, 0, 0); }
-  if (beingHeld && remote.heldAt) { loco.rig.copy(remote.heldAt).sub(headLocal); loco.velocity.set(0, 0, 0); }
+  const holder = beingHeldBy && remotes.get(beingHeldBy);
+  if (holder?.heldAt) { loco.rig.copy(holder.heldAt).sub(headLocal); loco.velocity.set(0, 0, 0); }
   rig.position.copy(loco.rig);
   const headWorld = loco.rig.clone().add(headLocal);
 
@@ -969,9 +1116,9 @@ function frame(time) {
   // Lobby: vote by poking posters, or leave through the door.
   if (gameState === 'lobby' && lobby.atExit(headWorld)) { pulseBoth(0.5, 100); goHub(); }
   // The vote runs on the host (or on you when solo), even while you wait in
-  // the hub for your friend who is in the lobby.
+  // the hub for friends who are in the lobby.
   const hostsVote = !mpOn() || net.isHost;
-  if (hostsVote && gameState !== 'round' && (gameState === 'lobby' || (mpOn() && remote.state === 'lobby'))) {
+  if (hostsVote && gameState !== 'round' && (gameState === 'lobby' || (mpOn() && [...remotes.values()].some((r) => r.state === 'lobby')))) {
     handleVoteEvents(vote.update(dt));
     if (mpOn() && (voteSync -= dt) <= 0) {
       voteSync = 0.2;
@@ -1010,7 +1157,7 @@ function frame(time) {
     }
   }
 
-  updateRemote(dt);
+  updateRemotes(dt);
 
   // Round logic.
   if (gameState === 'round') {
@@ -1044,7 +1191,7 @@ function frame(time) {
       if (loose) {
         const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && Math.abs(p.y - (m.ai.pos.y + 0.8)) < 1.6;
         const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, m.ai.pos.y + 0.65 * SIZE.monster, m.ai.pos.z)) < 0.55 * SIZE.monster);
-        if (touch(headWorld) || handTouch) killSurvivor('touch');
+        if (!myDead && (touch(headWorld) || handTouch)) killSurvivor('touch');
       }
     }
 
@@ -1066,17 +1213,18 @@ function frame(time) {
     if (role === 'monster') updateGrab(dt, loose, headWorld);
     gore.update(dt);
 
-    scrolls.update(dt, role === 'survivor' ? hands : [null, null], {
+    const playing = role === 'survivor' && !myDead && !myOut;
+    scrolls.update(dt, playing ? hands : [null, null], {
       canCollect: round.state === 'collect',
       onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); handleEvents(round.collectScroll()); },
       haptic: pulse,
     });
-    if (round.state === 'escape' && role === 'survivor') {
-      if (world.gate.isPast(headWorld)) { const ev = round.escaped(); if (ev.length && mpOn()) net.send({ t: 'escaped' }); handleEvents(ev); }
-    }
+    if (round.state === 'escape' && playing && world.gate.isPast(headWorld)) iEscaped();
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
     else if (role === 'monster' && live) { wristLines = [round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
+    else if (myDead && live) { wristLines = ['DEAD - WATCHING', `${round.alive} alive · ${formatTime(round.timeLeft)}`]; wristColor = '#ff6050'; }
+    else if (myOut && live) { wristLines = ['ESCAPED!', `${round.alive} still inside`]; wristColor = '#60ff80'; }
     else if (round.state === 'collect') wristLines = [`SCROLLS ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
     else if (round.state === 'escape') { wristLines = ['ESCAPE!', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
     else if (round.state === 'survive') wristLines = ['SURVIVE', formatTime(round.timeLeft)];
@@ -1107,6 +1255,7 @@ function frame(time) {
   }
 
   sendPose(dt, headWorld, yaw);
+  net.tick(dt);
   if (!wristLines && net.status === 'waiting') wristLines = ['ROOM CODE', net.code];
 
   if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
@@ -1144,4 +1293,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped };
