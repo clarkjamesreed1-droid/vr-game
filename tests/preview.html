@@ -4,11 +4,13 @@
 <style>body{margin:0;background:#222}</style></head>
 <body>
 <!-- Dev tool: look at a monster model outside VR.
-     preview.html?model=crawler|pale&yaw=0.6&dist=2.2&y=0.6&walk=1 -->
+     preview.html?model=crawler|pale|survivor|hands|gore&yaw=0.6&dist=2.2&y=0.6&walk=1
+     hands: &rx=&ry=&rz= turns both hands (radians) from the controller grip pose. -->
 <script type="module">
 import * as THREE from '../lib/three/three.module.js';
 import { makeCrawler } from '../src/survival/crawler.js';
-import { makePaleMonster } from '../src/creatures.js';
+import { makePaleMonster, makeSurvivor, makeMonkeyHand } from '../src/creatures.js';
+import { Gore } from '../src/gore.js';
 const q = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
@@ -20,7 +22,33 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 4, 3)
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshLambertMaterial({ color: 0x55584f }));
 floor.rotation.x = -Math.PI / 2; scene.add(floor);
 const which = q.get('model') || 'crawler';
-const model = which === 'pale' ? makePaleMonster(1) : makeCrawler(1);
+function handsModel() {
+  const root = new THREE.Group();
+  const e = new THREE.Euler(+(q.get('rx') || 0), +(q.get('ry') || 0), +(q.get('rz') || 0));
+  [-1, 1].forEach((side) => { const h = makeMonkeyHand(1.25, +(q.get('c') || 0), side); h.position.set(side * 0.14, 0.6, 0); h.rotation.copy(e); root.add(h); });
+  return { addTo: (s) => s.add(root), update() {} };
+}
+// gore: a survivor torn apart (&part=lower|head), both pieces dropped on the floor.
+function goreModel() {
+  const gore = new Gore(scene, [{ min: new THREE.Vector3(-5, -1, -5), max: new THREE.Vector3(5, 0, 5) }]);
+  const s = makeSurvivor(+(q.get('c') || 0), 1);
+  s.addTo(scene);
+  s.update(0.016, new THREE.Vector3(0, 0.3, 0), new THREE.Vector3(0, 0, 1), 0, 'held');
+  let t = 0, torn = false;
+  return { addTo() {}, update(dt) {
+    t += dt;
+    if (!torn && t > 0.3) {
+      torn = true;
+      const part = q.get('part') || 'lower';
+      const piece = gore.tear(s, part);
+      // pull the pieces apart, then drop them
+      if (part === 'lower') piece.position.x += 0.5; else piece.position.add(new THREE.Vector3(0.3, 0.3, 0.2));
+      if (!q.get('hold')) { gore.drop(piece, new THREE.Vector3(0.6, 0.5, 0), part === 'head' ? 0.15 : 0.02); gore.drop(s.root, new THREE.Vector3(-0.3, 0.3, 0), 0.02); }
+    }
+    gore.update(dt);
+  } };
+}
+const model = which === 'gore' ? goreModel() : which === 'pale' ? makePaleMonster(1) : which === 'survivor' ? makeSurvivor(+(q.get('c') || 0), 1) : which === 'hands' ? handsModel() : makeCrawler(1);
 model.addTo(scene);
 const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 50);
 const yaw = +(q.get('yaw') ?? 0.6), dist = +(q.get('dist') ?? 2.4), cy = +(q.get('y') ?? 0.6);

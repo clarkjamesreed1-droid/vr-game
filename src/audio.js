@@ -150,6 +150,42 @@ export class Sound {
     n.start(t); o.start(t); o.stop(t + 1.4);
   }
 
+  // Wet tearing / squelching when a body is ripped apart.
+  rip() {
+    const t = this.ctx.currentTime;
+    const sr = this.ctx.sampleRate;
+    const len = Math.floor(sr * 0.9);
+    const buf = this.ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let crackle = 0;
+    for (let i = 0; i < len; i++) {
+      if (Math.random() < 0.004) crackle = 1;            // fibres snapping
+      crackle *= 0.995;
+      const env = Math.exp(-i / (sr * 0.35));
+      d[i] = (Math.random() * 2 - 1) * env * (0.35 + crackle);
+    }
+    const n = this.ctx.createBufferSource();
+    n.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();             // wet, mid-heavy
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1400, t);
+    bp.frequency.exponentialRampToValueAtTime(380, t + 0.8);
+    bp.Q.value = 1.2;
+    const g = this.ctx.createGain();
+    g.gain.value = 1.4;
+    // A deep squelchy thump underneath.
+    const o = this.ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.35);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.6, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    n.connect(bp); bp.connect(g); g.connect(this.listener.getInput());
+    o.connect(og); og.connect(this.listener.getInput());
+    n.start(t); o.start(t); o.stop(t + 0.5);
+  }
+
   // Low growl when the monster is released.
   growl() {
     const t = this.ctx.currentTime;

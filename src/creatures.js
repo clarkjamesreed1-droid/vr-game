@@ -6,8 +6,10 @@
 //  - Claw hand: what your own hands look like when you are the monster.
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
+import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil } from './organs.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+const _xAxis = new THREE.Vector3(1, 0, 0);
 const _a = new THREE.Vector3();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -202,23 +204,56 @@ export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3, col
   return pts;
 }
 
-// A big monkey hand with three long, thick fingers. Fingers point along -Z.
-export function makeMonkeyHand(scale = 1, ci = 0) {
-  const { fur } = monkeyMaterials(ci);
+// A monkey hand: three jointed fingers and a thumb, a pale palm pad and
+// finger pads, knuckles on the back, a fur cuff at the wrist.
+// Built in the controller's grip frame (WebXR gripSpace): the arm comes in
+// along +Y, open fingers point along -Y, the thumb is on the -Z side and the
+// palm faces the other hand (side = 1: right hand, palm towards -X;
+// side = -1: left hand, palm towards +X).
+export function makeMonkeyHand(scale = 1, ci = 0, side = 1) {
+  const { fur, mask: pad } = monkeyMaterials(ci);
   const g = new THREE.Group();
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.038, 0.09), fur);
+  const P = (x, y, z) => V(x * side, y, z);   // mirror across the palm for the left hand
+  const palmOut = P(-1, 0, 0);                 // direction the palm faces
+  const ball = (r, at, mat = fur) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat); m.position.copy(at); g.add(m); return m; };
+
+  // Palm: a rounded slab, with a pale pad on the palm side.
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), fur);
+  palm.scale.set(0.025, 0.05, 0.05);
   g.add(palm);
-  const finger = (x, len, angle) => {
-    const f = limb(fur, 0.021, 0.017, 5);
-    const tip = V(x + Math.sin(angle) * len, -0.015, -0.04 - Math.cos(angle) * len);
-    f.span(V(x, 0, -0.035), tip);
-    const knuckle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.019, 0), fur);
-    knuckle.position.copy(tip);
-    g.add(f, knuckle);
+  const palmPad = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), pad);
+  palmPad.scale.set(0.01, 0.036, 0.036);
+  palmPad.position.copy(P(-0.017, -0.004, 0.002));
+  g.add(palmPad);
+  // Fur cuff at the wrist.
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.034, 0.045, 9), fur);
+  cuff.scale.set(0.8, 1, 1.15);
+  cuff.position.set(0, 0.062, 0);
+  g.add(cuff);
+
+  // A finger: segments that bend towards the palm at each joint.
+  const digit = (base, dir, lens, r0, bend) => {
+    let at = base.clone(), d = dir.clone().normalize(), r = r0;
+    ball(r * 1.12, at); // knuckle
+    lens.forEach((len, k) => {
+      d.addScaledVector(palmOut, bend).normalize();      // curl in a little
+      const to = at.clone().addScaledVector(d, len);
+      const seg = limb(fur, r, r * 0.86, 7);
+      seg.span(at, to);
+      g.add(seg);
+      r *= 0.86;
+      if (k < lens.length - 1) ball(r * 1.06, to);       // joint
+      else { ball(r * 1.05, to); ball(r * 0.85, to.clone().addScaledVector(palmOut, r * 0.5), pad); } // tip + pad
+      at = to;
+    });
   };
-  finger(-0.028, 0.105, -0.12);
-  finger(0, 0.115, 0);
-  finger(0.028, 0.105, 0.12);
+  // Index (near the thumb), middle (longest), ring.
+  digit(P(-0.003, -0.044, -0.029), V(0, -1, -0.12), [0.047, 0.036, 0.029], 0.0175, 0.2);
+  digit(P(-0.003, -0.048, 0.0), V(0, -1, 0), [0.051, 0.039, 0.031], 0.018, 0.2);
+  digit(P(-0.003, -0.044, 0.029), V(0, -1, 0.14), [0.045, 0.034, 0.027], 0.017, 0.2);
+  // Thumb: from the side of the palm, out and forward.
+  digit(P(-0.008, -0.004, -0.042), P(-0.35, -0.7, -0.62), [0.037, 0.032], 0.018, 0.12);
+
   g.scale.setScalar(scale);
   return g;
 }
@@ -531,7 +566,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const fur = M.fur;
   const pale = M.mask;
   const blob = (detail = 1) => new THREE.IcosahedronGeometry(1, detail);
-  const gore = new THREE.MeshLambertMaterial({ color: 0x3a0606, emissive: 0x100000 });
+  const gore = organMats().flesh;
 
   // Rest positions (root space).
   const HEAD = V(0, 1.1, 0.06), CHEST = V(0, 0.84, 0), HIPS = V(0, 0.6, 0), NECK = V(0, 1.0, 0.03);
@@ -597,12 +632,17 @@ export function makeSurvivor(ci = 0, size = 1) {
   head.add(mouth);
   head.position.copy(HEAD);
 
+  // Hands are built in the grip frame (fingers along -Y, palm sideways);
+  // turn them so the palm faces down and the fingers point forward.
+  const handTurn = (side) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+    V(0, side, 0), V(0, 0, -1), V(-side, 0, 0)));
   const arms = [-1, 1].map((side) => {
     const a = limb(fur, 0.075, 0.055, 6);
-    const hand = makeMonkeyHand(1.3, ci);
+    const hand = makeMonkeyHand(1.8, ci, side);
     upper.add(a, hand);
-    return { side, a, hand };
+    return { side, a, hand, turn: handTurn(side) };
   });
+  const _tilt = new THREE.Quaternion();
 
   // Gore stumps, shown once a part is torn off.
   const neckStump = new THREE.Mesh(new THREE.CircleGeometry(0.065, 12), gore);
@@ -617,6 +657,14 @@ export function makeSurvivor(ci = 0, size = 1) {
   const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(0.22, 14), gore);
   waistBottom.rotation.x = -Math.PI / 2; waistBottom.position.set(0, 0.71, 0); waistBottom.visible = false;
   lower.add(waistBottom);
+
+  // Raw flesh stretching between the halves while they're pulled apart.
+  const waistFlesh = limb(gore, 0.17, 0.17, 10);
+  waistFlesh.visible = false;
+  upper.add(waistFlesh);
+  // Insides, built when a part is torn off (see detach).
+  const insides = [];
+  const addInside = (parent, obj, at) => { obj.position.copy(at); parent.add(obj); insides.push(obj); };
 
   let t = 0;
   const sh = V(0, 0, 0), hd = V(0, 0, 0);
@@ -660,7 +708,9 @@ export function makeSurvivor(ci = 0, size = 1) {
         else hd.set(A.side * 0.4, 0.07 + Math.max(0, Math.cos(ph)) * 0.25 * moving, 0.35 + Math.sin(ph) * 0.45 * moving);
         A.a.span(sh, hd);
         A.hand.position.copy(hd);
-        A.hand.rotation.set(mode === 'walk' ? 0.6 : -0.4, Math.PI, 0); // knuckles forward
+        // Palm down, fingers forward; tipped down when walking, up when grabbing.
+        _tilt.setFromAxisAngle(_xAxis, mode === 'walk' ? 0.5 : -0.4);
+        A.hand.quaternion.copy(_tilt).multiply(A.turn);
       }
       aura.tick(dt);
     },
@@ -698,13 +748,21 @@ export function makeSurvivor(ci = 0, size = 1) {
       const d = hl.sub(gl);
       const stretch = d.length();
       if (name === 'head') head.position.copy(HEAD).addScaledVector(d, 0.85);
-      else lower.position.copy(d).multiplyScalar(0.6);
+      else {
+        lower.position.copy(d).multiplyScalar(0.6);
+        // Flesh stretches (thinner as it stretches) between the halves.
+        waistFlesh.visible = lower.position.length() > 0.03;
+        waistFlesh.span(V(0, 0.73, 0), lower.position.clone().add(V(0, 0.69, 0)));
+        const thin = Math.max(0.35, 1 - lower.position.length() * 2.2);
+        waistFlesh.scale.x = waistFlesh.scale.z = thin;
+      }
       return stretch;
     },
 
     resetPull() {
       head.position.copy(HEAD);
       lower.position.set(0, 0, 0);
+      waistFlesh.visible = false;
     },
 
     // Tear a part off: it moves into the scene (keeping its world pose).
@@ -713,11 +771,29 @@ export function makeSurvivor(ci = 0, size = 1) {
       if (name === 'head') {
         torn.head = true;
         neckStump.visible = headStump.visible = true;
+        // Spine and windpipe hanging out of the head; a bone stub and shreds at the neck.
+        addInside(head, hangingSpine(6, 1), V(0, -0.14, -0.01));
+        const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.05, 7), organMats().bone);
+        addInside(upper, stub, NECK.clone().add(V(0, 0.03, -0.01)));
+        for (let i = 0; i < 4; i++) {
+          const shred = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), gore);
+          shred.scale.set(0.02, 0.035, 0.02);
+          addInside(upper, shred, NECK.clone().add(V((Math.random() - 0.5) * 0.09, 0.025, (Math.random() - 0.5) * 0.08)));
+        }
         scene.attach(head);
         return head;
       }
       torn.lower = true;
       waistTop.visible = waistBottom.visible = true;
+      waistFlesh.visible = false;
+      // Upper half: ribs and spine showing, guts hanging out.
+      addInside(upper, ribsAndSpine(0.21), V(0, 0.705, 0));
+      addInside(upper, gutDangle(0.38), V(0.05, 0.7, 0.06));
+      addInside(upper, gutDangle(0.26), V(-0.07, 0.7, 0.02));
+      // Lower half: a coil of guts bulging out of the top, one loop spilling over the edge.
+      const coil = gutCoil(1.4, 3);
+      addInside(lower, coil, V(0, 0.73, 0));
+      addInside(lower, gutDangle(0.2), V(0.2, 0.73, 0.06)); // spilling over the edge
       scene.attach(lower);
       return lower;
     },

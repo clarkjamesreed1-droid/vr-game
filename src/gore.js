@@ -1,18 +1,52 @@
-// HUSH: torn-off body parts that fall and tumble, plus dark goo droplets
-// that splat on the floor. Stylized (dark, not bright red) on purpose.
+// HUSH: gore when the monster tears a survivor apart.
+//  - Torn-off parts and spilled organs fall, tumble and bounce.
+//  - Blood: wet red droplets (one instanced mesh, cheap even with hundreds)
+//    that splat flat where they land; spreading pools on the floor;
+//    arterial spurts that pump from stumps; drips that leave a trail.
+//  - Tethers: a stretchy string of intestines between two torn halves that
+//    sags, then snaps with a spray when pulled too far.
 import * as THREE from '../lib/three/three.module.js';
+import { organMats, makeOrgan } from './organs.js';
 
-const gooGeo = new THREE.SphereGeometry(1, 6, 5);
-const gooMat = new THREE.MeshLambertMaterial({ color: 0x2a0303, emissive: 0x0a0000 });
-const MAX_GOO = 120;
+const MAX_DROPS = 600;
+const MAX_POOLS = 20;
+const MAX_PIECES = 60;
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+const FLAT = new THREE.Quaternion();
+
+// Irregular blob outline for a pool of blood.
+function poolGeometry() {
+  // Smooth wobbly outline: a few random waves around a circle.
+  const waves = [1, 2, 3, 5].map((k) => [k, Math.random() * 0.18 / k ** 0.5, Math.random() * 6]);
+  const pts = [];
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    let r = 0.85;
+    for (const [k, amp, ph] of waves) r += Math.sin(a * k + ph) * amp;
+    pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
+  }
+  const g = new THREE.ShapeGeometry(new THREE.Shape(pts));
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
 
 export class Gore {
   constructor(scene, colliders) {
     this.scene = scene;
     this.colliders = colliders;
-    this.pieces = [];   // { obj, vel, spin, resting }
-    this.goo = [];      // { mesh, vel, landed }
-    this.drips = [];    // { obj, offset, until, next }
+    this.pieces = [];   // { obj, vel, spin, resting, lift, bleed }
+    this.pools = [];    // { mesh, size, grow }
+    this.drips = [];    // { obj, offset, until, next, rate }
+    this.spurts = [];   // { obj, offset, dir, until, next, k }
+    this.tethers = [];  // { a, offA, b, offB, maxLen, mesh }
+    const M = organMats();
+    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M.blood, MAX_DROPS);
+    this.drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.drops.frustumCulled = false;
+    this.drops.count = 0;
+    scene.add(this.drops);
+    this.drop_ = []; // { pos, vel, size, landed, flat }
+    this.next = 0;
   }
 
   floorUnder(p) {
@@ -23,34 +57,112 @@ export class Gore {
     return top;
   }
 
-  // Let go of a body part: it falls and tumbles.
-  drop(obj, vel = new THREE.Vector3(), lift = 0.05) {
+  // Let go of a body part or organ: it falls and tumbles (and bleeds).
+  drop(obj, vel = new THREE.Vector3(), lift = 0.05, bleed = true) {
     if (obj.parent !== this.scene) this.scene.attach(obj);
+    if (this.pieces.length >= MAX_PIECES) {
+      const old = this.pieces.find((p) => p.organ);
+      if (old) { this.scene.remove(old.obj); this.pieces.splice(this.pieces.indexOf(old), 1); }
+    }
     this.pieces.push({
-      obj, vel: vel.clone(), resting: false, lift,
+      obj, vel: vel.clone(), resting: false, lift, bleed, organ: false,
       spin: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6),
     });
+    return this.pieces[this.pieces.length - 1];
   }
 
-  // Burst of goo droplets from a world point.
-  splash(at, count = 18, speed = 2) {
+  // Burst of blood droplets from a world point. dir: main direction (optional).
+  splash(at, count = 18, speed = 2, dir = null, spread = 1) {
     for (let i = 0; i < count; i++) {
-      if (this.goo.length >= MAX_GOO) this.scene.remove(this.goo.shift().mesh);
-      const m = new THREE.Mesh(gooGeo, gooMat);
-      m.scale.setScalar(0.012 + Math.random() * 0.02);
-      m.position.copy(at);
-      this.scene.add(m);
-      const v = new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8 + 0.2, (Math.random() - 0.5)).normalize().multiplyScalar(speed * (0.4 + Math.random()));
-      this.goo.push({ mesh: m, vel: v, landed: false });
+      const v = new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8 + 0.2, (Math.random() - 0.5)).normalize();
+      if (dir) v.multiplyScalar(spread).add(dir).normalize();
+      v.multiplyScalar(speed * (0.4 + Math.random()));
+      this.addDrop(at, v, 0.007 + Math.random() * 0.016);
     }
   }
 
-  // Keep dripping from an object (a stump) for a few seconds.
-  drip(obj, offset, seconds = 4) {
-    this.drips.push({ obj, offset: offset.clone(), until: seconds, next: 0 });
+  addDrop(at, vel, size) {
+    const d = { pos: at.clone(), vel, size, landed: false, flat: 0 };
+    if (this.drop_.length < MAX_DROPS) this.drop_.push(d);
+    else { this.drop_[this.next] = d; this.next = (this.next + 1) % MAX_DROPS; } // reuse the oldest
+  }
+
+  // A pool of blood spreading on the floor under a point.
+  pool(at, size = 0.4, seconds = 3) {
+    if (this.pools.length >= MAX_POOLS) { const old = this.pools.shift(); this.scene.remove(old.mesh); old.mesh.geometry.dispose(); }
+    const mesh = new THREE.Mesh(poolGeometry(), organMats().pool);
+    mesh.position.set(at.x, this.floorUnder(at) + 0.004 + this.pools.length * 0.0004, at.z);
+    mesh.rotation.y = Math.random() * 6;
+    mesh.scale.setScalar(0.01);
+    this.scene.add(mesh);
+    this.pools.push({ mesh, size, grow: 0, rate: 1 / seconds });
+  }
+
+  // Keep dripping from an object (a stump, a torn part) for a while.
+  drip(obj, offset, seconds = 4, rate = 0.08) {
+    this.drips.push({ obj, offset: offset.clone(), until: seconds, next: 0, rate });
+  }
+
+  // Arterial spurts: pumps of blood out of a stump, getting weaker.
+  // offset/dir are in obj's local space.
+  spurt(obj, offset, dir, seconds = 4) {
+    this.spurts.push({ obj, offset: offset.clone(), dir: dir.clone().normalize(), until: seconds, total: seconds, next: 0 });
+  }
+
+  // Spill organs out of a wound at a world point, thrown along `dir`.
+  spill(at, dir, kinds) {
+    for (const kind of kinds) {
+      const o = makeOrgan(kind, 0.9 + Math.random() * 0.3);
+      o.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.12));
+      o.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      this.scene.add(o);
+      const v = dir.clone().multiplyScalar(0.4 + Math.random() * 0.8)
+        .add(new THREE.Vector3((Math.random() - 0.5) * 1.1, Math.random() * 0.8, (Math.random() - 0.5) * 1.1));
+      const p = this.drop(o, v, 0.03, true);
+      p.organ = true;
+    }
+  }
+
+  // A stretchy string of guts between two objects (offsets in their local
+  // space). It sags, and snaps with a spray when longer than maxLen.
+  tether(a, offA, b, offB, maxLen = 1.1) {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), organMats().gut);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    this.tethers.push({ a, offA: offA.clone(), b, offB: offB.clone(), maxLen, mesh, wob: Math.random() * 6 });
+  }
+
+  // Rip a survivor model apart (part: 'head' | 'lower') with all the gore:
+  // a burst of blood, pumping spurts, organs spilling out, strings of guts
+  // between the halves, drips and a pool. Returns the torn-off piece.
+  tear(m, part) {
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    // Measure where the wound is before the part comes off.
+    const neck = m.worldPoint('chest').add(V(0, 0.2 * m.size, 0));
+    const waist = m.worldPoint('hips').add(V(0, 0.1 * m.size, 0));
+    const piece = m.detach(part, this.scene);
+    if (part === 'head') {
+      this.splash(neck, 70, 2.8, V(0, 1, 0), 0.8);
+      this.spurt(m.parts.upper, V(0, 1.02, 0.03), V(0, 1, 0.15), 6);    // neck pumps blood upwards
+      this.drip(piece, V(0, -0.2, 0), 8, 0.05);                         // head drips from the spine
+      this.tether(m.parts.upper, V(0, 1.0, 0.05), piece, V(0.02, -0.12, 0.02), 0.55); // windpipe
+      this.spill(neck, V(0, 0.5, 0), ['meat', 'meat', 'meat']);
+    } else {
+      this.splash(waist, 110, 3, null);
+      this.spurt(m.parts.upper, V(0, 0.7, 0), V(0, -1, 0.3), 6);        // upper half pours from the bottom
+      this.spurt(piece, V(0, 0.72, 0), V(0, 1, 0.2), 4);                // lower half sprays upwards
+      this.drip(m.parts.upper, V(0.05, 0.4, 0.06), 10, 0.04);           // from the hanging guts
+      this.drip(piece, V(0, 0.55, 0), 8, 0.06);
+      this.tether(m.parts.upper, V(0.04, 0.68, 0.05), piece, V(0.03, 0.74, 0.04), 1.3);
+      this.tether(m.parts.upper, V(-0.06, 0.68, 0), piece, V(-0.05, 0.74, 0.02), 0.8);
+      this.spill(waist, V(0, 0.4, 0), ['guts', 'guts', 'guts', 'liver', 'stomach', 'heart', 'lung', 'kidney', 'kidney', 'meat', 'meat', 'meat']);
+    }
+    this.pool(part === 'head' ? neck : waist, part === 'head' ? 0.45 : 0.75, 6);
+    return piece;
   }
 
   update(dt) {
+    // Falling pieces.
     for (const p of this.pieces) {
       if (p.resting) continue;
       p.vel.y -= 9.8 * dt;
@@ -59,38 +171,107 @@ export class Gore {
       const floor = this.floorUnder(p.obj.position) + p.lift;
       if (p.obj.position.y < floor) {
         p.obj.position.y = floor;
-        if (Math.abs(p.vel.y) < 0.8) { p.resting = true; continue; }
-        p.vel.y *= -0.25; p.vel.x *= 0.5; p.vel.z *= 0.5; p.spin.multiplyScalar(0.5);
-        this.splash(p.obj.position, 4, 1);
+        const hard = Math.abs(p.vel.y);
+        if (p.bleed && hard > 1.2) { this.splash(p.obj.position, p.organ ? 5 : 10, 0.9 + hard * 0.15); }
+        if (hard < 0.8) {
+          p.resting = true;
+          if (p.bleed) this.pool(p.obj.position, p.organ ? 0.12 : 0.3, p.organ ? 2 : 5);
+          continue;
+        }
+        p.vel.y *= p.organ ? -0.15 : -0.25; p.vel.x *= 0.5; p.vel.z *= 0.5; p.spin.multiplyScalar(0.5);
       }
     }
-    for (const g of this.goo) {
-      if (g.landed) continue;
-      g.vel.y -= 9.8 * dt;
-      g.mesh.position.addScaledVector(g.vel, dt);
-      const floor = this.floorUnder(g.mesh.position);
-      if (g.mesh.position.y <= floor + 0.003) {
-        g.landed = true;
-        g.mesh.position.y = floor + 0.003;
-        const s = g.mesh.scale.x * 2.2;
-        g.mesh.scale.set(s, 0.003, s); // splat
-      }
+
+    // Droplets: fly, then splat flat on the floor.
+    for (const d of this.drop_) {
+      if (d.landed) continue;
+      d.vel.y -= 9.8 * dt;
+      d.pos.addScaledVector(d.vel, dt);
+      const floor = this.floorUnder(d.pos);
+      if (d.pos.y <= floor + 0.003) { d.landed = true; d.pos.y = floor + 0.003; d.flat = 1; }
     }
-    const tmp = new THREE.Vector3();
+    this.drops.count = this.drop_.length;
+    this.drop_.forEach((d, i) => {
+      if (d.landed) _s.set(d.size * 2.6, 0.002, d.size * 2.6);
+      else { const st = 1 + Math.min(1.5, d.vel.length() * 0.25); _s.set(d.size, d.size * st, d.size); }
+      _m.compose(d.pos, FLAT, _s);
+      this.drops.setMatrixAt(i, _m);
+    });
+    this.drops.instanceMatrix.needsUpdate = true;
+
+    // Pools spread out.
+    for (const pl of this.pools) {
+      if (pl.grow >= 1) continue;
+      pl.grow = Math.min(1, pl.grow + dt * pl.rate);
+      pl.mesh.scale.setScalar(pl.size * (1 - (1 - pl.grow) ** 2));
+    }
+
+    // Drips (a trail while a part is carried).
     for (const d of this.drips) {
       d.until -= dt; d.next -= dt;
       if (d.until > 0 && d.next <= 0) {
-        d.next = 0.08;
+        d.next = d.rate * (0.6 + Math.random() * 0.8);
         d.obj.updateMatrixWorld(true);
-        this.splash(tmp.copy(d.offset).applyMatrix4(d.obj.matrixWorld), 1, 0.3);
+        _p.copy(d.offset).applyMatrix4(d.obj.matrixWorld);
+        this.addDrop(_p, new THREE.Vector3((Math.random() - 0.5) * 0.2, -0.2, (Math.random() - 0.5) * 0.2), 0.008 + Math.random() * 0.01);
       }
     }
     this.drips = this.drips.filter((d) => d.until > 0 && d.obj.parent);
+
+    // Spurts: a pump every ~0.35 s, weaker over time.
+    for (const s of this.spurts) {
+      s.until -= dt; s.next -= dt;
+      if (s.until > 0 && s.next <= 0) {
+        s.next = 0.32 + Math.random() * 0.1;
+        const strength = Math.max(0.25, s.until / s.total);
+        s.obj.updateMatrixWorld(true);
+        _p.copy(s.offset).applyMatrix4(s.obj.matrixWorld);
+        s.obj.getWorldQuaternion(_q);
+        const dir = s.dir.clone().applyQuaternion(_q);
+        for (let i = 0; i < 9; i++) {
+          const v = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.35)).normalize()
+            .multiplyScalar((1.2 + Math.random() * 1.3) * (0.5 + strength));
+          this.addDrop(_p, v, 0.008 + Math.random() * 0.012);
+        }
+      }
+    }
+    this.spurts = this.spurts.filter((s) => s.until > 0 && s.obj.parent);
+
+    // Gut tethers: rebuild the sagging tube; snap when overstretched.
+    this.tethers = this.tethers.filter((t) => {
+      if (!t.a.parent || !t.b.parent) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); return false; }
+      t.a.updateMatrixWorld(true); t.b.updateMatrixWorld(true);
+      const pa = t.offA.clone().applyMatrix4(t.a.matrixWorld), pb = t.offB.clone().applyMatrix4(t.b.matrixWorld);
+      const len = pa.distanceTo(pb);
+      if (len > t.maxLen) {
+        const mid = pa.clone().lerp(pb, 0.5);
+        this.splash(mid, 26, 2);
+        this.drip(t.a, t.offA, 2.5, 0.05); this.drip(t.b, t.offB, 2.5, 0.05);
+        this.scene.remove(t.mesh); t.mesh.geometry.dispose();
+        return false;
+      }
+      t.wob += dt * 5;
+      const sag = Math.max(0.03, (t.maxLen - len) * 0.45);
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const k = i / 8;
+        const p = pa.clone().lerp(pb, k);
+        p.y -= Math.sin(k * Math.PI) * sag;
+        p.x += Math.sin(k * 9 + t.wob) * 0.015 * Math.sin(k * Math.PI);
+        p.z += Math.cos(k * 7 + t.wob) * 0.015 * Math.sin(k * Math.PI);
+        pts.push(p);
+      }
+      t.mesh.geometry.dispose();
+      t.mesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.016 * Math.max(0.55, 1 - len / (t.maxLen * 2)), 6, false);
+      return true;
+    });
   }
 
   clear() {
     for (const p of this.pieces) this.scene.remove(p.obj);
-    for (const g of this.goo) this.scene.remove(g.mesh);
-    this.pieces = []; this.goo = []; this.drips = [];
+    for (const pl of this.pools) { this.scene.remove(pl.mesh); pl.mesh.geometry.dispose(); }
+    for (const t of this.tethers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); }
+    this.pieces = []; this.pools = []; this.drips = []; this.spurts = []; this.tethers = [];
+    this.drop_ = []; this.next = 0; this.drops.count = 0;
   }
 }

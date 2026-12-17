@@ -58,3 +58,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Only players standing in the lobby when the vote ends play the round; the host doesn't have to be one of them.
 - Roles: 1 random monster; "Two monsters" = 2 when 3+ players. A dead survivor watches (invisible) instead of ending the round; the round ends when every survivor is dead or out. Anyone escaped = survivors win.
 - Infection mode still plays like One Monster (caught survivors don't turn yet). Extreme Survival is still solo.
+
+## Build 23: gore and hands
+- Gore went from dark stylized goo to bright red blood with organs, at the creator's request. Blood droplets are one InstancedMesh (600 max, oldest reused) so a big splash is a single draw call on Quest; pools max 20, loose pieces max 60, all cleared after the round.
+- The gut "tether" between torn halves rebuilds a small tube every frame (only while it exists, 2 at most) and snaps over its length.
+- Monkey hands keep the requested 3 fingers but gained a thumb, joints and pads so they read as hands. They're modelled in the WebXR grip frame (arm +Y, fingers -Y, palm facing the other hand), so they follow your real hand's pose; the old model pointed its fingers along -Z and lay flat like a paw.

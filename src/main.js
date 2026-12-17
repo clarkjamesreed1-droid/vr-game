@@ -30,7 +30,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = '10 players - build 22';
+export const BUILD = 'Gore + real hands - build 23';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -261,6 +261,13 @@ net.on('killed', (m) => {
   }
   const r = getRemote(m.v);
   if (r.dead) return;
+  // You're watching: the body is torn apart where it is and falls.
+  if (r.model && (m.how === 'head' || m.how === 'half') && !r.model.torn.head && !r.model.torn.lower) {
+    const piece = tearApart(r.model, m.how === 'head' ? 'head' : 'lower');
+    gore.drop(piece, _V((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2), m.how === 'head' ? 0.15 : 0.02);
+    gore.drop(r.model.root, _V(0, 0.5, 0), 0.02);
+    r.model = null; // now belongs to the gore (cleared after the round)
+  }
   r.dead = true; r.heldBy = null;
   const ev = round.killed();
   if (ev.length === 1) hud.announce([`${remoteName(m.v)} WAS KILLED`, `${round.alive} survivor${round.alive === 1 ? '' : 's'} left`], 3, '#ff5040');
@@ -599,7 +606,7 @@ function setPlayerLook(r) {
   for (const m of armMeshes) m.material = r === 'monster' ? monsterArmMat : fur;
   if (handColor !== myColor) {
     for (const h of handMeshes) if (h) scene.remove(h);
-    handMeshes = [0, 1].map(() => { const m = makeMonkeyHand(1.25, myColor); m.visible = false; scene.add(m); return m; });
+    handMeshes = [0, 1].map((i) => { const m = makeMonkeyHand(1.25, myColor, i ? 1 : -1); m.visible = false; scene.add(m); return m; });
     handColor = myColor;
   }
   // Body size.
@@ -939,11 +946,7 @@ function updateGrab(dt, loose, headWorld) {
     pulse(h, Math.min(1, stretch * 1.5), 20);
     if (stretch > RIP_DISTANCE) {
       const part = grab.part;
-      const piece = m.detach(part, scene);
-      const at = piece.getWorldPosition(new THREE.Vector3());
-      gore.splash(at, 30, 2.2);
-      gore.drip(m.parts.upper, part === 'head' ? new THREE.Vector3(0, 1.0, 0.04) : new THREE.Vector3(0, 0.62, 0), 5);
-      gore.drip(piece, new THREE.Vector3(0, part === 'head' ? -0.15 : 0.6, 0), 4);
+      const piece = tearApart(m, part);
       grab.carried.push({ obj: piece, hand: j, offset: piece.position.clone().sub(hand(j)), lift: part === 'head' ? 0.15 : 0.02 });
       grab.carried.push({ obj: m.root, hand: h, offset: m.root.position.clone().sub(hand(h)), lift: 0.02 });
       grab.hold = grab.pull = -1;
@@ -952,6 +955,13 @@ function updateGrab(dt, loose, headWorld) {
       killSurvivor(part === 'head' ? 'head' : 'half', prey);
     }
   }
+}
+
+// Rip a survivor model apart (gore.js does the blood and organs).
+const _V = (x, y, z) => new THREE.Vector3(x, y, z);
+function tearApart(m, part) {
+  sound.rip();
+  return gore.tear(m, part);
 }
 
 // ---- Blackouts ------------------------------------------------------------------
