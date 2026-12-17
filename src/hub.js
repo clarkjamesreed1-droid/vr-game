@@ -135,14 +135,14 @@ export function buildHub(scene, portalDefs) {
   box(-HW, -1, -HD, HW, 0, HD, floorMat);
   box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
   // Front wall, with a doorway to the ITEM SHOP (see shop.js).
-  box(-HW - T, 0, HD, SHOP_DOOR_X - 1.1, HH, HD + T, wallMat);
-  box(SHOP_DOOR_X + 1.1, 0, HD, HW + T, HH, HD + T, wallMat);
-  box(SHOP_DOOR_X - 1.1, 2.7, HD, SHOP_DOOR_X + 1.1, HH, HD + T, wallMat);
+  box(-HW - T, 0, HD, SHOP_DOOR_X - 1.8, HH, HD + T, wallMat);
+  box(SHOP_DOOR_X + 1.8, 0, HD, HW + T, HH, HD + T, wallMat);
+  box(SHOP_DOOR_X - 1.8, 3.0, HD, SHOP_DOOR_X + 1.8, HH, HD + T, wallMat);
   box(-HW - T, 0, -HD, -HW, HH, HD, wallMat);                   // left
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
-  box(HW, 0, -HD, HW + T, HH, MONSTER_DOOR_Z - 1.1, wallMat);
-  box(HW, 0, MONSTER_DOOR_Z + 1.1, HW + T, HH, HD, wallMat);
-  box(HW, 2.7, MONSTER_DOOR_Z - 1.1, HW + T, HH, MONSTER_DOOR_Z + 1.1, wallMat);
+  box(HW, 0, -HD, HW + T, HH, MONSTER_DOOR_Z - 1.8, wallMat);
+  box(HW, 0, MONSTER_DOOR_Z + 1.8, HW + T, HH, HD, wallMat);
+  box(HW, 3.3, MONSTER_DOOR_Z - 1.8, HW + T, HH, MONSTER_DOOR_Z + 1.8, wallMat);
   box(-HW - T, 0, -HD - T, -TW, HH, -HD, wallMat);              // back, left of tunnel
   box(TW, 0, -HD - T, HW + T, HH, -HD, wallMat);                // back, right of tunnel
   box(-TW, TH, -HD - T, TW, HH, -HD, wallMat);                  // above tunnel
@@ -158,8 +158,9 @@ export function buildHub(scene, portalDefs) {
   box(-14.2, 4.5, 5.2, -12.8, 8.7, 6.8, steel, false);           // piston to the roof
   box(-11.2, 1.4, 4.5, -10.7, 2.2, 7.5, yellow);                 // control step
 
-  // Two long conveyor belts with rollers.
-  for (const [z0, x0, x1] of [[10.5, -7, 6], [-4.5, -6, 3]]) {
+  // A long conveyor belt with rollers (the one by the computer was removed
+  // so you can see the item shop).
+  for (const [z0, x0, x1] of [[-4.5, -6, 3]]) {
     box(x0, 0, z0, x1, 0.95, z0 + 1.3, yellow);
     place(new THREE.BoxGeometry(x1 - x0, 0.04, 1.2), rubber, (x0 + x1) / 2, 0.97, z0 + 0.65);
     for (let x = x0 + 0.3; x < x1; x += 0.6) cyl(0.05, 1.3, x, 0.92, z0 + 0.65, steel, 6, Math.PI / 2);

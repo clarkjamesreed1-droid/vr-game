@@ -13,7 +13,7 @@ import { MONSTER_SKINS, isUnlocked } from './monsters.js';
 import { makeMonsterModel } from './creatures.js';
 
 const SLOT_GAP = 2.3;
-const HW = ((MONSTER_SKINS.length - 1) / 2) * SLOT_GAP + 1.6, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
+const HW = ((MONSTER_SKINS.length - 1) / 2) * SLOT_GAP + 1.6, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.8, DOOR_H = 3.3;
 const PED_Z = 4.4, BTN_Z = 3.45, BTN_Y = 1.0;
 // Level 1 on your left as you walk in, one pedestal per monster.
 const SLOT_X = MONSTER_SKINS.map((_, i) => ((MONSTER_SKINS.length - 1) / 2 - i) * SLOT_GAP);

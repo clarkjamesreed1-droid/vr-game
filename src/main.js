@@ -31,13 +31,14 @@ import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM, SHOP_ROOM } from './hub.js';
 import { buildShop } from './shop.js';
+import { buildZipline } from './zipline.js';
 import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned } from './accessories.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Item shop - build 36';
+export const BUILD = 'Zipline + big doors - build 37';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -117,6 +118,8 @@ const monsterRooms = TEST_ROOM ? [] : [
   { place: 'hub', room: buildMonsterRoom(hub.group, HUB_ORIGIN, hub.colliders, HUB_MONSTER_ROOM) },
   { place: 'lobby', room: buildMonsterRoom(lobby.group, LOBBY_ORIGIN, lobby.colliders, LOBBY_MONSTER_ROOM) },
 ];
+// Zipline from the catwalk (by the MONSTER SELECT door) down across the hall.
+const zip = hub && !TEST_ROOM ? buildZipline(hub.group, HUB_ORIGIN, { top: new THREE.Vector3(14.3, 5.5, 3.2), bottom: new THREE.Vector3(1.0, 2.5, 11.2), sound, pulse: (i, s, ms) => pulse(i, s, ms) }) : null;
 // ITEM SHOP off the factory hall: accessories bought with coins.
 const shop = hub && !TEST_ROOM ? buildShop(hub.group, HUB_ORIGIN, hub.colliders, SHOP_ROOM, { makeModel: (c, sz) => makeSurvivor(c, sz) }) : null;
 shop?.refresh();
@@ -1582,6 +1585,11 @@ function frame(time) {
     // Toys: bowling, gong, bouncy balls, the furnace.
     updateMonsterRoom('hub', dt, t);
     updateShop(dt, t, headWorld);
+    if (zip) {
+      const z = zip.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, grab: grabPressed(i) } : null)), loco.rig);
+      if (z?.rig) { loco.rig.copy(z.rig); loco.velocity.set(0, 0, 0); for (const h of loco.hands) h.contact = false; rig.position.copy(loco.rig); }
+      else if (z?.release) loco.velocity.copy(z.release);
+    }
     hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
   }
 
@@ -1813,4 +1821,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

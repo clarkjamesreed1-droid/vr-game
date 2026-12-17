@@ -9,7 +9,7 @@
 import * as THREE from '../lib/three/three.module.js';
 import { ITEMS, coins, isOwned, wearing, dressModel } from './accessories.js';
 
-const HW = 4.8, D = 7.5, H = 3.4, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
+const HW = 4.8, D = 7.5, H = 3.4, T = 0.2, DOOR = 1.8, DOOR_H = 3.0;
 const SHELF_Y = 1.0, SHELF_D = 0.45;
 const MIRROR_W = 1.7, MIRROR_Y0 = 0.1, MIRROR_Y1 = 2.75;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);

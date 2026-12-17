@@ -171,9 +171,9 @@ export function buildLobby(scene) {
   box(-HALF - T, 0, -HALF - T, HALF + T, HEIGHT, -HALF, wallMat); // poster wall (north)
   box(-HALF - T, 0, HALF, HALF + T, HEIGHT, HALF + T, wallMat);
   // West wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
-  box(-HALF - T, 0, -HALF, -HALF, HEIGHT, MONSTER_DOOR_Z - 1.1, wallMat);
-  box(-HALF - T, 0, MONSTER_DOOR_Z + 1.1, -HALF, HEIGHT, HALF, wallMat);
-  box(-HALF - T, 2.7, MONSTER_DOOR_Z - 1.1, -HALF, HEIGHT, MONSTER_DOOR_Z + 1.1, wallMat);
+  box(-HALF - T, 0, -HALF, -HALF, HEIGHT, MONSTER_DOOR_Z - 1.8, wallMat);
+  box(-HALF - T, 0, MONSTER_DOOR_Z + 1.8, -HALF, HEIGHT, HALF, wallMat);
+  box(-HALF - T, 3.3, MONSTER_DOOR_Z - 1.8, -HALF, HEIGHT, MONSTER_DOOR_Z + 1.8, wallMat);
   box(HALF, 0, -HALF, HALF + T, HEIGHT, HALF, wallMat);
 
   // A single bare bulb.
