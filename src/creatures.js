@@ -502,6 +502,7 @@ export function makePaleMonster(size = 1) {
   const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0);
   return {
     root,
+    slots: { head, hc: V(0, 0.03, -0.02), hr: 0.115, body, neck: V(0, 0.62, 0.28), sw: 0.2 },
     radius: 0.6 * size,
     size,
     head: V(0, 0.66, 0.4),
@@ -681,6 +682,7 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   const self = {
     root,
+    slots: { head, hc: V(0, 0, 0), hr: 0.17, body: upper, neck: V(0, 1.0, 0.0), sw: 0.3 },
     radius: 0.35 * size,
     size,
     torn,
@@ -1050,7 +1052,8 @@ export function makeBogHag(size = 1) {
     A.hand.position.copy(w);
   };
   return {
-    root, radius: 0.6 * size, size, head: HEAD,
+    root,
+    slots: { head, hc: V(0, 0.03, 0), hr: 0.115, body, neck: V(0, 0.8, 0.24), sw: 0.22 }, radius: 0.6 * size, size, head: HEAD,
     update(dt, pos, heading, speed) {
       t += dt * (1.3 + speed * 2.6);
       root.position.copy(pos);
@@ -1224,7 +1227,8 @@ export function makeWatcher(size = 1) {
     A.hand.position.copy(w);
   };
   return {
-    root, radius: 0.5 * size, size, head: HEAD,
+    root,
+    slots: { head, hc: V(0, 0.03, 0), hr: 0.13, body, neck: V(0, 1.48, 0.18), sw: 0.2 }, radius: 0.5 * size, size, head: HEAD,
     update(dt, pos, heading, speed) {
       t += dt * (1 + speed * 2.2);
       root.position.copy(pos);
@@ -1408,7 +1412,8 @@ export function makeHollow(size = 1) {
     A.hand.position.copy(w);
   };
   return {
-    root, radius: 0.6 * size, size, head: HEAD,
+    root,
+    slots: { head, hc: V(0, 0.06, -0.01), hr: 0.15, body, neck: V(0, 0.95, 0.36), sw: 0.16 }, radius: 0.6 * size, size, head: HEAD,
     // Throw the head back and scream (the scream-stun ability).
     scream() { scream = 1.2; },
     update(dt, pos, heading, speed) {
@@ -1549,7 +1554,8 @@ export function makeShade(size = 1) {
     A.wisp.position.copy(el); A.wisp.scale.setScalar(0.06 + Math.sin(t * 2 + A.side) * 0.015);
   };
   return {
-    root, radius: 0.45 * size, size, head: HEAD,
+    root,
+    slots: { head, hc: V(0, 0.02, -0.03), hr: 0.13, body, neck: V(0, 1.38, 0.0), sw: 0.2 }, radius: 0.45 * size, size, head: HEAD,
     update(dt, pos, heading, speed) {
       t += dt * (1 + speed);
       root.position.copy(pos);
@@ -1707,7 +1713,8 @@ export function makeScreecher(size = 1) {
     A.hand.position.copy(w);
   };
   return {
-    root, radius: 0.5 * size, size, head: V(0, 1.5, 0.16), face: FACE,
+    root,
+    slots: { head, hc: V(0, 0.07, -0.02), hr: 0.13, body, neck: V(0, 1.88, 0.08), sw: 0.19 }, radius: 0.5 * size, size, head: V(0, 1.5, 0.16), face: FACE,
     // Throw the head back and screech (the screech ability).
     scream() { scream = 1.5; },
     update(dt, pos, heading, speed) {
@@ -1900,7 +1907,8 @@ export function makeLurker(size = 1) {
     A.hand.position.copy(w);
   };
   return {
-    root, radius: 0.7 * size, size, head: HEAD,
+    root,
+    slots: { head, hc: V(0, 0.06, -0.02), hr: 0.15, body, neck: V(0, 1.04, 0.3), sw: 0.2 }, radius: 0.7 * size, size, head: HEAD,
     update(dt, pos, heading, speed) {
       t += dt * (1.3 + speed * 2.6);
       root.position.copy(pos);
@@ -2076,7 +2084,8 @@ export function makeWeaver(size = 1) {
     L.knee.position.copy(kn);
   };
   return {
-    root, radius: 0.9 * size, size, head: HEAD,
+    root,
+    slots: { head, hc: V(0, 0.03, -0.04), hr: 0.2, body, neck: V(0, 1.2, 0.05), sw: 0.3 }, radius: 0.9 * size, size, head: HEAD,
     // Rear up and spit a web (the web ability).
     scream() { t += 0; body.position.y = 0.15; },
     update(dt, pos, heading, speed) {

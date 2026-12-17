@@ -99,3 +99,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 34
 - **Web targeting ("no need to aim")**: nearest survivor within 14 m, inside a 40-degree cone of where the Weaver is looking, with a clear line through walkable cells. A miss costs only a 1 s cooldown. Trap = 5 s freeze (frozenByScream with a time), name "The Weaver" chosen by Claude (none given).
 - The Monster Select room's width is computed from the number of monsters.
+
+## Build 36
+- **Coins** (the user's numbers): 3 per scroll, 5 per escape, 5 per monster kill. localStorage `hush.coins`, `hush.owned`, `hush.wear`.
+- **Accessories are worn always**, survivor and monster (the user's answer). Every model exposes `slots` (head group + centre + radius, body group + neck + shoulder width); hat/face items are built for a unit head, back items for a survivor-size body, and scaled to fit. Sent in the pose as `ac: [hat, face, back]`.
+- **Magic mirror** is a fake: a copy of your survivor stands in a dark room behind the glass, posed as your reflection (head and hands reflected across the mirror plane, left/right hands swapped). No render-to-texture, so it's cheap on the Quest.
+- Item list and prices chosen by Claude.

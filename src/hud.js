@@ -44,7 +44,19 @@ export class Hud {
     this.banner.visible = false;
     camera.add(this.banner);
     this.bannerUntil = 0;
+    // Small pop-up under the banner (coins earned...).
+    this.toastPanel = textPanel(0.6, 0.12, 512);
+    this.toastPanel.position.set(0, -0.27, -1.5);
+    this.toastPanel.visible = false;
+    camera.add(this.toastPanel);
+    this.toastUntil = 0;
     this.now = 0;
+  }
+
+  toast(text, seconds = 2.5, color = '#ffd040') {
+    this.toastPanel.draw([text], color, 'rgba(0,0,0,0.55)');
+    this.toastPanel.visible = true;
+    this.toastUntil = this.now + seconds;
   }
 
   announce(lines, seconds = 3, color = '#f2e6b0') {
@@ -56,6 +68,7 @@ export class Hud {
   update(t, leftHandPos, headPos, lines, color) {
     this.now = t;
     if (this.banner.visible && t > this.bannerUntil) this.banner.visible = false;
+    if (this.toastPanel.visible && t > this.toastUntil) this.toastPanel.visible = false;
     if (!leftHandPos || !lines) { this.wrist.visible = false; return; }
     this.wrist.visible = true;
     this.wrist.position.copy(leftHandPos);

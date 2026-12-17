@@ -15,6 +15,8 @@ import { buildTerminal } from './terminal.js';
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
 export const MONSTER_ROOM = { at: new THREE.Vector3(16.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
+export const SHOP_DOOR_X = -5.5;   // doorway in the front wall of the hall
+export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, 14.4), rotY: 0 };
 const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
 const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
@@ -132,7 +134,10 @@ export function buildHub(scene, portalDefs) {
   // ---- Hall shell -----------------------------------------------------------
   box(-HW, -1, -HD, HW, 0, HD, floorMat);
   box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
-  box(-HW - T, 0, HD, HW + T, HH, HD + T, wallMat);              // front
+  // Front wall, with a doorway to the ITEM SHOP (see shop.js).
+  box(-HW - T, 0, HD, SHOP_DOOR_X - 1.1, HH, HD + T, wallMat);
+  box(SHOP_DOOR_X + 1.1, 0, HD, HW + T, HH, HD + T, wallMat);
+  box(SHOP_DOOR_X - 1.1, 2.7, HD, SHOP_DOOR_X + 1.1, HH, HD + T, wallMat);
   box(-HW - T, 0, -HD, -HW, HH, HD, wallMat);                   // left
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
   box(HW, 0, -HD, HW + T, HH, MONSTER_DOOR_Z - 1.1, wallMat);

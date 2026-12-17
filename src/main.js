@@ -29,13 +29,15 @@ import { buildLobbyFun } from './lobbyfun.js';
 import { buildHubFun } from './hubfun.js';
 import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
-import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM } from './hub.js';
+import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM, SHOP_ROOM } from './hub.js';
+import { buildShop } from './shop.js';
+import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned } from './accessories.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Ability on Y - build 35';
+export const BUILD = 'Item shop - build 36';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -115,6 +117,38 @@ const monsterRooms = TEST_ROOM ? [] : [
   { place: 'hub', room: buildMonsterRoom(hub.group, HUB_ORIGIN, hub.colliders, HUB_MONSTER_ROOM) },
   { place: 'lobby', room: buildMonsterRoom(lobby.group, LOBBY_ORIGIN, lobby.colliders, LOBBY_MONSTER_ROOM) },
 ];
+// ITEM SHOP off the factory hall: accessories bought with coins.
+const shop = hub && !TEST_ROOM ? buildShop(hub.group, HUB_ORIGIN, hub.colliders, SHOP_ROOM, { makeModel: (c, sz) => makeSurvivor(c, sz) }) : null;
+shop?.refresh();
+// Coins: 3 per scroll, 5 per escape, 5 per kill as the monster.
+function earnCoins(n, why) {
+  addCoins(n);
+  shop?.refresh();
+  hud.toast(`+${n} COINS (${why})  ·  ${coins()} total`);
+  sound.beep(1320, 0.08, 0.08); setTimeout(() => sound.beep(1760, 0.1, 0.08), 90);
+}
+function updateShop(dt, t, headWorld) {
+  if (!shop) return;
+  const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+  const ev = shop.update(dt, { head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)), yaw, color: myColor, size: SIZE.survivor }, t);
+  if (!ev) return;
+  const it = ev.item;
+  if (ev.type === 'try') {
+    pulse(ev.hand, 0.3, 60);
+    hud.toast(isOwned(it.id) ? `${it.name}: yours (button to wear it)` : `TRYING ON: ${it.name}  ·  ${it.price} coins`, 2.5, '#e0d0ff');
+    return;
+  }
+  if (isOwned(it.id)) {
+    const on = toggleWear(it.id);
+    sound.chime(); pulse(ev.hand, 0.6, 100);
+    hud.toast(on ? `WEARING: ${it.name}` : `TOOK OFF: ${it.name}`, 2, on ? '#60ff80' : '#c0c0c0');
+  } else {
+    const r = buy(it.id);
+    if (r === 'bought') { sound.chime(); sound.gong?.(0.3); pulse(ev.hand, 1, 200); hud.announce(['BOUGHT!', it.name, `${coins()} coins left`], 3, '#ffd040'); }
+    else { sound.beep(140, 0.3, 0.2, 'sawtooth'); pulse(ev.hand, 0.3, 300); hud.toast(`NOT ENOUGH COINS: need ${it.price - coins()} more`, 2.5, '#ff6050'); }
+  }
+  shop.refresh();
+}
 function refreshMonsterRooms() { for (const { room } of monsterRooms) room.refresh(escapes(), mySkin().id); }
 refreshMonsterRooms();
 const hubFun = hub ? buildHubFun(hub.group, HUB_ORIGIN, hub.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
@@ -231,6 +265,7 @@ net.on('pose', (m) => {
   if (m.s === 'round' || m.s === 'survival') { r.dead = !!m.d; r.out = !!m.o; }
   r.sp = m.sp; r.rid = m.rid;
   r.skin = skinById(m.ms).id;
+  r.ac = wearFromList(m.ac);
   const iv = !!m.iv && m.k === 'monster';
   if (iv !== !!r.iv && m.s === 'round' && gameState === 'round') sound.shadowFade(iv);
   r.iv = iv;
@@ -682,6 +717,7 @@ function updateRemote(remote, dt) {
     for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
   }
   remote.model.reach(hands);
+  dressModel(remote.model, remote.ac);
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
   remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * SIZE.monster : 0) : 0.35;
@@ -698,7 +734,7 @@ function sendPose(dt, headWorld, yaw) {
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) ? 1 : 0, o: myOut ? 1 : 0,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined,
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : undefined, rid: gameState === 'survival' ? survival.rid : undefined,
   });
 }
@@ -1175,6 +1211,7 @@ function killSurvivor(how = 'touch', victim = null) {
   }
   const ev = round.killed();
   if (!ev.length) return;
+  earnCoins(COINS.kill, 'KILL');
   killHow = how;
   sound.screech();
   pulseBoth(1, 300);
@@ -1214,6 +1251,7 @@ function iEscaped() {
   if (mpOn() && roundPlayers) net.send({ t: 'escaped' });
   // Count it: escapes unlock new monsters.
   const unlocked = addEscape();
+  earnCoins(COINS.escape, 'ESCAPED');
   refreshMonsterRooms();
   if (unlocked.length) setTimeout(() => hud.announce(['NEW MONSTER UNLOCKED!', `LEVEL ${unlocked[0].level}: ${unlocked[0].name}`, unlocked[0].ability], 6, '#ff5040'), 5200);
   if (!ev.some((e) => e.type === 'won')) hud.announce(['YOU ESCAPED!', `Waiting for ${round.alive} more...`], 5, '#60ff80');
@@ -1543,6 +1581,7 @@ function frame(time) {
     if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
     // Toys: bowling, gong, bouncy balls, the furnace.
     updateMonsterRoom('hub', dt, t);
+    updateShop(dt, t, headWorld);
     hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
   }
 
@@ -1679,7 +1718,7 @@ function frame(time) {
     const playing = role === 'survivor' && !myDead && !myOut;
     scrolls.update(dt, playing ? hands : [null, null], {
       canCollect: round.state === 'collect',
-      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); handleEvents(round.collectScroll()); },
+      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, 'SCROLL'); handleEvents(round.collectScroll()); },
       haptic: pulse,
     });
     if (round.state === 'escape' && playing && world.gate.isPast(headWorld)) iEscaped();
@@ -1774,4 +1813,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
