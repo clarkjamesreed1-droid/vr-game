@@ -35,7 +35,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The Lurker - build 32';
+export const BUILD = 'Readable monster signs - build 33';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -815,7 +815,8 @@ function updateMonsterRoom(place, dt, t) {
   } else {
     sound.beep(140, 0.3, 0.2, 'sawtooth');
     pulse(p.hand, 0.3, 300);
-    hud.announce(['LOCKED', `Escape ${p.skin.need} times to unlock`, `You have escaped ${escapes()} times`], 3, '#ff3030');
+    const more = p.skin.need - escapes();
+    hud.announce([`LOCKED: ${p.skin.name}`, p.skin.ability, `${more} MORE ESCAPE${more === 1 ? '' : 'S'} TO UNLOCK (${escapes()}/${p.skin.need})`], 4, '#ff3030');
   }
 }
 function pulse(slot, strength, ms) {

@@ -72,3 +72,5 @@ Build 31: **Two more monsters, and a clearer select room.** The Monster Select r
 Preview: `tests/preview.html?model=shade|screecher`.
 
 Build 32: **Level 7, THE LURKER (150 escapes): teleport with A or X.** You vanish and reappear at a random spot in the maze (any floor), always at least 10 m from where you were and never right on top of a survivor (30 s cooldown). Survivors near either spot hear it, and everyone sees it pop to the new place instead of sliding there. A starved, pale, blotchy thing on all fours with very long bony limbs splayed out wide, a skull face with deep black eye pits and a huge open mouth of crooked teeth. The select room now has 7 pedestals. Preview: `tests/preview.html?model=lurker`.
+
+Build 33: **Monster signs you can read up close.** Each button post in the Monster Select room now has a copy of the monster's sign, tilted up towards you: level, name, ability, and "LOCKED: N MORE ESCAPES" with a progress bar. Pressing a locked monster's button also says its name, its ability and how many more escapes you need.

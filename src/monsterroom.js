@@ -17,7 +17,7 @@ const PED_Z = 4.4, BTN_Z = 3.45, BTN_Y = 1.0;
 const SLOT_GAP = 2.3;
 // Level 1 on your left as you walk in, one pedestal per monster.
 const SLOT_X = MONSTER_SKINS.map((_, i) => ((MONSTER_SKINS.length - 1) / 2 - i) * SLOT_GAP);
-const MODEL_SIZE = { watcher: 0.68, screecher: 0.72 };
+const MODEL_SIZE = { watcher: 0.68, screecher: 0.72, lurker: 0.66 };
 
 function canvasPlane(w, h, px = 512) {
   const c = document.createElement('canvas');
@@ -113,6 +113,13 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     const sign = canvasPlane(2.1, 1.3, 512);
     sign.m.position.set(x, 2.75, DEPTH - 0.01); sign.m.rotation.y = Math.PI;
     group.add(sign.m);
+    // The same sign again, close up on the button post, tilted up so you
+    // can read it standing right there.
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.384), sign.m.material);
+    plaque.position.set(x, 0.66, BTN_Z - 0.1);
+    plaque.rotation.set(-0.55, Math.PI, 0, 'YXZ');
+    group.add(plaque);
+    box(x - 0.33, 0.44, BTN_Z - 0.09, x + 0.33, 0.47, BTN_Z - 0.05, stone, false); // little ledge under it
     // Select button on a post in front of the pedestal.
     box(x - 0.07, 0, BTN_Z - 0.07, x + 0.07, BTN_Y - 0.04, BTN_Z + 0.07, stone);
     const btnMat = new THREE.MeshLambertMaterial({ color: 0x404040, emissive: 0x000000 });
