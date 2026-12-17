@@ -10,9 +10,9 @@ const POSTER_W = 11.4, POSTER_H = 4.3, POSTER_Y = 2.45, PANEL_TOP = 0.64; // fra
 
 export const ITEMS = [
   { id: 'medkit', name: 'MED KIT', lines: ['Survive ONE hit.', 'Used up after that.'], color: '#d02020' },
-  { id: 'noise', name: 'NOISE MAKER', lines: ['Throw it: every monster', 'chases the sound.'], color: '#e0a020', soon: true },
+  { id: 'noise', name: 'NOISE MAKER', lines: ['Throw it: every monster', 'chases the beeping.'], color: '#e0a020' },
   { id: 'strong', name: 'STRONG ARM', lines: ['Your throws hit', 'TWICE as hard.'], color: '#30a0e0' },
-  { id: 'shotgun', name: 'SHOTGUN', lines: ['25 damage a shot.', 'Pump to reload.'], color: '#a0a0a0', soon: true },
+  { id: 'shotgun', name: 'SHOTGUN', lines: ['25 damage a shot.', 'GRIP button = pump.'], color: '#a0a0a0' },
 ];
 
 // Simple icons drawn on the poster.

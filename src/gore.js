@@ -1,16 +1,20 @@
 // HUSH: gore when the monster tears a survivor apart.
 //  - Torn-off parts and spilled organs fall, tumble and bounce.
 //  - Blood: wet red droplets (one instanced mesh, cheap even with hundreds)
-//    that splat flat where they land; spreading pools on the floor;
+//    that splat flat where they land and STAY for the rest of the round
+//    (a second instanced mesh); spreading pools on the floor;
 //    arterial spurts that pump from stumps; drips that leave a trail.
 //  - Tethers: a stretchy string of intestines between two torn halves that
 //    sags, then snaps with a spray when pulled too far.
 import * as THREE from '../lib/three/three.module.js';
 import { organMats, makeOrgan } from './organs.js';
 
-const MAX_DROPS = 600;
-const MAX_POOLS = 20;
-const MAX_PIECES = 60;
+// Everything stays until the round is over (clear()); these caps are only
+// a safety net far beyond what one round makes.
+const MAX_DROPS = 600;     // in the air at once
+const MAX_SPLATS = 8000;   // landed on the floor (stay for the round)
+const MAX_POOLS = 300;
+const MAX_PIECES = 500;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const FLAT = new THREE.Quaternion();
 
@@ -45,8 +49,16 @@ export class Gore {
     this.drops.frustumCulled = false;
     this.drops.count = 0;
     scene.add(this.drops);
-    this.drop_ = []; // { pos, vel, size, landed, flat }
+    this.drop_ = []; // flying: { pos, vel, size }
     this.next = 0;
+    // Landed splats: written once, kept until clear().
+    const splatGeo = new THREE.CircleGeometry(1, 9);
+    splatGeo.rotateX(-Math.PI / 2);
+    this.splats = new THREE.InstancedMesh(splatGeo, M.blood, MAX_SPLATS);
+    this.splats.frustumCulled = false;
+    this.splats.count = 0;
+    this.splatNext = 0;
+    scene.add(this.splats);
   }
 
   floorUnder(p) {
@@ -82,7 +94,7 @@ export class Gore {
   }
 
   addDrop(at, vel, size) {
-    const d = { pos: at.clone(), vel, size, landed: false, flat: 0 };
+    const d = { pos: at.clone(), vel, size, landed: false };
     if (this.drop_.length < MAX_DROPS) this.drop_.push(d);
     else { this.drop_[this.next] = d; this.next = (this.next + 1) % MAX_DROPS; } // reuse the oldest
   }
@@ -91,7 +103,7 @@ export class Gore {
   pool(at, size = 0.4, seconds = 3) {
     if (this.pools.length >= MAX_POOLS) { const old = this.pools.shift(); this.scene.remove(old.mesh); old.mesh.geometry.dispose(); }
     const mesh = new THREE.Mesh(poolGeometry(), organMats().pool);
-    mesh.position.set(at.x, this.floorUnder(at) + 0.004 + this.pools.length * 0.0004, at.z);
+    mesh.position.set(at.x, this.floorUnder(at) + 0.004 + (this.pools.length % 12) * 0.0005, at.z);
     mesh.rotation.y = Math.random() * 6;
     mesh.scale.setScalar(0.01);
     this.scene.add(mesh);
@@ -182,18 +194,31 @@ export class Gore {
       }
     }
 
-    // Droplets: fly, then splat flat on the floor.
+    // Droplets: fly, then become a splat on the floor (which stays).
+    let landed = false;
     for (const d of this.drop_) {
-      if (d.landed) continue;
       d.vel.y -= 9.8 * dt;
       d.pos.addScaledVector(d.vel, dt);
       const floor = this.floorUnder(d.pos);
-      if (d.pos.y <= floor + 0.003) { d.landed = true; d.pos.y = floor + 0.003; d.flat = 1; }
+      if (d.pos.y <= floor + 0.003) {
+        d.landed = landed = true;
+        d.pos.y = floor + 0.002 + (this.splatNext % 7) * 0.0002;
+        _s.set(d.size * 2.6, 1, d.size * 2.6);
+        _m.compose(d.pos, FLAT, _s);
+        this.splats.setMatrixAt(this.splatNext, _m);
+        this.splatNext = (this.splatNext + 1) % MAX_SPLATS;
+        this.splats.count = Math.max(this.splats.count, this.splatNext || MAX_SPLATS);
+      }
+    }
+    if (landed) {
+      this.drop_ = this.drop_.filter((d) => !d.landed);
+      this.next = 0;
+      this.splats.instanceMatrix.needsUpdate = true;
     }
     this.drops.count = this.drop_.length;
     this.drop_.forEach((d, i) => {
-      if (d.landed) _s.set(d.size * 2.6, 0.002, d.size * 2.6);
-      else { const st = 1 + Math.min(1.5, d.vel.length() * 0.25); _s.set(d.size, d.size * st, d.size); }
+      const st = 1 + Math.min(1.5, d.vel.length() * 0.25);
+      _s.set(d.size, d.size * st, d.size);
       _m.compose(d.pos, FLAT, _s);
       this.drops.setMatrixAt(i, _m);
     });
@@ -273,5 +298,6 @@ export class Gore {
     for (const t of this.tethers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); }
     this.pieces = []; this.pools = []; this.drips = []; this.spurts = []; this.tethers = [];
     this.drop_ = []; this.next = 0; this.drops.count = 0;
+    this.splats.count = 0; this.splatNext = 0;
   }
 }

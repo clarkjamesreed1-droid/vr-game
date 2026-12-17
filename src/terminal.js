@@ -1,6 +1,6 @@
 // HUSH: the old computers (hub + lobby). A green CRT screen and a chunky
-// keyboard you poke with your hand. Pages: CODE (HOST a room, or type a
-// friend's 4-letter code and JOIN), NAME (your name tag) and COLOR.
+// keyboard you poke with your hand. Pages: CODE (your own room code; type a
+// friend's 4-letter code and JOIN, MY ROOM to go back), NAME (your name tag) and COLOR.
 import * as THREE from '../lib/three/three.module.js';
 
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I / O (codes never use them)
@@ -9,10 +9,10 @@ const ROWS = [
   'ABCDEFGHI'.split('').map((k) => ({ k, w: 1 })),
   'JKLMNOPQR'.split('').map((k) => ({ k, w: 1 })),
   [...'STUVWXYZ'.split('').map((k) => ({ k, w: 1 })), { k: 'DEL', w: 1 }],
-  [{ k: 'HOST', w: 3 }, { k: 'JOIN', w: 3 }, { k: 'LEAVE', w: 3 }],
+  [{ k: 'JOIN', w: 4.5 }, { k: 'MY ROOM', w: 4.5 }],
   [{ k: 'CODE', w: 3 }, { k: 'NAME', w: 3 }, { k: 'COLOR', w: 3 }],
 ];
-const ACTION_COLORS = { DEL: '#6a4a00', HOST: '#1a6020', JOIN: '#1a4a8a', LEAVE: '#a02010', CODE: '#203040', NAME: '#203040', COLOR: '#602080' };
+const ACTION_COLORS = { DEL: '#6a4a00', JOIN: '#1a4a8a', 'MY ROOM': '#1a6020', CODE: '#203040', NAME: '#203040', COLOR: '#602080' };
 
 function keyTexture(label, color, w) {
   const c = document.createElement('canvas');

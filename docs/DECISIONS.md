@@ -63,3 +63,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Gore went from dark stylized goo to bright red blood with organs, at the creator's request. Blood droplets are one InstancedMesh (600 max, oldest reused) so a big splash is a single draw call on Quest; pools max 20, loose pieces max 60, all cleared after the round.
 - The gut "tether" between torn halves rebuilds a small tube every frame (only while it exists, 2 at most) and snaps over its length.
 - Monkey hands keep the requested 3 fingers but gained a thumb, joints and pads so they read as hands. They're modelled in the WebXR grip frame (arm +Y, fingers -Y, palm facing the other hand), so they follow your real hand's pose; the old model pointed its fingers along -Z and lay flat like a paw.
+
+## Build 24
+- **Always-on room.** Every player hosts their own room on load; the code is kept in localStorage so friends can reuse it. Joining someone else replaces your room; MY ROOM re-hosts. A failed host retries every 10 s.
+- **Survival multiplayer is leader-run.** The first to board is the leader: it simulates the monsters and sends snapshots 10x/s; followers send hits/stuns, and the leader applies damage and kills. Simple and avoids two players disagreeing about a monster. Max 5 per run. Rocks are per-player (not synced) so everyone always has enough.
+- **Shotgun pump on GRIP** (press and release), since the right hand holds the gun and the trigger fires.
+- **Gore persists:** landed blood moved from the short-lived drops to a separate splat mesh (8000 max) cleared only when the round resets.
+- **Lobby toys are local physics.** Ball positions are not synced (each player has their own balls); notes and the DO NOT PRESS button are broadcast to players in the lobby, as they are short one-off events.
+

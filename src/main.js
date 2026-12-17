@@ -22,7 +22,8 @@ import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
-import { buildLobby } from './lobby.js';
+import { buildLobby, LOBBY_ORIGIN } from './lobby.js';
+import { buildLobbyFun } from './lobbyfun.js';
 import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub } from './hub.js';
@@ -30,7 +31,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Gore + real hands - build 23';
+export const BUILD = 'Survival team + lobby toys - build 24';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -105,6 +106,7 @@ loco.setSpawn(randomSpawn());
 
 const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
+const lobbyFun = lobby ? buildLobbyFun(lobby.group, LOBBY_ORIGIN, lobby.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, allColliders());
 // Solo play: you are the only real player, so there is 1 survivor (you or the AI).
 const round = TEST_ROOM ? null : new Round(1);
@@ -161,14 +163,27 @@ function removeRemote(id) {
   remotes.delete(id);
 }
 
+// You're always in a room: your own private one (opened when the game loads),
+// or a friend's after JOIN. Problems: go back to / reopen your own room.
+let homeTimer = null;
+function backToMyRoom() {
+  typedCode = '';
+  if (!net.isHost || net.status === 'error' || net.status === 'off') net.host();
+}
 net.on('status', ({ status, message }) => {
+  if (status === 'error') {
+    clearTimeout(homeTimer);
+    homeTimer = setTimeout(() => { if (net.status === 'error') net.host(); }, net.isHost ? 10000 : 4000);
+  }
   const el = document.getElementById('mpStatus');
   if (!el) return;
-  el.textContent = status === 'waiting' && !message.startsWith('Everyone') ? net.code
+  el.textContent = status === 'waiting' ? net.code
     : status === 'connected' && net.isHost ? `${net.code}  ·  ${message}`
-    : message || (status === 'off' ? 'Playing solo' : status);
-  el.className = status === 'waiting' ? 'big' : '';
-  if (status === 'waiting') el.title = 'Tell your friends this code';
+    : status === 'connected' ? `In room ${net.code}  ·  ${message}`
+    : message || status;
+  el.className = status === 'waiting' || (status === 'connected' && net.isHost) ? 'big' : '';
+  const back = document.getElementById('myRoomBtn');
+  if (back) back.style.display = net.isHost ? 'none' : '';
 });
 net.on('open', () => {
   if (net.isHost) return; // the host hears about each player in 'join'
@@ -183,6 +198,7 @@ net.on('leave', ({ f }) => {
   const name = remoteName(f);
   const r = remotes.get(f);
   removeRemote(f);
+  survival?.playerLeft(f);
   hud.announce([`${name} LEFT`, `${net.count} of ${MAX_PLAYERS} players`], 3, '#ff5040');
   playerLeftRound(f, r);
 });
@@ -191,7 +207,7 @@ net.on('close', () => {
   const inMpRound = gameState === 'round' && roundPlayers;
   for (const id of [...remotes.keys()]) removeRemote(id);
   beingHeldBy = null;
-  hud.announce([net.isHost ? 'ROOM CLOSED' : 'LOST THE ROOM', 'Playing solo'], 4, '#ff5040');
+  if (!net.isHost) hud.announce(['LEFT THE ROOM', 'Back to your own room'], 4, '#ff5040');
   if (inMpRound) goLobby();
 });
 net.on('pose', (m) => {
@@ -199,7 +215,8 @@ net.on('pose', (m) => {
   const r = getRemote(m.f);
   const prev = r.head.clone();
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
-  if (m.s === 'round') { r.dead = !!m.d; r.out = !!m.o; }
+  if (m.s === 'round' || m.s === 'survival') { r.dead = !!m.d; r.out = !!m.o; }
+  r.sp = m.sp; r.rid = m.rid;
   r.head.fromArray(m.h);
   r.hands = m.a.map((a, i) => (a ? r.handV[i].fromArray(a) : null));
   r.heldAt = m.hp ? r.heldAtV.fromArray(m.hp) : null;
@@ -211,6 +228,7 @@ net.on('pose', (m) => {
   r.seen = true;
 });
 // Voting: the host runs the vote; guests send pokes and show what the host sends.
+net.on('lf', (m) => { if (gameState === 'lobby' && lobbyFun && remotes.get(m.f)?.state === 'lobby') lobbyFun.onMessage(m); });
 net.on('vote', (m) => { if (net.isHost) vote.vote(m.f, m.i); });
 net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done }; });
 net.on('vev', (m) => {
@@ -306,14 +324,13 @@ function terminalKey(k) {
     termPage = 'color';
     return;
   }
-  if (k === 'HOST') { typedCode = ''; termPage = 'code'; net.host(); return; }
   if (k === 'JOIN') {
     termPage = 'code';
     if (typedCode.length === 4) net.join(typedCode);
     else note('Type all 4 letters first');
     return;
   }
-  if (k === 'LEAVE') { typedCode = ''; net.leave(); return; }
+  if (k === 'MY ROOM') { termPage = 'code'; backToMyRoom(); return; }
   if (termPage === 'name') {
     if (k === 'DEL') myName = myName.slice(0, -1);
     else if (myName.length < 10) myName += k;
@@ -339,11 +356,13 @@ function drawTerminal(T, dt) {
     const c = MONKEY_COLORS[myColor];
     T.show(`YOUR COLOR ${myColor + 1}/${MONKEY_COLORS.length}`, c.name, 'Press COLOR again for the next one', '#60ff80', c.crack);
   }
-  else if (st === 'waiting') T.show('YOUR ROOM CODE', net.code, net.message.startsWith('Everyone') ? 'Everyone left. Waiting for players...' : `Tell your friends this code. Up to ${MAX_PLAYERS} players.`);
-  else if (st === 'connected') T.show('CONNECTED', net.code, `${net.count} of ${MAX_PLAYERS} players. Press LEAVE to play solo.`);
-  else if (st === 'connecting') T.show(net.isHost ? 'MAKING A ROOM' : 'CALLING...', net.isHost ? '. . .' : typed, net.message, '#ffd060');
-  else if (st === 'error') T.show('CALL A FRIEND', typed, `${net.message}. Check the code and JOIN again.`, '#ff6050');
-  else T.show('CALL A FRIEND', typed, 'Type a friend\'s code + JOIN, or HOST. NAME / COLOR below.', '#60ff80');
+  else if (typedCode) T.show('JOIN A FRIEND', typed, 'Type their 4 letters, then press JOIN.', '#60ff80');
+  else if (st === 'waiting') T.show('YOUR PRIVATE ROOM', net.code, `Friends join with this code (up to ${MAX_PLAYERS}). Or type a friend's code + JOIN.`);
+  else if (st === 'connected' && net.isHost) T.show('YOUR ROOM', net.code, `${net.count} of ${MAX_PLAYERS} players. Type a code + JOIN to go to another room.`);
+  else if (st === 'connected') T.show(`IN ROOM ${net.code}`, `${net.count}/${MAX_PLAYERS}`, 'Press MY ROOM to go back to your own room.');
+  else if (st === 'connecting') T.show(net.isHost ? 'OPENING YOUR ROOM' : 'CALLING...', net.isHost ? '. . .' : typed, net.message, '#ffd060');
+  else if (st === 'error') T.show('NO CONNECTION', typed, net.isHost ? `${net.message}. Trying again soon...` : `${net.message}. Back to your room in a moment.`, '#ff6050');
+  else T.show('YOUR PRIVATE ROOM', '. . .', 'Opening your room...', '#60ff80');
 }
 
 // Host: start a round for everyone waiting in the lobby (you too, if you're there).
@@ -397,8 +416,10 @@ function updateRemotes(dt) {
   for (const r of remotes.values()) updateRemote(r, dt);
 }
 function updateRemote(remote, dt) {
-  // Only draw players in the same place as you (not in solo Extreme Survival).
-  const show = mpOn() && remote.seen && remote.state === gameState && gameState !== 'survival' && gameState !== 'idle' && !remote.dead;
+  // Only draw players in the same place as you (in Extreme Survival: the
+  // same room, and in the hospital only your own crew).
+  const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
+  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && gameState !== 'idle' && !remote.dead;
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
   const lookKey = remote.look === 'monster' ? 'monster' : `survivor:${remote.color}`;
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
@@ -435,7 +456,8 @@ function sendPose(dt, headWorld, yaw) {
     t: 'pose', s: gameState, k: playerLook, c: myColor, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
-    d: myDead ? 1 : 0, o: myOut ? 1 : 0,
+    d: myDead || (gameState === 'survival' && survival.dead) ? 1 : 0, o: myOut ? 1 : 0,
+    sp: gameState === 'survival' ? survival.place : undefined, rid: gameState === 'survival' ? survival.rid : undefined,
   });
 }
 
@@ -541,6 +563,21 @@ const grips = [0, 1].map((i) => {
   rig.add(grip);
   return grip;
 });
+
+// Pointing rays (where the controller points: used to aim the shotgun).
+const rayQuats = [new THREE.Quaternion(), new THREE.Quaternion()];
+const rays = [0, 1].map((i) => {
+  const c = renderer.xr.getController(i);
+  c.addEventListener('connected', (e) => { c.userData.slot = e.data.handedness === 'right' ? 1 : 0; });
+  c.addEventListener('disconnected', () => { c.userData.slot = undefined; });
+  rig.add(c);
+  return c;
+});
+function aimQuat(i) {
+  if (!renderer.xr.isPresenting) return camera.quaternion; // testing outside VR: aim where you look
+  for (const c of rays) if (c.userData.slot === i) return rayQuats[i].copy(c.quaternion);
+  return handQuats[i];
+}
 
 // Player body visuals: dark hands + arms reaching from the shoulders.
 const monsterArmMat = new THREE.MeshLambertMaterial({ color: 0xa6a2ac });
@@ -667,7 +704,18 @@ const survival = TEST_ROOM ? null : new Survival({
   jumpScare(after) { scare.done = false; jumpScare(after); },
   goHub: () => goHub(),
   handRadius: () => loco.cfg.handRadius,
+  // Multiplayer runs (see survival.js): talk to the other players in the room.
+  mp: {
+    on: () => mpOn(),
+    id: () => net.id,
+    send: (m) => net.send(m),
+    name: (id) => remoteName(id),
+    players: () => [...remotes.values()].filter((r) => r.state === 'survival' && !r.dead).map((r) => ({ id: r.id, name: r.name, head: r.head })),
+  },
 });
+for (const t of ['sv_form', 'sv_cancel', 'sv_join', 'sv_unjoin', 'sv_go', 'sv_start', 'sv_m', 'sv_kill', 'sv_hit', 'sv_stun', 'sv_noise', 'sv_shot', 'sv_dead', 'sv_end']) {
+  net.on(t, (m) => survival?.onMessage(m));
+}
 function goSurvival() {
   clearAI();
   gameState = 'survival';
@@ -760,6 +808,7 @@ function killSurvivor(how = 'touch', victim = null) {
     myDead = true;
     beingHeldBy = null;
     killHow = how;
+    leaveMyBody(how);
     jumpScare();
     if (scare.t < 0) deathFade = 1; // (already scared when grabbed)
     loco.velocity.set(0, 0, 0);
@@ -784,6 +833,21 @@ function killSurvivor(how = 'touch', victim = null) {
   } else bot = null; // its body is now in your hands (see grab.carried)
   if (ev.length === 1) hud.announce(['GOT ONE!', `${round.alive} survivor${round.alive === 1 ? '' : 's'} left`], 3, '#ff5040');
   handleEvents(ev);
+}
+
+// Torn apart by a monster player: your own body (torn the same way) stays
+// where you died, so you see it while you watch the rest of the round.
+function leaveMyBody(how) {
+  if (how !== 'head' && how !== 'half') return;
+  const body = makeSurvivor(myColor, SIZE.survivor);
+  body.addTo(scene);
+  const p = loco.rig.clone().add(headLocal);
+  p.y = gore.floorUnder(p);
+  const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+  body.update(0.016, p, _V(-Math.sin(yaw), 0, -Math.cos(yaw)), 0, 'walk');
+  const piece = gore.tear(body, how === 'head' ? 'head' : 'lower');
+  gore.drop(piece, _V((Math.random() - 0.5) * 1.5, 1.2, (Math.random() - 0.5) * 1.5), how === 'head' ? 0.15 : 0.02);
+  gore.drop(body.root, _V(0, 0.3, 0), 0.02);
 }
 
 // You went through the open gate.
@@ -1118,11 +1182,15 @@ function frame(time) {
   if (gameState === 'survival') {
     const out = survival.update({
       dt, t, head: headWorld,
-      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)),
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), quat: aimQuat(i) } : null)),
     });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
 
+  // Lobby toys: balls, hoop, xylophone, punching bag, DO NOT PRESS.
+  if (gameState === 'lobby' && lobbyFun) {
+    lobbyFun.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)), t);
+  }
   // Lobby: vote by poking posters, or leave through the door.
   if (gameState === 'lobby' && lobby.atExit(headWorld)) { pulseBoth(0.5, 100); goHub(); }
   // The vote runs on the host (or on you when solo), even while you wait in
@@ -1266,7 +1334,7 @@ function frame(time) {
 
   sendPose(dt, headWorld, yaw);
   net.tick(dt);
-  if (!wristLines && net.status === 'waiting') wristLines = ['ROOM CODE', net.code];
+  if (!wristLines && (gameState === 'hub' || gameState === 'lobby') && net.code && (net.status === 'waiting' || net.status === 'connected')) wristLines = ['ROOM CODE', net.code];
 
   if (deathFade > 0) { deathFade = Math.max(0, deathFade - dt * 0.35); }
   if (!updateScare(dt)) deathFx.material.opacity = deathFade * 0.85;
@@ -1295,7 +1363,8 @@ window.addEventListener('resize', () => {
 });
 
 // Multiplayer buttons on the page (before ENTER VR).
-document.getElementById('hostBtn')?.addEventListener('click', () => net.host());
+document.getElementById('myRoomBtn')?.addEventListener('click', () => backToMyRoom());
+if (!TEST_ROOM && !params.has('noroom')) net.host(); // open your private room right away
 document.getElementById('joinBtn')?.addEventListener('click', () => {
   const code = document.getElementById('codeIn').value.trim();
   if (code.length === 4) net.join(code);
@@ -1303,4 +1372,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun };

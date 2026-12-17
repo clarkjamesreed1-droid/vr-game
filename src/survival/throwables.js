@@ -5,7 +5,7 @@
 // you can go and pick it up again).
 import * as THREE from '../../lib/three/three.module.js';
 
-export const DAMAGE = { rock: 10, crowbar: 30 };
+export const DAMAGE = { rock: 10, crowbar: 30, noise: 0 };
 const GRAVITY = 9.8;
 const PICK_RADIUS = 0.32;   // how close your hand must be to grab one
 const HIT_SPEED = 2.5;      // m/s: slower than this does no damage
@@ -18,6 +18,8 @@ function materials() {
     rock: new THREE.MeshLambertMaterial({ color: 0x8a867c, emissive: 0x1a1916, flatShading: true }),
     bar: new THREE.MeshLambertMaterial({ color: 0x9a2a1a, emissive: 0x200604 }),
     tip: new THREE.MeshLambertMaterial({ color: 0x4a4a48 }),
+    noise: new THREE.MeshLambertMaterial({ color: 0xe0a020, emissive: 0x2a1800 }),
+    grille: new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
   };
   return mats;
 }
@@ -45,6 +47,20 @@ function crowbarMesh() {
   return g;
 }
 
+// The noise maker: an orange box with a speaker and a light on top.
+function noiseMesh() {
+  const m = materials();
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.09), m.noise));
+  const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 12), m.grille);
+  sp.rotation.x = Math.PI / 2; sp.position.z = 0.047;
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: 0x401000 }));
+  lamp.position.y = 0.055;
+  g.add(sp, lamp);
+  g.userData.lamp = lamp;
+  return g;
+}
+
 export class Throwables {
   constructor(scene) {
     this.scene = scene;
@@ -62,9 +78,9 @@ export class Throwables {
   }
 
   add(kind, pos) {
-    const mesh = kind === 'crowbar' ? crowbarMesh() : rockMesh();
+    const mesh = kind === 'crowbar' ? crowbarMesh() : kind === 'noise' ? noiseMesh() : rockMesh();
     const it = { kind, mesh, pos: pos.clone(), vel: new THREE.Vector3(), spin: new THREE.Vector3(), flying: false, hitDone: true, held: -1 };
-    it.pos.y += kind === 'crowbar' ? 0.03 : 0.07;
+    it.pos.y += kind === 'crowbar' ? 0.03 : kind === 'noise' ? 0.05 : 0.07;
     if (kind === 'crowbar') mesh.rotation.set(Math.PI / 2, Math.random() * 6, 0);
     else mesh.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     mesh.position.copy(it.pos);
@@ -80,7 +96,7 @@ export class Throwables {
   // colliders: [{min, max}] boxes things bounce off.
   // targets: [{ pos: Vector3 (body centre), radius, ref }].
   // Returns hits: [{ ref, damage, kind, point, dir }].
-  update(dt, hands, colliders, targets, { power = 1, haptic = null, onThrow = null } = {}) {
+  update(dt, hands, colliders, targets, { power = 1, haptic = null, onThrow = null, onLand = null } = {}) {
     const hits = [];
     for (let i = 0; i < 2; i++) {
       const h = hands[i];
@@ -113,7 +129,8 @@ export class Throwables {
           it.vel.copy(this.handVel[i]).multiplyScalar(1.15);
           if (it.vel.length() > MAX_SPEED) it.vel.setLength(MAX_SPEED);
           it.flying = true;
-          it.hitDone = false;
+          it.hitDone = it.kind === 'noise'; // the noise maker doesn't hurt
+          it.thrown = true;
           it.spin.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, it.kind === 'crowbar' ? 14 : (Math.random() - 0.5) * 8);
           if (it.vel.length() > HIT_SPEED) { onThrow?.(it); haptic?.(i, 0.25, 30); }
         }
@@ -161,11 +178,13 @@ export class Throwables {
             it.hitDone = true;
             it.vel.set(0, 0, 0);
             if (it.kind === 'crowbar') it.mesh.rotation.x = Math.PI / 2;
+            if (it.thrown) { it.thrown = false; onLand?.(it); }
           }
         }
         if (!it.flying) break;
       }
       if (it.pos.y < -30) { it.flying = false; } // fell out of the world
+      if (!it.flying && it.thrown) { it.thrown = false; onLand?.(it); }
       it.mesh.position.copy(it.pos);
       it.mesh.rotation.x += it.spin.x * dt;
       it.mesh.rotation.y += it.spin.y * dt;

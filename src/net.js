@@ -1,6 +1,7 @@
 // HUSH: multiplayer networking, up to 10 players, peer to peer.
 //
-// One player HOSTS and gets a 4-letter room code; up to 9 others JOIN with it
+// Everyone is always in a room: your own private one (its 4-letter code is
+// made when the game loads, and reused next time if it's free). Up to 9 others JOIN with it
 // (MAX_PLAYERS = 10 including the host). Everyone connects to the host only
 // (WebRTC); the host passes messages on to everyone else. A free public
 // PeerJS server is only used to find each other. Uses lib/peerjs (index.html).
@@ -19,7 +20,7 @@ const BUNDLE_EVERY = 1 / 15;
 function peerOptions() {
   // ?peer=host:port lets automated tests use a local server instead.
   const p = new URLSearchParams(location.search).get('peer');
-  const opts = { debug: 1 };
+  const opts = { debug: 0 }; // problems show up in the status instead
   if (p) {
     const [host, port] = p.split(':');
     Object.assign(opts, { host, port: Number(port) || 9000, path: '/', secure: false });
@@ -102,18 +103,29 @@ export class Net {
     const Peer = window.Peer;
     if (!Peer) return this.setStatus('error', 'Network library did not load');
     this.isHost = true;
-    this.code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+    let saved = '';
+    try { saved = localStorage.getItem('hush.roomCode') || ''; } catch { /* no storage */ }
+    this.code = tries === 0 && /^[A-HJ-NP-Z]{4}$/.test(saved) ? saved
+      : Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
     this.id = this.hostId = PREFIX + this.code;
     this.roster = [this.id];
     this.setStatus('connecting', 'Making a room...');
     const peer = this.peer = new Peer(this.id, peerOptions());
-    peer.on('open', () => this.setStatus('waiting', `Room code: ${this.code}`));
+    peer.on('open', () => {
+      try { localStorage.setItem('hush.roomCode', this.code); } catch { /* no storage */ }
+      this.setStatus('waiting', `Room code: ${this.code}`);
+    });
     peer.on('connection', (c) => this.addGuest(c));
     peer.on('error', (e) => {
       if (e.type === 'unavailable-id' && tries < 5) return this.host(tries + 1); // code taken: new code
       this.setStatus('error', `Network error: ${e.type || e.message}`);
     });
-    peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); });
+    // Lost the matchmaking server (the room still works for players already in):
+    // try again calmly, only if the room had opened.
+    peer.on('disconnected', () => {
+      if (this.peer !== peer || peer.destroyed || !['waiting', 'connected'].includes(this.status)) return;
+      setTimeout(() => { if (this.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 5000);
+    });
   }
 
   // Host: a guest is calling.

@@ -20,13 +20,13 @@
     <h1>HUSH</h1>
     <div>Open this page in your Meta Quest browser and tap <b>ENTER VR</b>.</div>
     <div id="mp">
-      <div><b>Play with friends</b>, up to 10 players (optional, do this before ENTER VR)</div>
+      <div><b>Your private room</b> (up to 10 players). Friends join with this code:</div>
+      <div id="mpStatus" class="big">....</div>
       <div>
-        <button id="hostBtn">HOST</button>
-        or code <input id="codeIn" maxlength="4" placeholder="ABCD" autocomplete="off">
+        Join a friend: <input id="codeIn" maxlength="4" placeholder="ABCD" autocomplete="off">
         <button id="joinBtn">JOIN</button>
+        <button id="myRoomBtn" style="display:none">BACK TO MY ROOM</button>
       </div>
-      <div id="mpStatus">Playing solo</div>
     </div>
   </div>
   <script src="./lib/peerjs/peerjs.min.js"></script>

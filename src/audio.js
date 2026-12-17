@@ -150,6 +150,82 @@ export class Sound {
     n.start(t); o.start(t); o.stop(t + 1.4);
   }
 
+  // Shotgun blast: a loud noise burst with a deep boom, fading out (echo-ish).
+  bang(at = null, vol = 1) {
+    const t = this.ctx.currentTime, sr = this.ctx.sampleRate;
+    const len = Math.floor(sr * 0.9);
+    const buf = this.ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (Math.exp(-i / (sr * 0.05)) + 0.25 * Math.exp(-i / (sr * 0.35)));
+    const n = this.ctx.createBufferSource();
+    n.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, t); lp.frequency.exponentialRampToValueAtTime(300, t + 0.5);
+    const o = this.ctx.createOscillator();
+    o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(35, t + 0.3);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(1.0 * vol, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    const g = this.ctx.createGain();
+    g.gain.value = 1.3 * vol;
+    const out = at ? this.positional(at) : this.listener.getInput();
+    n.connect(lp); lp.connect(g); g.connect(out);
+    o.connect(og); og.connect(out);
+    n.start(t); o.start(t); o.stop(t + 0.4);
+  }
+
+  // Pump-action "chk-chk".
+  pump() {
+    const t = this.ctx.currentTime;
+    for (const [dt, f] of [[0, 1800], [0.16, 1300]]) {
+      const sr = this.ctx.sampleRate, len = Math.floor(sr * 0.05);
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.008));
+      const n = this.ctx.createBufferSource();
+      n.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 3;
+      const g = this.ctx.createGain(); g.gain.value = 1.6;
+      n.connect(bp); bp.connect(g); g.connect(this.listener.getInput());
+      n.start(t + dt);
+    }
+  }
+
+  // A one-off sound placed in the world (for other players' shots).
+  positional(at) {
+    const holder = new THREE.Object3D();
+    holder.position.copy(at);
+    this.scene.add(holder);
+    const p = new THREE.PositionalAudio(this.listener);
+    p.setRefDistance(3);
+    holder.add(p);
+    setTimeout(() => this.scene.remove(holder), 2000);
+    return p.getOutput();
+  }
+
+  // Loud looping alarm beeps on an object (the noise maker). setVolume(0) = quiet.
+  attachBeeper(object3D) {
+    const sr = this.ctx.sampleRate, len = sr; // 1 s loop: three fast chirps
+    const buf = this.ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    for (const start of [0, 0.18, 0.36]) {
+      const a = Math.floor(start * sr), n = Math.floor(0.12 * sr);
+      for (let i = 0; i < n; i++) {
+        const f = 1500 + 900 * (i / n);
+        d[a + i] = Math.sign(Math.sin(2 * Math.PI * f * (i / sr))) * 0.6 * Math.min(1, (n - i) / 400);
+      }
+    }
+    const audio = new THREE.PositionalAudio(this.listener);
+    audio.setBuffer(buf);
+    audio.setLoop(true);
+    audio.setRefDistance(4);
+    audio.setRolloffFactor(1.0);
+    audio.setVolume(0);
+    object3D.add(audio);
+    audio.play();
+    return audio;
+  }
+
   // Wet tearing / squelching when a body is ripped apart.
   rip() {
     const t = this.ctx.currentTime;
