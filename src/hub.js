@@ -7,7 +7,7 @@
 //   hall        x -16..16, z -14..14, 9 m tall
 //   tunnel      x -2..2,   z -30..-14, 4 m tall
 //   modes room  x -9..9,   z -46..-30, 11 m tall, doors on the back wall,
-//               giant blast door (Extreme Survival) on the right wall
+//               giant blast door (Extreme Survival) in the middle of the back wall
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildTerminal } from './terminal.js';
@@ -271,13 +271,13 @@ export function buildHub(scene, portalDefs) {
   box(-RW - T, 0, TZ, -TW, RH, TZ + T, roomWall);                      // front, left of tunnel
   box(TW, 0, TZ, RW + T, RH, TZ + T, roomWall);
   box(-TW, TH, TZ, TW, RH, TZ + T, roomWall);
-  plane(6, 1.1, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), 0, 5.2, RZ + 0.03);
+  plane(4.6, 0.85, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), -6.2, 5.0, RZ + 0.03);
   const roomLight = new THREE.PointLight(0xffd8a0, 2.4, 26);
   roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
   group.add(roomLight);
 
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
-  const doorXs = [0, -4.5, 4.5];
+  const doorXs = [-6.2, 6.2]; // the blast door is in the middle
   const portals = portalDefs.map((def, i) => {
     const x = doorXs[i] ?? 0;
     box(x - 1.3, 0, RZ, x - 1.0, 3.0, RZ + 0.3, yellow, false);
@@ -299,8 +299,9 @@ export function buildHub(scene, portalDefs) {
     plane(2.4, 0.75, signTex('COMING SOON', { fg: '#808080', border: '#444' }), x, 3.8, RZ + 0.05);
   }
 
-  const blast = buildBlastDoor(group, RW, (RZ + TZ) / 2);
-  box(RW - 1.0, 0, blast.z - 3.3, RW, 9.6, blast.z + 3.3, null); // the closed door is solid
+  // Straight ahead as you come out of the tunnel.
+  const blast = buildBlastDoor(group, 0, RZ, 0);
+  box(-3.3, 0, RZ, 3.3, 9.6, RZ + 1.0, null); // the closed door is solid
   blast.collider = colliders[colliders.length - 1];
   blast.colliderHome = { min: blast.collider.min.clone(), max: blast.collider.max.clone() };
 
@@ -329,9 +330,9 @@ export function buildHub(scene, portalDefs) {
       fireLight.intensity = 1.2 + 0.5 * f;
     },
     // Blast door: opens when you come close; walk into the open doorway to go.
-    nearBlastDoor(headWorld) { return Math.hypot(headWorld.x - (O.x + RW), headWorld.z - (O.z + blast.z)) < 7; },
+    nearBlastDoor(headWorld) { return headWorld.z < O.z + TZ - 0.5 && Math.hypot(headWorld.x - O.x, headWorld.z - (O.z + RZ)) < 17; },
     inBlastDoorway(headWorld) {
-      return blast.passable && headWorld.x > O.x + RW - 0.6 && Math.abs(headWorld.z - (O.z + blast.z)) < 2.8 && headWorld.y < O.y + 8;
+      return blast.passable && headWorld.z < O.z + RZ + 0.6 && Math.abs(headWorld.x - O.x) < 2.8 && headWorld.y < O.y + 8;
     },
     // Which portal (if any) is the player's head inside?
     portalAt(headWorld) {
@@ -391,11 +392,11 @@ function doorTex() {
   return t;
 }
 
-function buildBlastDoor(parent, x, z) {
+function buildBlastDoor(parent, x, z, rotY = -Math.PI / 2) {
   const W = 6, H = 9;                       // opening: 3x a normal door (2 x 3 m)
   const root = new THREE.Group();
   root.position.set(x, 0, z);
-  root.rotation.y = -Math.PI / 2;           // local +z faces into the room
+  root.rotation.y = rotY;                   // local +z faces into the room
   parent.add(root);
   const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0, to = root) => {
     const m = new THREE.Mesh(geo, mat);
@@ -481,7 +482,7 @@ function buildBlastDoor(parent, x, z) {
       if (openT >= 0 && openT < 6) { // wheel spins, then the leaf rolls aside
         openT += dt;
         wheel.rotation.z = Math.min(openT, 2) * Math.PI * 1.5;
-        leaf.position.x = openT > 2 ? Math.min(1, (openT - 2) / 3.5) ** 2 * (W + 0.6) : 0;
+        leaf.position.x = openT > 2 ? Math.min(1, (openT - 2) / 3.5) ** 2 * W : 0;
         if (!this.passable && leaf.position.x > W * 0.6) {
           this.passable = true;
           this.collider?.min.set(1e6, 1e6, 1e6); this.collider?.max.set(1e6 + 1, 1e6 + 1, 1e6 + 1);

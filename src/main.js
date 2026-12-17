@@ -29,7 +29,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Extreme Survival - build 19';
+export const BUILD = 'Extreme Survival - build 20';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -524,7 +524,7 @@ function goHub() {
   loco.boxes = hub.colliders; // only bump into what's around you (faster)
   showPlace('hub');
   setFog(10, 48);
-  hud.announce(['HUSH', 'Go down the tunnel to pick a game mode', 'Computer behind you: friends, name, colour'], 5);
+  hud.announce(['HUSH', 'Go down the tunnel: game modes + the BLAST DOOR', 'Computer behind you: friends, name, colour'], 5);
 }
 
 function goLobby() {
