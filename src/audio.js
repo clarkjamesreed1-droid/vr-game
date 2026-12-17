@@ -263,6 +263,48 @@ export class Sound {
   }
 
   // Low growl when the monster is released.
+  // A big gong: low partials with a long ringing decay. vol 0..1.
+  gong(vol = 1) {
+    const t = this.ctx.currentTime;
+    for (const [f, a, d] of [[82, 0.35, 6], [131, 0.2, 5], [197, 0.14, 4], [263, 0.08, 3], [349, 0.05, 2.2], [523, 0.03, 1.4]]) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f * 1.01, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 1.5);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(a * vol, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(this.listener.getInput());
+      o.start(t); o.stop(t + d + 0.1);
+    }
+  }
+
+  // Whoosh of flames (filtered noise).
+  whoosh() {
+    const sr = this.ctx.sampleRate, t = this.ctx.currentTime;
+    const buf = this.ctx.createBuffer(1, sr, sr);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(300, t);
+    f.frequency.linearRampToValueAtTime(1800, t + 0.25);
+    f.frequency.linearRampToValueAtTime(200, t + 1);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1);
+    src.connect(f).connect(g).connect(this.listener.getInput());
+    src.start(t); src.stop(t + 1);
+  }
+
+  // Pins knocked over (a short clatter).
+  clatter(n = 5) {
+    for (let i = 0; i < n; i++) setTimeout(() => this.beep(900 + Math.random() * 900, 0.06, 0.06, 'square'), i * 35 + Math.random() * 30);
+  }
+
   growl() {
     const t = this.ctx.currentTime;
     const o = this.ctx.createOscillator();

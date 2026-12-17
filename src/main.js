@@ -24,15 +24,16 @@ import { Hud } from './hud.js';
 import { Sound } from './audio.js';
 import { buildLobby, LOBBY_ORIGIN } from './lobby.js';
 import { buildLobbyFun } from './lobbyfun.js';
+import { buildHubFun } from './hubfun.js';
 import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
-import { buildHub } from './hub.js';
+import { buildHub, HUB_ORIGIN } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Rip your arms off - build 25';
+export const BUILD = 'Factory toys - build 26';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -107,6 +108,7 @@ loco.setSpawn(randomSpawn());
 
 const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
+const hubFun = hub ? buildHubFun(hub.group, HUB_ORIGIN, hub.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const lobbyFun = lobby ? buildLobbyFun(lobby.group, LOBBY_ORIGIN, lobby.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, allColliders());
 // Solo play: you are the only real player, so there is 1 survivor (you or the AI).
@@ -231,6 +233,7 @@ net.on('pose', (m) => {
   r.seen = true;
 });
 // Voting: the host runs the vote; guests send pokes and show what the host sends.
+net.on('hf', (m) => { if (gameState === 'hub' && hubFun && remotes.get(m.f)?.state === 'hub') hubFun.onMessage(m); });
 net.on('lf', (m) => { if (gameState === 'lobby' && lobbyFun && remotes.get(m.f)?.state === 'lobby') lobbyFun.onMessage(m); });
 net.on('vote', (m) => { if (net.isHost) vote.vote(m.f, m.i); });
 net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done }; });
@@ -1227,6 +1230,8 @@ function frame(time) {
     // The blast door rumbles open when you come close; walk in to go.
     if (hub.nearBlastDoor(headWorld) && !hub.blastDoor.isOpen) { hub.blastDoor.open(); sound.growl(); pulseBoth(0.4, 600); }
     if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
+    // Toys: bowling, gong, bouncy balls, the furnace.
+    hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
   }
 
   // Extreme Survival runs its own flow (station, train, item room, hospital).
@@ -1434,4 +1439,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
