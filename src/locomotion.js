@@ -31,6 +31,7 @@ export const DEFAULTS = {
   releaseDistance: 0.015,  // m, lift hand this far off a surface to let go
   velocityFrames: 6,       // frames averaged for launch velocity
   jumpMultiplier: 1.25,    // launch boost
+  moveBoost: 1,            // each pull moves you this much further (monster speed abilities)
   maxJumpSpeed: 7.5,       // m/s
   maxFallSpeed: 20,        // m/s
   groundFriction: 8,       // how fast body sliding stops when resting on floor
@@ -219,7 +220,12 @@ export class Locomotion {
 
     // 3. Move the body so gripping hands stay where they are, and away from
     //    walls that hands are pushing into.
-    if (n > 0) this.rig.addScaledVector(corr, 1 / n);
+    if (n > 0) {
+      this.rig.addScaledVector(corr, c.moveBoost / n);
+      // With a boost the body moved further than the hand pulled: the grip
+      // points come along, so the hands stay put relative to you.
+      if (c.moveBoost !== 1) for (const h of this.hands) if (h.contact && !h.slippery) { h.anchor.addScaledVector(corr, (c.moveBoost - 1) / n); h.visual.copy(h.anchor); h.last.copy(h.visual); }
+    }
     if (m > 0) this.rig.addScaledVector(push, 1 / m);
     if (n > 0 || m > 0) this.resolveBody(headLocal);
 

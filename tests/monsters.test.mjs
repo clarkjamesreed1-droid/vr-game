@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } };
+const M = await import('../src/monsters.js');
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('  ok -', name); };
+
+test('starts with 0 escapes and the pale monster', () => {
+  assert.equal(M.escapes(), 0);
+  assert.equal(M.mySkin().id, 'pale');
+});
+test('the Bog Hag is locked until 20 escapes', () => {
+  assert.equal(M.selectSkin('hag'), false);
+  assert.equal(M.mySkin().id, 'pale');
+  M.setEscapes(19);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['hag']); // the 20th escape unlocks it
+  assert.equal(M.selectSkin('hag'), true);
+  assert.equal(M.mySkin().id, 'hag');
+  assert.equal(M.mySkin().speed, 1.15);
+});
+test('the Watcher unlocks at 40 and sees in the dark', () => {
+  assert.equal(M.selectSkin('watcher'), false);
+  M.setEscapes(39);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['watcher']);
+  assert.equal(M.selectSkin('watcher'), true);
+  assert.equal(M.mySkin().seeDark, true);
+});
+test('the Hollow unlocks at 60 and can scream', () => {
+  M.setEscapes(59);
+  assert.equal(M.selectSkin('hollow'), false);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['hollow']);
+  assert.equal(M.selectSkin('hollow'), true);
+  assert.equal(M.mySkin().scream, true);
+});
+test('a picked monster that is locked again falls back to the pale one', () => {
+  M.setEscapes(5);
+  assert.equal(M.mySkin().id, 'pale');
+});
+console.log(`${passed} tests passed`);

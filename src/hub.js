@@ -13,6 +13,8 @@ import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildTerminal } from './terminal.js';
 
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
+export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
+export const MONSTER_ROOM = { at: new THREE.Vector3(16.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
 const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
 const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
@@ -132,7 +134,10 @@ export function buildHub(scene, portalDefs) {
   box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
   box(-HW - T, 0, HD, HW + T, HH, HD + T, wallMat);              // front
   box(-HW - T, 0, -HD, -HW, HH, HD, wallMat);                   // left
-  box(HW, 0, -HD, HW + T, HH, HD, wallMat);                     // right
+  // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
+  box(HW, 0, -HD, HW + T, HH, MONSTER_DOOR_Z - 1.1, wallMat);
+  box(HW, 0, MONSTER_DOOR_Z + 1.1, HW + T, HH, HD, wallMat);
+  box(HW, 2.7, MONSTER_DOOR_Z - 1.1, HW + T, HH, MONSTER_DOOR_Z + 1.1, wallMat);
   box(-HW - T, 0, -HD - T, -TW, HH, -HD, wallMat);              // back, left of tunnel
   box(TW, 0, -HD - T, HW + T, HH, -HD, wallMat);                // back, right of tunnel
   box(-TW, TH, -HD - T, TW, HH, -HD, wallMat);                  // above tunnel

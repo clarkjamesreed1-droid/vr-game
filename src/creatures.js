@@ -502,6 +502,7 @@ export function makePaleMonster(size = 1) {
     root,
     radius: 0.6 * size,
     size,
+    head: V(0, 0.66, 0.4),
     update(dt, pos, heading, speed) {
       t += dt * (1.2 + speed * 2.2);
       root.position.copy(pos);
@@ -853,4 +854,600 @@ export function makeLooseArm(ci = 0, size = 1) {
   g.scale.setScalar(size);
   g.userData.color = ci;
   return g;
+}
+
+// ---- Monster skins (Be the Monster) ----------------------------------------
+// Every monster model has the same API as makePaleMonster: root, radius,
+// size, head (head position in model space), update(dt, pos, heading, speed),
+// reach(handsWorld), addTo(scene), removeFrom(scene).
+
+// A big webbed hand: long bony fingers with hooked claws and green skin
+// stretched between them. Fingers point along +Z (forward), palm down.
+function webbedHand(skin, bone, web, scale = 1) {
+  const g = new THREE.Group();
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), skin);
+  palm.scale.set(0.06, 0.022, 0.06);
+  g.add(palm);
+  const tips = [];
+  [-0.75, -0.25, 0.25, 0.75].forEach((a, i) => {
+    const len = [0.2, 0.24, 0.23, 0.19][i];
+    const base = V(a * 0.05, 0, 0.04);
+    const mid = base.clone().add(V(a * 0.07, 0.03, len * 0.55));
+    const tip = base.clone().add(V(a * 0.12, -0.03, len));
+    const f1 = limb(skin, 0.012, 0.009, 5); f1.span(base, mid);
+    const f2 = limb(skin, 0.009, 0.006, 5); f2.span(mid, tip);
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), bone); knuckle.position.copy(mid);
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.06, 5), _clawMat);
+    claw.position.copy(tip).add(V(0, -0.02, 0.015)); claw.rotation.x = Math.PI / 2 + 0.7;
+    g.add(f1, f2, knuckle, claw);
+    tips.push(tip, mid);
+  });
+  // Webbing: triangles between neighbouring fingers.
+  const pos = [];
+  for (let i = 0; i < 3; i++) {
+    const [t0, m0, t1, m1] = [tips[i * 2], tips[i * 2 + 1], tips[i * 2 + 2], tips[i * 2 + 3]];
+    const b = V(0, 0, 0.03);
+    for (const [p, q, r] of [[b, m0, m1], [m0, t0, m1], [m1, t0, t1]]) pos.push(p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z);
+  }
+  const wg = new THREE.BufferGeometry();
+  wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  wg.computeVertexNormals();
+  g.add(new THREE.Mesh(wg, web));
+  g.scale.setScalar(scale);
+  return g;
+}
+
+// Level 2: THE BOG HAG. Hunched, starved, grey-green; a ridge of spikes and
+// bony arches along its back, long wet black hair over a huge bloody grin,
+// big black eyes, long arms ending in huge webbed claws, bent frog legs.
+export function makeBogHag(size = 1) {
+  mats();
+  const sk = realSkin();
+  const skin = new THREE.MeshLambertMaterial({ color: 0x7a8068, bumpMap: sk.bumpMap, bumpScale: 1.5 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x3c4232 });
+  const bone = new THREE.MeshLambertMaterial({ color: 0xc8c4a8 });
+  const web = new THREE.MeshLambertMaterial({ color: 0x5a8a30, emissive: 0x1a2a08, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+  const hairMat = new THREE.MeshLambertMaterial({ color: 0x0c0b0a });
+  const blood = new THREE.MeshPhongMaterial({ color: 0x8a0606, shininess: 90, specular: 0x552222 });
+  const root = new THREE.Group();
+  root.scale.setScalar(size);
+  const body = new THREE.Group();
+  root.add(body);
+  const bodyStatic = new THREE.Group();
+  body.add(bodyStatic);
+  const sphere = new THREE.SphereGeometry(1, 12, 9);
+
+  // Hunched spine: hips (low, back) -> big hump -> shoulders -> neck (forward).
+  const spine = new THREE.CatmullRomCurve3([V(0, 0.5, -0.32), V(0, 0.78, -0.22), V(0, 0.92, -0.02), V(0, 0.86, 0.16), V(0, 0.74, 0.3)]);
+  const fr = (t) => {
+    const p = spine.getPoint(t), tan = spine.getTangent(t).normalize();
+    return { p, tan, back: new THREE.Vector3().crossVectors(tan, V(1, 0, 0)).normalize() };
+  };
+  for (let k = 0; k <= 22; k++) {
+    const t = (k / 22) * 0.9;
+    const { p, tan } = fr(t);
+    const w = t < 0.2 ? 0.1 : t < 0.75 ? 0.15 : 0.12;
+    const seg = new THREE.Mesh(sphere, skin);
+    seg.scale.set(w, 0.09, w * 0.75);
+    seg.position.copy(p);
+    seg.quaternion.setFromUnitVectors(UP, tan);
+    bodyStatic.add(seg);
+  }
+  // Spikes and bony arches all along the back.
+  for (let k = 0; k <= 13; k++) {
+    const t = 0.08 + (k / 13) * 0.75;
+    const { p, back, tan } = fr(t);
+    const tall = 0.05 + Math.sin(t * Math.PI) * 0.07;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.018, tall, 5), bone);
+    spike.position.copy(p).addScaledVector(back, 0.08 + tall / 2);
+    spike.quaternion.setFromUnitVectors(UP, back.clone().addScaledVector(tan, -0.4).normalize());
+    bodyStatic.add(spike);
+    if (k % 2 === 0 && k > 1 && k < 12) { // ridged rib arch over the back
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 4, 12, Math.PI), bone);
+      arch.position.copy(p).addScaledVector(back, 0.0);
+      arch.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(1, 0, 0), back, tan));
+      bodyStatic.add(arch);
+    }
+  }
+  // Sunken belly shadow.
+  const belly = new THREE.Mesh(sphere, dark);
+  belly.scale.set(0.11, 0.06, 0.14); belly.position.set(0, 0.7, -0.05);
+  bodyStatic.add(belly);
+  mergeStatic(bodyStatic);
+
+  // Head: hanging low and forward, grinning.
+  const HEAD = V(0, 0.7, 0.42);
+  const head = new THREE.Group();
+  head.position.copy(HEAD);
+  body.add(head);
+  const neck = limb(skin, 0.045, 0.035);
+  body.add(neck);
+  const skull = new THREE.Mesh(sphere, skin);
+  skull.scale.set(0.11, 0.115, 0.12);
+  skull.position.set(0, 0.03, 0);
+  head.add(skull);
+  for (const x of [-0.05, 0.05]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), _darkMat);
+    eye.position.set(x, 0.04, 0.095);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), _eyeMat);
+    glint.position.set(x + 0.01, 0.052, 0.124);
+    head.add(eye, glint);
+  }
+  // The grin: wide dark mouth, lips, two rows of fangs, blood.
+  const mouth = new THREE.Mesh(sphere, _darkMat);
+  mouth.scale.set(0.085, 0.042, 0.05); mouth.position.set(0, -0.045, 0.088);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.007, 6, 20), blood);
+  lip.scale.set(1.05, 0.48, 1); lip.position.set(0, -0.045, 0.104);
+  head.add(mouth, lip);
+  for (let k = 0; k < 18; k++) {
+    const top = k < 9, i = k % 9, x = (i - 4) * 0.018;
+    const len = 0.022 + (i % 3 === 0 ? 0.015 : 0) + Math.random() * 0.006;
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.005, len, 4), _toothMat);
+    const curve = (x / 0.085) ** 2 * 0.02;
+    tooth.position.set(x, (top ? -0.027 - len / 2 : -0.064 + len / 2) + (top ? curve : -curve), 0.136 - (x / 0.085) ** 2 * 0.05);
+    if (top) tooth.rotation.x = Math.PI;
+    head.add(tooth);
+  }
+  // Blood: drools from the mouth.
+  for (const [x, len] of [[0.03, 0.16], [-0.04, 0.1], [0.005, 0.22]]) {
+    const d = limb(blood, 0.007, 0.003, 5);
+    d.span(V(x, -0.07, 0.115), V(x * 1.2, -0.07 - len, 0.12));
+    head.add(d);
+  }
+  mergeStatic(head);
+  // Long, wet, black hair hanging from the scalp (sways as it moves).
+  const hair = new THREE.Group();
+  hair.position.set(0, 0.1, -0.01);
+  head.add(hair);
+  for (let k = 0; k < 56; k++) {
+    const a = (k / 56) * Math.PI * 2;
+    if (Math.cos(a) > 0.2) continue; // parted around the face
+    const r = 0.118 + Math.random() * 0.015;
+    const len = 0.28 + Math.random() * 0.3 + (Math.cos(a) > -0.3 ? -0.08 : 0);
+    const strand = new THREE.Mesh(new THREE.ConeGeometry(0.01 + Math.random() * 0.008, len, 4), hairMat);
+    const x = Math.sin(a) * r * 1.05, z = Math.cos(a) * r;
+    strand.position.set(x, -len / 2 + 0.03, z);
+    strand.rotation.x = Math.PI - 0.12 * Math.sign(z);
+    strand.rotation.z = -Math.sin(a) * 0.12;
+    hair.add(strand);
+  }
+  // A few strands hanging in front of the face, off to the sides (wet clumps).
+  for (const x of [-0.085, -0.07, 0.07, 0.09]) {
+    const len = 0.25 + Math.random() * 0.15;
+    const strand = new THREE.Mesh(new THREE.ConeGeometry(0.009, len, 4), hairMat);
+    strand.position.set(x, -len / 2 + 0.02, 0.09);
+    strand.rotation.x = Math.PI + 0.1;
+    hair.add(strand);
+  }
+  mergeStatic(hair);
+
+  // Arms: long and thin, elbows up, huge webbed hands.
+  const sh = [-1, 1].map((x) => V(x * 0.15, 0.85, 0.2));
+  const arms = [-1, 1].map((side) => {
+    const upper = limb(skin, 0.035, 0.026), fore = limb(skin, 0.026, 0.02);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), bone);
+    const hand = webbedHand(skin, bone, web, 1.6);
+    root.add(upper, fore, elbow, hand);
+    return { side, upper, fore, elbow, hand };
+  });
+  // Legs: folded like a frog's, behind.
+  const legs = [-1, 1].map((side) => {
+    const thigh = limb(skin, 0.05, 0.035), shin = limb(skin, 0.034, 0.024);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), bone);
+    const foot = webbedHand(skin, bone, web, 1.0);
+    root.add(thigh, shin, knee, foot);
+    return { side, thigh, shin, knee, foot };
+  });
+
+  let t = 0;
+  const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0), hip = V(0, 0, 0), kn = V(0, 0, 0), ft = V(0, 0, 0);
+  const setArm = (A, s, w) => {
+    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.2, 0.22, -0.1));
+    A.upper.span(s, el); A.fore.span(el, w);
+    A.elbow.position.copy(el);
+    A.hand.position.copy(w);
+  };
+  return {
+    root, radius: 0.6 * size, size, head: HEAD,
+    update(dt, pos, heading, speed) {
+      t += dt * (1.3 + speed * 2.6);
+      root.position.copy(pos);
+      if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
+      const moving = Math.min(1, speed / 1.2);
+      body.position.z = Math.sin(t * 2) * 0.05 * moving;
+      body.position.y = Math.abs(Math.sin(t)) * 0.05 * moving;
+      body.scale.y = 1 + Math.sin(t * 1.3) * 0.02;
+      head.rotation.z = Math.sin(t * 0.6) * 0.22;
+      head.rotation.x = Math.sin(t * 0.4) * 0.1;
+      hair.rotation.x = Math.sin(t * 2.1) * 0.08 * (0.3 + moving);
+      hair.rotation.z = Math.sin(t * 1.7) * 0.06;
+      neck.span(V(0, 0.8, 0.24).add(body.position), head.position.clone().add(body.position).add(V(0, 0, -0.06)));
+      for (const A of arms) {
+        const ph = t + (A.side > 0 ? Math.PI : 0);
+        const lift = Math.max(0, Math.cos(ph)) * 0.25 * moving;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        wr.set(A.side * 0.36, 0.03 + lift, 0.3 + ((Math.sin(ph) + 1) / 2) * 0.8 * moving + (1 - moving) * 0.4);
+        setArm(A, shW, wr);
+        A.hand.rotation.set(0.15 - lift, A.side * 0.3, 0);
+      }
+      for (const Lg of legs) {
+        const ph = t + (Lg.side > 0 ? 0 : Math.PI);
+        hip.set(Lg.side * 0.12, 0.5, -0.3).add(body.position);
+        ft.set(Lg.side * 0.26, 0.02 + Math.max(0, Math.sin(ph)) * 0.08 * moving, -0.15 + Math.cos(ph) * 0.15 * moving);
+        kn.set(Lg.side * 0.32, 0.55, -0.05 + Math.cos(ph) * 0.06 * moving); // knees up high, frog-like
+        Lg.thigh.span(hip, kn); Lg.shin.span(kn, ft);
+        Lg.knee.position.copy(kn);
+        Lg.foot.position.copy(ft);
+        Lg.foot.rotation.set(0, Lg.side * 0.4, 0);
+      }
+    },
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const A of arms) {
+        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
+      }
+    },
+    addTo(scene) { scene.add(root); },
+    removeFrom(scene) { scene.remove(root); },
+  };
+}
+
+// Level 3: THE WATCHER. Tall, thin and hunched, covered in dozens of eyes
+// that blink out of step and turn to follow its prey; its mouth is stitched
+// shut. Arms hang down to its knees. (It sees in the dark.)
+export function makeWatcher(size = 1) {
+  mats();
+  const sk = realSkin();
+  const skin = new THREE.MeshLambertMaterial({ color: 0x8c8a96, bumpMap: sk.bumpMap, bumpScale: 1.5 });
+  const bone = new THREE.MeshLambertMaterial({ color: 0xb8b2bc });
+  const lidMat = new THREE.MeshLambertMaterial({ color: 0x6a6672 });
+  const thread = new THREE.MeshLambertMaterial({ color: 0x1a1210 });
+  const veinEye = new THREE.MeshBasicMaterial({ color: 0xf4e8e0, fog: false });
+  const iris = [0x2a2418, 0x5a1010, 0x1a3a2a].map((c) => new THREE.MeshBasicMaterial({ color: c, fog: false }));
+  const root = new THREE.Group();
+  root.scale.setScalar(size);
+  const body = new THREE.Group();
+  root.add(body);
+  const torso = new THREE.Group();
+  body.add(torso);
+  const sphere = new THREE.SphereGeometry(1, 12, 9);
+
+  // Torso: hips up to hunched shoulders.
+  const spine = new THREE.CatmullRomCurve3([V(0, 1.0, -0.05), V(0, 1.2, -0.06), V(0, 1.38, 0.0), V(0, 1.5, 0.1), V(0, 1.53, 0.2)]);
+  for (let k = 0; k <= 16; k++) {
+    const tt = k / 16, p = spine.getPoint(tt);
+    const seg = new THREE.Mesh(sphere, skin);
+    const w = tt < 0.3 ? 0.09 : 0.12 + tt * 0.03;
+    seg.scale.set(w, 0.08, w * 0.6);
+    seg.position.copy(p);
+    seg.quaternion.setFromUnitVectors(UP, spine.getTangent(tt).normalize());
+    torso.add(seg);
+  }
+  // Ribs showing on the chest, vertebrae on the back.
+  for (let k = 0; k < 5; k++) {
+    const p = spine.getPoint(0.45 + k * 0.08);
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.008, 4, 14, Math.PI), bone);
+    rib.position.copy(p); rib.rotation.set(Math.PI / 2 - 0.3, 0, 0); rib.scale.set(1, 0.65, 1);
+    torso.add(rib);
+    const v = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), bone);
+    v.position.copy(p).add(V(0, 0, -0.08));
+    torso.add(v);
+  }
+  mergeStatic(torso);
+
+  // Head: long, hairless, hanging forward of the shoulders.
+  const HEAD = V(0, 1.5, 0.36);
+  const head = new THREE.Group();
+  head.position.copy(HEAD);
+  body.add(head);
+  const neck = limb(skin, 0.04, 0.032);
+  body.add(neck);
+  const skull = new THREE.Mesh(sphere, skin);
+  skull.scale.set(0.105, 0.14, 0.12);
+  skull.position.set(0, 0.03, 0);
+  const jawM = new THREE.Mesh(sphere, skin);
+  jawM.scale.set(0.075, 0.06, 0.08); jawM.position.set(0, -0.08, 0.04);
+  head.add(skull, jawM);
+  // Stitched mouth: a dark seam with crossing stitches.
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.006, 0.01), thread);
+  seam.position.set(0, -0.085, 0.118); head.add(seam);
+  for (let k = 0; k < 6; k++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.035, 0.006), thread);
+    st.position.set(-0.04 + k * 0.016, -0.085, 0.12); st.rotation.z = (k % 2 ? 1 : -1) * 0.5;
+    head.add(st);
+  }
+  mergeStatic(head);
+
+  // Eyes everywhere: on the head, shoulders, chest, arms.
+  const eyes = [];
+  const addEye = (parent, at, normal, r) => {
+    const g = new THREE.Group();
+    g.position.copy(at);
+    g.quaternion.setFromUnitVectors(V(0, 0, 1), normal.clone().normalize());
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), veinEye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(r * 0.45, 8, 6), iris[eyes.length % 3]);
+    pupil.position.z = r * 0.7;
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
+    lid.rotation.x = Math.PI / 2;
+    lid.scale.y = 0.05;
+    g.add(ball, pupil, lid);
+    parent.add(g);
+    eyes.push({ g, pupil, lid, next: Math.random() * 4, blink: 0, r });
+  };
+  // Head: a big cluster on the face and skull.
+  [[-0.045, 0.05, 0.1, 0.026], [0.045, 0.05, 0.1, 0.026], [0, 0.1, 0.09, 0.02], [-0.08, 0.0, 0.07, 0.015], [0.08, 0.0, 0.07, 0.015],
+    [0, 0.0, 0.115, 0.014], [-0.06, 0.11, 0.05, 0.014], [0.06, 0.11, 0.05, 0.014], [0, 0.16, 0.02, 0.016], [-0.09, 0.06, -0.02, 0.012],
+    [0.09, 0.06, -0.02, 0.012], [-0.03, -0.03, 0.105, 0.011], [0.03, -0.03, 0.105, 0.011], [0, 0.1, -0.1, 0.018]]
+    .forEach(([x, y, z, r]) => addEye(head, V(x, y + 0.03, z), V(x, y * 0.5, z).add(V(0, 0, 0.02)), r));
+  // Body eyes.
+  for (let k = 0; k < 16; k++) {
+    const tt = 0.3 + Math.random() * 0.65, p = spine.getPoint(tt);
+    const a = (Math.random() - 0.5) * Math.PI * 1.6 + (k % 4 === 0 ? Math.PI : 0);
+    const n = V(Math.sin(a), 0.1, Math.cos(a));
+    addEye(body, p.clone().add(V(n.x * 0.12, 0, n.z * 0.08)), n, 0.012 + Math.random() * 0.016);
+  }
+
+  // Arms: very long, hanging to the knees; long-fingered claws.
+  const sh = [-1, 1].map((x) => V(x * 0.17, 1.48, 0.14));
+  const arms = [-1, 1].map((side) => {
+    const upper = limb(skin, 0.032, 0.024), fore = limb(skin, 0.024, 0.018);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), bone);
+    const hand = makeClawHand(1.5);
+    mergeStatic(hand);
+    root.add(upper, fore, elbow, hand);
+    // A few eyes along each forearm.
+    const armEyes = [0.3, 0.55, 0.8].map(() => null);
+    return { side, upper, fore, elbow, hand, armEyes };
+  });
+  // Legs: long and thin, digitigrade-ish.
+  const legs = [-1, 1].map((side) => {
+    const thigh = limb(skin, 0.045, 0.03), shin = limb(skin, 0.03, 0.02);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), bone);
+    const foot = new THREE.Mesh(sphere, skin);
+    foot.scale.set(0.04, 0.025, 0.11);
+    root.add(thigh, shin, knee, foot);
+    return { side, thigh, shin, knee, foot };
+  });
+
+  let t = 0;
+  const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0), hip = V(0, 0, 0), kn = V(0, 0, 0), ft = V(0, 0, 0);
+  const setArm = (A, s, w) => {
+    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.08, 0.02, -0.1));
+    A.upper.span(s, el); A.fore.span(el, w);
+    A.elbow.position.copy(el);
+    A.hand.position.copy(w);
+  };
+  return {
+    root, radius: 0.5 * size, size, head: HEAD,
+    update(dt, pos, heading, speed) {
+      t += dt * (1 + speed * 2.2);
+      root.position.copy(pos);
+      if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
+      const moving = Math.min(1, speed / 1.2);
+      body.position.y = Math.abs(Math.sin(t)) * 0.04 * moving - 0.02;
+      body.rotation.z = Math.sin(t) * 0.04 * moving;
+      head.rotation.y = Math.sin(t * 0.35) * 0.5;             // slowly looking around
+      head.rotation.z = Math.sin(t * 0.5) * 0.15 + 0.1;
+      neck.span(V(0, 1.48, 0.18).add(body.position), head.position.clone().add(body.position).add(V(0, -0.06, -0.06)));
+      for (const A of arms) {
+        const ph = t + (A.side > 0 ? 0 : Math.PI);
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        wr.set(A.side * 0.26, 0.55 + Math.max(0, Math.sin(ph)) * 0.06 * moving, 0.25 + Math.sin(ph) * 0.25 * moving);
+        setArm(A, shW, wr);
+        A.hand.rotation.set(1.2, A.side * 0.2, 0);
+      }
+      for (const Lg of legs) {
+        const ph = t + (Lg.side > 0 ? Math.PI : 0);
+        hip.set(Lg.side * 0.09, 1.0, -0.05).add(body.position);
+        ft.set(Lg.side * 0.14, 0.03 + Math.max(0, Math.sin(ph)) * 0.12 * moving, Math.cos(ph) * 0.3 * moving);
+        kn.set(Lg.side * 0.13, 0.52, (hip.z + ft.z) / 2 + 0.14);
+        Lg.thigh.span(hip, kn); Lg.shin.span(kn, ft);
+        Lg.knee.position.copy(kn);
+        Lg.foot.position.copy(ft).add(V(0, 0, 0.06));
+      }
+      // Eyes blink out of step and the pupils twitch.
+      for (const e of eyes) {
+        e.next -= dt;
+        if (e.next <= 0) { e.blink = 0.18; e.next = 1.5 + Math.random() * 5; }
+        if (e.blink > 0) e.blink -= dt;
+        e.lid.scale.y = e.blink > 0 ? 1 : 0.05;
+        if (Math.random() < 0.02) e.pupil.position.set((Math.random() - 0.5) * e.r * 0.6, (Math.random() - 0.5) * e.r * 0.6, e.r * 0.7);
+      }
+    },
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const A of arms) {
+        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
+      }
+    },
+    addTo(scene) { scene.add(root); },
+    removeFrom(scene) { scene.remove(root); },
+  };
+}
+
+// Build a monster by skin id ('pale' | 'hag' | 'watcher' | 'hollow').
+export function makeMonsterModel(id, size = 1) {
+  if (id === 'hag') return makeBogHag(size);
+  if (id === 'watcher') return makeWatcher(size);
+  if (id === 'hollow') return makeHollow(size);
+  return makePaleMonster(size);
+}
+
+// Level 4: THE HOLLOW. A starved, soot-black thing that walks on all fours
+// on long thin limbs, wearing a cracked white skull for a face: huge empty
+// eye holes and a gaping mouth full of fangs.
+export function makeHollow(size = 1) {
+  mats();
+  const sk = realSkin();
+  const skin = new THREE.MeshLambertMaterial({ color: 0x24211f, bumpMap: sk.bumpMap, bumpScale: 2 });
+  const sinew = new THREE.MeshLambertMaterial({ color: 0x3a3430 });
+  const mask = new THREE.MeshLambertMaterial({ color: 0xe8e2d4, bumpMap: sk.bumpMap, bumpScale: 0.6 });
+  const crack = new THREE.MeshBasicMaterial({ color: 0x3a3028 });
+  const throat = new THREE.MeshBasicMaterial({ color: 0x1a0606 });
+  const root = new THREE.Group();
+  root.scale.setScalar(size);
+  const body = new THREE.Group();
+  root.add(body);
+  const torso = new THREE.Group();
+  body.add(torso);
+  const sphere = new THREE.SphereGeometry(1, 12, 9);
+
+  // Body held high, nearly level: hips (back) -> ribcage -> shoulders (front, higher).
+  const spine = new THREE.CatmullRomCurve3([V(0, 0.78, -0.42), V(0, 0.86, -0.2), V(0, 0.92, 0.05), V(0, 0.98, 0.25), V(0, 0.95, 0.38)]);
+  for (let k = 0; k <= 20; k++) {
+    const tt = k / 20, p = spine.getPoint(tt);
+    const w = tt < 0.3 ? 0.09 : tt < 0.75 ? 0.14 : 0.12;
+    const seg = new THREE.Mesh(sphere, skin);
+    seg.scale.set(w, 0.1, w * 0.9);
+    seg.position.copy(p);
+    seg.quaternion.setFromUnitVectors(UP, spine.getTangent(tt).normalize());
+    torso.add(seg);
+  }
+  // Hanging, sunken belly and knobbly spine.
+  const belly = new THREE.Mesh(sphere, sinew);
+  belly.scale.set(0.1, 0.07, 0.16); belly.position.set(0, 0.8, -0.05);
+  torso.add(belly);
+  for (let k = 0; k < 12; k++) {
+    const p = spine.getPoint(0.05 + k * 0.075);
+    const v = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), sinew);
+    v.position.copy(p).add(V(0, 0.09, 0));
+    torso.add(v);
+  }
+  mergeStatic(torso);
+
+  // Skull mask: a big white skull for a face, held up high.
+  const HEAD = V(0, 1.02, 0.55);
+  const head = new THREE.Group();
+  head.position.copy(HEAD);
+  body.add(head);
+  const neck = limb(skin, 0.055, 0.045);
+  body.add(neck);
+  const cranium = new THREE.Mesh(sphere, mask);
+  cranium.scale.set(0.15, 0.15, 0.14); cranium.position.set(0, 0.06, -0.01);
+  const cheeks = new THREE.Mesh(sphere, mask);
+  cheeks.scale.set(0.13, 0.09, 0.11); cheeks.position.set(0, -0.04, 0.03);
+  head.add(cranium, cheeks);
+  for (const x of [-0.06, 0.06]) {
+    const hole = new THREE.Mesh(sphere, _darkMat);
+    hole.scale.set(0.048, 0.055, 0.03); hole.position.set(x, 0.04, 0.125);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 16), mask);
+    rim.scale.set(1, 1.12, 1); rim.position.set(x, 0.04, 0.128);
+    head.add(hole, rim);
+  }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 3), _darkMat);
+  nose.rotation.x = Math.PI; nose.position.set(0, -0.025, 0.14);
+  head.add(nose);
+  // Cracks across the mask.
+  for (const [x, y, rz, len] of [[0.08, 0.13, 0.6, 0.08], [-0.1, 0.1, -0.9, 0.06], [0.03, 0.17, 0.1, 0.05]]) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.004, len, 0.004), crack);
+    c.position.set(x, y, 0.13 - Math.abs(x) * 0.25); c.rotation.z = rz;
+    head.add(c);
+  }
+  mergeStatic(head);
+  // The jaw hangs wide open: dark throat ringed with long fangs.
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.09, 0.05);
+  head.add(jaw);
+  const mouth = new THREE.Mesh(sphere, throat);
+  mouth.scale.set(0.075, 0.11, 0.06); mouth.position.set(0, -0.06, 0.07);
+  const chin = new THREE.Mesh(sphere, mask);
+  chin.scale.set(0.085, 0.03, 0.06); chin.position.set(0, -0.17, 0.06);
+  jaw.add(mouth, chin);
+  for (const side of [-1, 1]) { const j = limb(mask, 0.014, 0.012, 5); j.span(V(side * 0.09, 0.02, 0.0), V(side * 0.07, -0.16, 0.06)); jaw.add(j); }
+  for (let k = 0; k < 20; k++) {
+    const top = k < 10, i = k % 10;
+    const a = ((i + 0.5) / 10) * Math.PI;           // around the mouth opening
+    const x = Math.cos(a) * 0.07, z = 0.105 + Math.sin(a) * 0.02;
+    const len = 0.035 + (i === 2 || i === 7 ? 0.025 : 0) + Math.random() * 0.01;
+    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.006, len, 4), _toothMat);
+    fang.position.set(x, top ? 0.03 - len / 2 : -0.155 + len / 2, z);
+    if (top) fang.rotation.x = Math.PI;
+    jaw.add(fang);
+  }
+  mergeStatic(jaw);
+
+  // Four long, thin limbs with big clawed hands and feet.
+  const sh = [-1, 1].map((x) => V(x * 0.15, 0.95, 0.32));
+  const arms = [-1, 1].map((side) => {
+    const upper = limb(skin, 0.04, 0.03), fore = limb(skin, 0.03, 0.024);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), sinew);
+    const hand = makeClawHand(1.9);
+    mergeStatic(hand);
+    root.add(upper, fore, elbow, hand);
+    return { side, upper, fore, elbow, hand };
+  });
+  const legs = [-1, 1].map((side) => {
+    const thigh = limb(skin, 0.05, 0.035), shin = limb(skin, 0.034, 0.024);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), sinew);
+    const foot = makeClawHand(1.4);
+    mergeStatic(foot);
+    root.add(thigh, shin, knee, foot);
+    return { side, thigh, shin, knee, foot };
+  });
+
+  let t = 0, scream = 0;
+  const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0), hip = V(0, 0, 0), kn = V(0, 0, 0), ft = V(0, 0, 0);
+  const setArm = (A, s, w) => {
+    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.18, 0.12, -0.05));
+    A.upper.span(s, el); A.fore.span(el, w);
+    A.elbow.position.copy(el);
+    A.hand.position.copy(w);
+  };
+  return {
+    root, radius: 0.6 * size, size, head: HEAD,
+    // Throw the head back and scream (the scream-stun ability).
+    scream() { scream = 1.2; },
+    update(dt, pos, heading, speed) {
+      t += dt * (1.2 + speed * 2.4);
+      root.position.copy(pos);
+      if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
+      const moving = Math.min(1, speed / 1.2);
+      scream = Math.max(0, scream - dt);
+      const s = Math.min(1, scream * 3);
+      body.position.y = Math.abs(Math.sin(t)) * 0.04 * moving;
+      body.position.z = Math.sin(t * 2) * 0.04 * moving;
+      head.rotation.x = -0.15 + Math.sin(t * 0.5) * 0.06 - s * 0.5 + (s > 0 ? (Math.random() - 0.5) * 0.08 : 0);
+      head.rotation.z = Math.sin(t * 0.37) * 0.25 * (1 - s) + (Math.random() < 0.015 ? 0.4 : 0); // sudden twitches
+      jaw.rotation.x = 0.15 + Math.max(0, Math.sin(t * 0.8)) * 0.1 + s * 0.45;
+      neck.span(V(0, 0.95, 0.36).add(body.position), head.position.clone().add(body.position).add(V(0, -0.05, -0.08)));
+      for (const A of arms) {
+        const ph = t + (A.side > 0 ? Math.PI : 0);
+        const lift = Math.max(0, Math.cos(ph)) * 0.22 * moving;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        wr.set(A.side * 0.42, 0.03 + lift, 0.55 + Math.sin(ph) * 0.35 * moving);
+        setArm(A, shW, wr);
+        A.hand.rotation.set(0.25 - lift, Math.PI + A.side * 0.3, 0);
+      }
+      for (const Lg of legs) {
+        const ph = t + (Lg.side > 0 ? 0 : Math.PI);
+        hip.set(Lg.side * 0.12, 0.78, -0.42).add(body.position);
+        ft.set(Lg.side * 0.3, 0.02 + Math.max(0, Math.sin(ph)) * 0.1 * moving, -0.6 + Math.cos(ph) * 0.3 * moving);
+        kn.set(Lg.side * 0.28, 0.6, (hip.z + ft.z) / 2 + 0.22);
+        Lg.thigh.span(hip, kn); Lg.shin.span(kn, ft);
+        Lg.knee.position.copy(kn);
+        Lg.foot.position.copy(ft);
+        Lg.foot.rotation.set(0.2, Math.PI + Lg.side * 0.3, 0);
+      }
+    },
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const A of arms) {
+        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
+        setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
+      }
+    },
+    addTo(scene) { scene.add(root); },
+    removeFrom(scene) { scene.remove(root); },
+  };
 }

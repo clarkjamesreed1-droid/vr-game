@@ -5,6 +5,8 @@ import * as THREE from '../lib/three/three.module.js';
 import { buildTerminal } from './terminal.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
+export const MONSTER_DOOR_Z = -5; // doorway in the west wall
+export const MONSTER_ROOM = { at: new THREE.Vector3(-8.3, 0, MONSTER_DOOR_Z), rotY: -Math.PI / 2 };
 const HALF = 8;       // room is 16 x 16 m (4x the floor of the first lobby)
 const HEIGHT = 4.5;
 const T = 0.3;        // wall thickness
@@ -168,7 +170,10 @@ export function buildLobby(scene) {
   box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x8c8460 }));
   box(-HALF - T, 0, -HALF - T, HALF + T, HEIGHT, -HALF, wallMat); // poster wall (north)
   box(-HALF - T, 0, HALF, HALF + T, HEIGHT, HALF + T, wallMat);
-  box(-HALF - T, 0, -HALF, -HALF, HEIGHT, HALF, wallMat);
+  // West wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
+  box(-HALF - T, 0, -HALF, -HALF, HEIGHT, MONSTER_DOOR_Z - 1.1, wallMat);
+  box(-HALF - T, 0, MONSTER_DOOR_Z + 1.1, -HALF, HEIGHT, HALF, wallMat);
+  box(-HALF - T, 2.7, MONSTER_DOOR_Z - 1.1, -HALF, HEIGHT, MONSTER_DOOR_Z + 1.1, wallMat);
   box(HALF, 0, -HALF, HALF + T, HEIGHT, HALF, wallMat);
 
   // A single bare bulb.

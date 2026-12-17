@@ -77,3 +77,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Bodies:** each client keeps its own copy of a dead survivor's body; pulling an arm off broadcasts `barm` so every copy loses that arm.
 - **3-second holds** for rip / put on / give / pull off, with haptics building up and a countdown on the wrist.
 
+## Build 30
+- **Monster ladder, not per-monster levels** (the user's choice): each level is a different monster with one ability; escapes as a survivor unlock them (20/40/60). Escapes and the pick live in localStorage, so they're per headset.
+- **Speed boost = moveBoost in locomotion:** a gripping pull moves the body `moveBoost` times as far, and the grip anchors move along so the hands stay planted (no drift back). Launches inherit it through the velocity history.
+- **Lights-out immunity is local:** the round still has a blackout (survivors see markers), but the Watcher's own world lights stay on.
+- **Scream** is broadcast with the monster's head position; each survivor checks their own distance and freezes themselves (reusing frozenAt).
+- The user also showed a picture of a well-known film character for level 3; it was declined (copyrighted character) and replaced by an original monster, The Watcher.
+

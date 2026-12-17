@@ -22,18 +22,20 @@ import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
 import { Sound } from './audio.js';
-import { buildLobby, LOBBY_ORIGIN } from './lobby.js';
+import { buildLobby, LOBBY_ORIGIN, MONSTER_ROOM as LOBBY_MONSTER_ROOM } from './lobby.js';
+import { buildMonsterRoom } from './monsterroom.js';
+import { MONSTER_SKINS, skinById, escapes, addEscape, setEscapes, mySkin, selectSkin, isUnlocked } from './monsters.js';
 import { buildLobbyFun } from './lobbyfun.js';
 import { buildHubFun } from './hubfun.js';
 import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
-import { buildHub, HUB_ORIGIN } from './hub.js';
+import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM } from './hub.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
-import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
+import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Backrooms junk - build 29';
+export const BUILD = 'Monster select - build 30';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -108,6 +110,13 @@ loco.setSpawn(randomSpawn());
 
 const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
+// MONSTER SELECT rooms, off the hub and off the Be the Monster lobby.
+const monsterRooms = TEST_ROOM ? [] : [
+  { place: 'hub', room: buildMonsterRoom(hub.group, HUB_ORIGIN, hub.colliders, HUB_MONSTER_ROOM) },
+  { place: 'lobby', room: buildMonsterRoom(lobby.group, LOBBY_ORIGIN, lobby.colliders, LOBBY_MONSTER_ROOM) },
+];
+function refreshMonsterRooms() { for (const { room } of monsterRooms) room.refresh(escapes(), mySkin().id); }
+refreshMonsterRooms();
 const hubFun = hub ? buildHubFun(hub.group, HUB_ORIGIN, hub.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const lobbyFun = lobby ? buildLobbyFun(lobby.group, LOBBY_ORIGIN, lobby.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, allColliders());
@@ -221,6 +230,7 @@ net.on('pose', (m) => {
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
   if (m.s === 'round' || m.s === 'survival') { r.dead = !!m.d; r.out = !!m.o; }
   r.sp = m.sp; r.rid = m.rid;
+  r.skin = skinById(m.ms).id;
   r.arms = Array.isArray(m.ar) ? m.ar.map((c) => (c >= 0 ? colorIndex(c) : -1)) : null;
   r.head.fromArray(m.h);
   r.hands = m.a.map((a, i) => (a ? r.handV[i].fromArray(a) : null));
@@ -248,6 +258,31 @@ net.on('start', (m) => {
 });
 // Round events from other players (only from players in this round).
 const inMyRound = (m) => gameState === 'round' && roundPlayers?.has(m.f);
+// The Hollow (level 4) screamed: survivors close by freeze for a moment.
+const SCREAM_RANGE = 8, SCREAM_STUN = 2, SCREAM_COOLDOWN = 30;
+let stunT = 0, screamCooldown = 0, screamLatch = false;
+net.on('scream', (m) => {
+  if (!inMyRound(m)) return;
+  remotes.get(m.f)?.model?.scream?.();
+  sound.scream();
+  if (role !== 'survivor' || myDead || myOut) return;
+  const head = loco.rig.clone().add(headLocal);
+  if (head.distanceTo(_V(...m.p)) < SCREAM_RANGE) frozenByScream();
+});
+function frozenByScream() {
+  stunT = SCREAM_STUN;
+  frozenAt = loco.rig.clone();
+  loco.velocity.set(0, 0, 0);
+  pulseBoth(1, 600);
+  hud.announce(['THE SCREAM FROZE YOU', "You can't move!"], SCREAM_STUN, '#ff3030');
+}
+function doScream(headWorld) {
+  screamCooldown = SCREAM_COOLDOWN;
+  sound.scream();
+  pulseBoth(1, 400);
+  if (mpOn() && roundPlayers) net.send({ t: 'scream', p: _arr(headWorld) });
+  if (bot && bot.ai.pos.distanceTo(headWorld) < SCREAM_RANGE + 1) bot.stun = Math.max(bot.stun, SCREAM_STUN);
+}
 for (const type of ['la', 'arm', 'barm']) {
   net.on(type, (m) => {
     if (!inMyRound(m)) return;
@@ -275,6 +310,7 @@ net.on('grabbed', (m) => {
   if (m.v === net.id) {
     if (role !== 'survivor' || myDead || myOut) return;
     beingHeldBy = m.f;
+    scareSkin = remotes.get(m.f)?.skin || 'pale';
     jumpScare();
   } else getRemote(m.v).heldBy = m.f;
 });
@@ -287,6 +323,7 @@ net.on('killed', (m) => {
   if (m.v === net.id) {
     if (role !== 'survivor') return;
     beingHeldBy = null;
+    scareSkin = remotes.get(m.f)?.skin || 'pale';
     killSurvivor(m.how);
     return;
   }
@@ -425,7 +462,7 @@ function makeNameTag() {
   scene.add(sprite);
   return sprite;
 }
-const _fwd = new THREE.Vector3(), _rootPos = new THREE.Vector3();
+const _fwd = new THREE.Vector3(), _rootPos = new THREE.Vector3(), _off = new THREE.Vector3();
 function updateRemotes(dt) {
   for (const r of remotes.values()) updateRemote(r, dt);
 }
@@ -435,13 +472,13 @@ function updateRemote(remote, dt) {
   const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
   const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && gameState !== 'idle' && !remote.dead;
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
-  const lookKey = remote.look === 'monster' ? 'monster' : `survivor:${remote.color}`;
+  const lookKey = remote.look === 'monster' ? `monster:${remote.skin || 'pale'}` : `survivor:${remote.color}`;
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show;
   if (!show) return;
   if (!remote.model) {
-    remote.model = remote.look === 'monster' ? makePaleMonster(SIZE.monster) : makeSurvivor(remote.color, SIZE.survivor);
+    remote.model = remote.look === 'monster' ? makeMonsterModel(remote.skin || 'pale', SIZE.monster) : makeSurvivor(remote.color, SIZE.survivor);
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
@@ -451,7 +488,7 @@ function updateRemote(remote, dt) {
   remote.shownHead.lerp(remote.head, k);
   const hands = remote.hands.map((h, i) => (h ? remote.shownHands[i].lerp(h, k) : null));
   _fwd.set(-Math.sin(remote.yaw), 0, -Math.cos(remote.yaw));
-  const off = remote.look === 'monster' ? PALE_HEAD : MONKEY_HEAD;
+  const off = remote.look === 'monster' ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(SIZE.monster) : MONKEY_HEAD;
   _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
@@ -475,7 +512,7 @@ function sendPose(dt, headWorld, yaw) {
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) ? 1 : 0, o: myOut ? 1 : 0,
-    ar: gameState === 'round' ? arms.mine : undefined,
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id,
     sp: gameState === 'survival' ? survival.place : undefined, rid: gameState === 'survival' ? survival.rid : undefined,
   });
 }
@@ -503,15 +540,18 @@ const arms = new Arms({
 // strobing light and a loud, high-pitched scream, then cut to black.
 // Built up front (hidden) so it doesn't stutter when it happens.
 const SCARE_TIME = 1.8;
-const scare = { t: -1, done: false, after: null, model: TEST_ROOM ? null : makePaleMonster(1) };
+const scare = { t: -1, done: false, after: null, model: TEST_ROOM ? null : makePaleMonster(1), models: {} };
 const scareLight = new THREE.PointLight(0xffffff, 0, 3);
 scareLight.position.set(0, 0.25, 0.1);
 camera.add(scareLight);
-if (scare.model) { scare.model.root.visible = false; camera.add(scare.model.root); }
+if (scare.model) { scare.model.root.visible = false; camera.add(scare.model.root); scare.models.pale = scare.model; }
+let scareSkin = 'pale'; // the monster that got you (its face is the jump scare)
 const _scarePos = new THREE.Vector3(), _scareHead = new THREE.Vector3(0, 0, 1); // facing you
 const _claw = [new THREE.Vector3(), new THREE.Vector3()];
 function jumpScare(after = null) {
   if (!scare.model || scare.t >= 0 || scare.done) { after?.(); return; }
+  if (!scare.models[scareSkin]) { const m = makeMonsterModel(scareSkin, 1); m.root.visible = false; camera.add(m.root); scare.models[scareSkin] = m; }
+  scare.model = scare.models[scareSkin];
   scare.after = after;
   scare.done = true; // once per round
   scare.t = 0;
@@ -527,7 +567,7 @@ function updateScare(dt) {
   const d = t < 0.15 ? 1.7 - 1.3 * (t / 0.15) ** 2 : 0.4 + Math.sin(t * 11) * 0.03;
   const shake = t > 0.1 && t < 1.45 ? 0.04 : 0.005;
   // Root placed so the monster's eyes are right in front of yours.
-  _scarePos.set((Math.random() - 0.5) * shake, -0.68 + (Math.random() - 0.5) * shake, -d - 0.4);
+  _scarePos.set((Math.random() - 0.5) * shake, -(m.head?.y ?? 0.68) - 0.02 + (Math.random() - 0.5) * shake, -d - (m.head?.z ?? 0.4));
   hud.banner.visible = false;
   m.update(dt * 4, _scarePos, _scareHead, 3);
   m.root.rotation.z = (Math.random() - 0.5) * shake * 4;
@@ -628,6 +668,23 @@ const armMeshes = [0, 1].map(() => {
 function myShoulder(i, headWorld, yaw) {
   return new THREE.Vector3(i === 0 ? -0.18 : 0.18, -0.28, 0).multiplyScalar(playerSize).applyAxisAngle(up, yaw).add(headWorld);
 }
+// MONSTER SELECT: press a pedestal's button to pick that monster.
+function updateMonsterRoom(place, dt, t) {
+  const r = monsterRooms.find((m) => m.place === place)?.room;
+  if (!r) return;
+  const p = r.update(dt, [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)), t);
+  if (!p) return;
+  if (selectSkin(p.skin.id)) {
+    refreshMonsterRooms();
+    sound.chime(); sound.growl();
+    pulse(p.hand, 0.8, 120);
+    hud.announce([`LEVEL ${p.skin.level}: ${p.skin.name}`, p.skin.ability, 'You\'ll be this monster in Be the Monster'], 4, '#ff5040');
+  } else {
+    sound.beep(140, 0.3, 0.2, 'sawtooth');
+    pulse(p.hand, 0.3, 300);
+    hud.announce(['LOCKED', `Escape ${p.skin.need} times to unlock`, `You have escaped ${escapes()} times`], 3, '#ff3030');
+  }
+}
 function pulse(slot, strength, ms) {
   const act = sources[slot]?.gamepad?.hapticActuators?.[0];
   if (act?.pulse) act.pulse(Math.min(1, strength), ms);
@@ -643,6 +700,8 @@ const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
+  stunT = 0; screamCooldown = 0;
+  scareSkin = 'pale';
   arms.reset(myColor);
   for (const m of monsters) { m.skitter?.stop(); m.model.removeFrom(scene); }
   monsters = [];
@@ -657,7 +716,7 @@ function clearAI() {
   myDead = myOut = false;
   scare.done = false;
   for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
-  world.setBlackout?.(false);
+  world.setBlackout?.(false); blackoutNow = false;
   for (const r of remotes.values()) {
     r.dead = r.held = r.out = false; r.heldBy = null;
     if (r.model && !r.model.root.parent) r.model = null; // was torn apart and cleaned up
@@ -688,6 +747,7 @@ function setPlayerLook(r) {
   loco.cfg.bodyRadius = 0.16 * s;
   handMeshes.forEach((h) => h.scale.setScalar(1.25 * s));
   clawHands.forEach((h) => h.scale.setScalar(1.15 * s));
+  loco.cfg.moveBoost = r === 'monster' ? mySkin().speed : 1;
   applyMyArms();
 }
 // Your arms can be other colours (an arm someone gave you, see arms.js).
@@ -750,7 +810,7 @@ const survival = TEST_ROOM ? null : new Survival({
   world: worlds.hospital, grid: grids.hospital,
   setFog,
   useHospital(on) { useMap(on ? 'hospital' : null); if (on) world.setMode('normal'); },
-  jumpScare(after) { scare.done = false; jumpScare(after); },
+  jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); },
   goHub: () => goHub(),
   handRadius: () => loco.cfg.handRadius,
   // Multiplayer runs (see survival.js): talk to the other players in the room.
@@ -909,6 +969,10 @@ function iEscaped() {
   if (!ev.length) return;
   myOut = true;
   if (mpOn() && roundPlayers) net.send({ t: 'escaped' });
+  // Count it: escapes unlock new monsters.
+  const unlocked = addEscape();
+  refreshMonsterRooms();
+  if (unlocked.length) setTimeout(() => hud.announce(['NEW MONSTER UNLOCKED!', `LEVEL ${unlocked[0].level}: ${unlocked[0].name}`, unlocked[0].ability], 6, '#ff5040'), 5200);
   if (!ev.some((e) => e.type === 'won')) hud.announce(['YOU ESCAPED!', `Waiting for ${round.alive} more...`], 5, '#60ff80');
   handleEvents(ev);
 }
@@ -1111,15 +1175,19 @@ function markerSprite(kind) {
 }
 const markers = { monster: [...Array(MAX_PLAYERS)].map(() => markerSprite('monster')), survivor: [...Array(MAX_PLAYERS)].map(() => markerSprite('survivor')) };
 const _mk = new THREE.Vector3();
+let blackoutNow = false;
 function updateBlackout(t, live) {
   const elapsed = ROUND_SECONDS - round.timeLeft;
   const dark = gameState === 'round' && live && elapsed >= BLACKOUT_EVERY && (elapsed % BLACKOUT_EVERY) < BLACKOUT_LEN;
-  if (dark !== world.blackout) {
-    world.setBlackout(dark);
+  // The Watcher (level 3) is immune to lights out: the lights stay on for you.
+  const immune = role === 'monster' && mySkin().seeDark;
+  if (dark !== blackoutNow) {
+    blackoutNow = dark;
+    world.setBlackout(dark && !immune);
     if (dark) {
       sound.beep(90, 0.8, 0.25);
       pulseBoth(0.6, 200);
-      hud.announce(role === 'monster' ? ['LIGHTS OUT', 'You can see the survivors...'] : ['LIGHTS OUT', 'The monster can see you... and you can see it'], 3, '#ff3030');
+      hud.announce(role === 'monster' ? ['LIGHTS OUT', immune ? 'Not for you: you see in the dark' : 'You can see the survivors...'] : ['LIGHTS OUT', 'The monster can see you... and you can see it'], 3, '#ff3030');
     } else sound.beep(600, 0.15, 0.1);
   }
   // Who to mark: the other side.
@@ -1231,6 +1299,7 @@ function frame(time) {
     if (hub.nearBlastDoor(headWorld) && !hub.blastDoor.isOpen) { hub.blastDoor.open(); sound.growl(); pulseBoth(0.4, 600); }
     if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
     // Toys: bowling, gong, bouncy balls, the furnace.
+    updateMonsterRoom('hub', dt, t);
     hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
   }
 
@@ -1243,6 +1312,7 @@ function frame(time) {
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
 
+  if (gameState === 'lobby') updateMonsterRoom('lobby', dt, t);
   // Lobby toys: balls, hoop, xylophone, punching bag, DO NOT PRESS.
   if (gameState === 'lobby' && lobbyFun) {
     lobbyFun.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)), t);
@@ -1345,6 +1415,13 @@ function frame(time) {
       bot?.model.update(dt, bot.ai.pos, bot.ai.heading, bot.ai.moving, bot.held ? 'held' : busy ? 'collect' : 'walk');
     }
     if (role === 'monster') updateGrab(dt, loose, headWorld);
+    // Frozen by a scream: let go after a moment.
+    if (stunT > 0 && (stunT -= dt) <= 0) frozenAt = null;
+    // The Hollow's scream: A or X.
+    screamCooldown = Math.max(0, screamCooldown - dt);
+    const screamBtn = pressed(0, BTN.ax) || pressed(1, BTN.ax);
+    if (role === 'monster' && mySkin().scream && loose && screamBtn && !screamLatch && screamCooldown <= 0) doScream(headWorld);
+    screamLatch = screamBtn;
     gore.update(dt);
 
     const playing = role === 'survivor' && !myDead && !myOut;
@@ -1356,7 +1433,10 @@ function frame(time) {
     if (round.state === 'escape' && playing && world.gate.isPast(headWorld)) iEscaped();
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
-    else if (role === 'monster' && live) { wristLines = [round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
+    else if (role === 'monster' && live) {
+      const scr = mySkin().scream ? (screamCooldown > 0 ? `  ·  SCREAM ${Math.ceil(screamCooldown)}s` : '  ·  SCREAM: A/X') : '';
+      wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
+    }
     else if (myDead && live) { wristLines = ['DEAD - WATCHING', `${round.alive} alive · ${formatTime(round.timeLeft)}`]; wristColor = '#ff6050'; }
     else if (myOut && live) { wristLines = ['ESCAPED!', `${round.alive} still inside`]; wristColor = '#60ff80'; }
     else if (round.state === 'collect') wristLines = [`SCROLLS ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
@@ -1439,4 +1519,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
