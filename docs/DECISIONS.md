@@ -95,3 +95,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 32
 - **Lurker teleport** picks a random walkable, non-stair cell (any floor, not past the exit gate) at least 10 m from the Lurker and 5 m from every survivor (else the farthest-from-survivors cell that is 10 m away). Name "The Lurker" chosen by Claude (none given).
 - Remote players **snap** (no lerp) when their head jumps more than 4 m or after a `tp` message, so teleports don't look like a slide across the map.
+
+## Build 34
+- **Web targeting ("no need to aim")**: nearest survivor within 14 m, inside a 40-degree cone of where the Weaver is looking, with a clear line through walkable cells. A miss costs only a 1 s cooldown. Trap = 5 s freeze (frozenByScream with a time), name "The Weaver" chosen by Claude (none given).
+- The Monster Select room's width is computed from the number of monsters.

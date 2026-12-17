@@ -12,12 +12,12 @@ import * as THREE from '../lib/three/three.module.js';
 import { MONSTER_SKINS, isUnlocked } from './monsters.js';
 import { makeMonsterModel } from './creatures.js';
 
-const HW = 8.2, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
-const PED_Z = 4.4, BTN_Z = 3.45, BTN_Y = 1.0;
 const SLOT_GAP = 2.3;
+const HW = ((MONSTER_SKINS.length - 1) / 2) * SLOT_GAP + 1.6, DEPTH = 6.5, H = 4.2, T = 0.2, DOOR = 1.1, DOOR_H = 2.7;
+const PED_Z = 4.4, BTN_Z = 3.45, BTN_Y = 1.0;
 // Level 1 on your left as you walk in, one pedestal per monster.
 const SLOT_X = MONSTER_SKINS.map((_, i) => ((MONSTER_SKINS.length - 1) / 2 - i) * SLOT_GAP);
-const MODEL_SIZE = { watcher: 0.68, screecher: 0.72, lurker: 0.66 };
+const MODEL_SIZE = { watcher: 0.68, screecher: 0.72, lurker: 0.66, weaver: 0.5 };
 
 function canvasPlane(w, h, px = 512) {
   const c = document.createElement('canvas');

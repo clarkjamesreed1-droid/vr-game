@@ -1283,6 +1283,7 @@ export function makeMonsterModel(id, size = 1) {
   if (id === 'shade') return makeShade(size);
   if (id === 'screecher') return makeScreecher(size);
   if (id === 'lurker') return makeLurker(size);
+  if (id === 'weaver') return makeWeaver(size);
   return makePaleMonster(size);
 }
 
@@ -1938,6 +1939,174 @@ export function makeLurker(size = 1) {
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
+      }
+    },
+    addTo(scene) { scene.add(root); },
+    removeFrom(scene) { scene.remove(root); },
+  };
+}
+
+// Level 8: THE WEAVER. A spider the size of a car: a dark, bristly body on
+// eight long jointed legs, and a skull-like face with a cluster of glowing
+// red eyes over a gaping mouth crammed with fangs. (Web: it spits a web that
+// sticks a survivor in front of it to the spot.)
+let _hairTex;
+function hairTex() {
+  if (_hairTex) return _hairTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2a2018'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const v = Math.random();
+    g.strokeStyle = v < 0.5 ? `rgba(10,6,4,${0.3 + Math.random() * 0.4})` : `rgba(90,70,50,${Math.random() * 0.35})`;
+    g.lineWidth = 1;
+    const x = Math.random() * 128, y = Math.random() * 128;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 4, y + 4 + Math.random() * 6); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  _hairTex = t;
+  return t;
+}
+export function makeWeaver(size = 1) {
+  mats();
+  const hair = hairTex();
+  const skin = new THREE.MeshLambertMaterial({ color: 0xffffff, map: hair, bumpMap: hair, bumpScale: 3 });
+  const joint = new THREE.MeshLambertMaterial({ color: 0x1a120c });
+  const face = new THREE.MeshLambertMaterial({ color: 0x4a2620, bumpMap: hair, bumpScale: 2 });
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false });
+  const glowRim = new THREE.MeshBasicMaterial({ color: 0x5a0a06, fog: false });
+  const throat = new THREE.MeshBasicMaterial({ color: 0x2a0406 });
+  const gum = new THREE.MeshLambertMaterial({ color: 0x6a1a1a });
+  const fangMat = new THREE.MeshLambertMaterial({ color: 0xe8e0c8 });
+  const root = new THREE.Group();
+  root.scale.setScalar(size);
+  const body = new THREE.Group();
+  root.add(body);
+  const sphere = new THREE.SphereGeometry(1, 14, 10);
+
+  // Body: front part (legs attach here) and a big bristly abdomen behind.
+  const torso = new THREE.Group();
+  body.add(torso);
+  const thorax = new THREE.Mesh(sphere, skin);
+  thorax.scale.set(0.3, 0.2, 0.34); thorax.position.set(0, 1.08, 0.08);
+  const waist = new THREE.Mesh(sphere, skin);
+  waist.scale.set(0.12, 0.1, 0.14); waist.position.set(0, 1.12, -0.28);
+  const abdomen = new THREE.Mesh(sphere, skin);
+  abdomen.scale.set(0.46, 0.4, 0.56); abdomen.position.set(0, 1.28, -0.78); abdomen.rotation.x = -0.25;
+  torso.add(thorax, waist, abdomen);
+  for (let k = 0; k < 90; k++) {                     // bristles
+    const onAb = k < 70;
+    const u = Math.random() * Math.PI * 2, v = Math.random() * (onAb ? 0.9 : 0.6);
+    const n = V(Math.cos(u) * Math.sin(v * Math.PI), Math.cos(v * Math.PI), Math.sin(u) * Math.sin(v * Math.PI));
+    if (n.y < -0.3) continue;
+    const sc = onAb ? V(0.46, 0.4, 0.56) : V(0.3, 0.2, 0.34);
+    const c0 = onAb ? V(0, 1.28, -0.78) : V(0, 1.08, 0.08);
+    const b = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.08 + Math.random() * 0.06, 3), joint);
+    b.position.set(c0.x + n.x * sc.x, c0.y + n.y * sc.y, c0.z + n.z * sc.z);
+    b.quaternion.setFromUnitVectors(UP, n.normalize());
+    torso.add(b);
+  }
+  mergeStatic(torso);
+
+  // Face: a skull-like mask, eight glowing red eyes, a mouth full of fangs.
+  const HEAD = V(0, 0.98, 0.52);
+  const head = new THREE.Group();
+  head.position.copy(HEAD);
+  body.add(head);
+  const skull = new THREE.Mesh(sphere, face);
+  skull.scale.set(0.2, 0.19, 0.17); skull.position.set(0, 0.03, -0.04);
+  const snout = new THREE.Mesh(sphere, face);
+  snout.scale.set(0.16, 0.12, 0.12); snout.position.set(0, -0.06, 0.06);
+  head.add(skull, snout);
+  for (const [x, y, r] of [[-0.07, 0.07, 0.036], [0.07, 0.07, 0.036], [-0.14, 0.04, 0.02], [0.14, 0.04, 0.02], [-0.035, 0.14, 0.016], [0.035, 0.14, 0.016], [-0.12, 0.12, 0.014], [0.12, 0.12, 0.014]]) {
+    const socket = new THREE.Mesh(sphere, glowRim);
+    socket.scale.setScalar(r * 1.35); socket.position.set(x, y, 0.13 - Math.abs(x) * 0.35);
+    const eye = new THREE.Mesh(sphere, glow);
+    eye.scale.setScalar(r); eye.position.set(x, y, 0.14 - Math.abs(x) * 0.35 + r * 0.3);
+    head.add(socket, eye);
+  }
+  mergeStatic(head);
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.07, 0.08);
+  head.add(jaw);
+  const mouth = new THREE.Mesh(sphere, throat);
+  mouth.scale.set(0.11, 0.13, 0.06); mouth.position.set(0, -0.08, 0.06);
+  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 6, 20), gum);
+  lips.scale.set(1, 1.3, 1); lips.position.set(0, -0.08, 0.09);
+  jaw.add(mouth, lips);
+  for (let k = 0; k < 30; k++) {
+    const top = k < 15, i = k % 15;
+    const a = ((i + 0.5) / 15) * Math.PI;
+    const x = Math.cos(a) * 0.095, z = 0.09 + Math.sin(a) * 0.02;
+    const len = 0.035 + (i % 4 === 1 ? 0.04 : 0) + Math.random() * 0.02;
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.008, len, 4), fangMat);
+    f.position.set(x, top ? 0.04 - len / 2 : -0.2 + len / 2, z);
+    if (top) f.rotation.x = Math.PI;
+    jaw.add(f);
+  }
+  for (const side of [-1, 1]) {                       // two big hooked fangs
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.14, 5), fangMat);
+    f.position.set(side * 0.08, -0.06, 0.13); f.rotation.set(Math.PI - 0.4, 0, side * 0.25);
+    jaw.add(f);
+  }
+  mergeStatic(jaw);
+
+  // Eight legs, knees high above the body, tips planted far out.
+  const legs = [];
+  for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+    const a = (0.35 + k * 0.42) * Math.PI / 1.6;     // spread from forward to back
+    const hip = V(side * 0.22, 1.05, 0.22 - k * 0.13);
+    const out = V(side * Math.sin(a + 0.25), 0, Math.cos(a + 0.25));
+    const femur = limb(skin, 0.05, 0.04, 8), tibia = limb(skin, 0.04, 0.022, 8);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), joint);
+    root.add(femur, tibia, knee);
+    legs.push({ side, k, hip, out, femur, tibia, knee, group: (k + (side > 0 ? 1 : 0)) % 2 });
+  }
+
+  let t = 0;
+  const hp = V(0, 0, 0), kn = V(0, 0, 0), ft = V(0, 0, 0);
+  const setLeg = (L, foot) => {
+    hp.copy(L.hip).add(body.position);
+    kn.addVectors(hp, foot).multiplyScalar(0.5).addScaledVector(L.out, 0.12);
+    kn.y = Math.max(hp.y, foot.y) + 0.7;
+    L.femur.span(hp, kn); L.tibia.span(kn, foot);
+    L.knee.position.copy(kn);
+  };
+  return {
+    root, radius: 0.9 * size, size, head: HEAD,
+    // Rear up and spit a web (the web ability).
+    scream() { t += 0; body.position.y = 0.15; },
+    update(dt, pos, heading, speed) {
+      t += dt * (1.5 + speed * 3);
+      root.position.copy(pos);
+      if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
+      const moving = Math.min(1, speed / 1.2);
+      body.position.y += (Math.abs(Math.sin(t * 2)) * 0.04 * moving - body.position.y) * Math.min(1, dt * 4);
+      body.rotation.z = Math.sin(t) * 0.04 * moving;
+      head.rotation.x = Math.sin(t * 0.45) * 0.06;
+      head.rotation.y = Math.sin(t * 0.3) * 0.12;
+      jaw.rotation.x = 0.2 + Math.max(0, Math.sin(t * 0.7)) * 0.15;
+      for (const L of legs) {
+        const ph = t + L.group * Math.PI;
+        const reachOut = 1.15 - Math.abs(L.k - 1.5) * 0.1;
+        ft.copy(L.out).multiplyScalar(reachOut).add(V(L.hip.x * 0.5, 0, L.hip.z));
+        ft.z += Math.sin(ph) * 0.25 * moving;
+        ft.y = 0.02 + Math.max(0, Math.cos(ph)) * 0.18 * moving;
+        setLeg(L, ft);
+      }
+    },
+    // The front two legs reach for your hands.
+    reach(handsWorld) {
+      root.updateMatrixWorld(true);
+      const inv = root.matrixWorld.clone().invert();
+      for (const L of legs) {
+        if (L.k !== 0) continue;
+        const hw = handsWorld[L.side < 0 ? 0 : 1];
+        if (!hw) continue;
+        setLeg(L, ft.copy(hw).applyMatrix4(inv));
       }
     },
     addTo(scene) { scene.add(root); },

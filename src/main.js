@@ -35,7 +35,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Readable monster signs - build 33';
+export const BUILD = 'The Weaver - build 34';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -272,12 +272,12 @@ net.on('scream', (m) => {
   const head = loco.rig.clone().add(headLocal);
   if (head.distanceTo(_V(...m.p)) < SCREAM_RANGE) frozenByScream();
 });
-function frozenByScream() {
-  stunT = SCREAM_STUN;
+function frozenByScream(time = SCREAM_STUN, lines = ['THE SCREAM FROZE YOU', "You can't move!"]) {
+  stunT = Math.max(stunT, time);
   frozenAt = loco.rig.clone();
   loco.velocity.set(0, 0, 0);
   pulseBoth(1, 600);
-  hud.announce(['THE SCREAM FROZE YOU', "You can't move!"], SCREAM_STUN, '#ff3030');
+  hud.announce(lines, time, '#ff3030');
 }
 function doScream(headWorld) {
   screamCooldown = SCREAM_COOLDOWN;
@@ -358,6 +358,113 @@ net.on('tp', (m) => {
   if (head.distanceTo(_V(...m.b)) < 12) setTimeout(() => sound.shadowFade(false), 150);
   const r = remotes.get(m.f);
   if (r) r.snap = true;
+});
+// The Weaver (level 8): spits a web at the survivor in front of it (no
+// aiming: the nearest survivor it can see, roughly ahead) and sticks them to
+// the spot for a few seconds.
+const WEB_TIME = 5, WEB_COOLDOWN = 30, WEB_RANGE = 14, WEB_CONE = Math.cos(THREE.MathUtils.degToRad(40));
+const webMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.8, depthWrite: false });
+const webFx = [];
+function canSee(a, b) {
+  const n = Math.ceil(a.distanceTo(b) / 0.3), p = new THREE.Vector3();
+  for (let k = 1; k < n; k++) {
+    p.lerpVectors(a, b, k / n);
+    const c = grid.cellOf(p.clone().setY(p.y - 1.4));
+    if (!grid.walkable(...c)) return false;
+  }
+  return true;
+}
+function webTarget(headWorld) {
+  const fwd = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  const cands = [];
+  for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out && roundPlayers?.has(r.id)) cands.push({ id: r.id, p: r.shownHead });
+  if (bot && !bot.held) cands.push({ id: 'bot', p: bot.model.worldPoint('head') });
+  let best = null, bestD = WEB_RANGE;
+  for (const c of cands) {
+    const d = _webTmp.subVectors(c.p, headWorld).setY(0);
+    const dist = d.length();
+    if (dist > bestD || dist < 0.01 || d.normalize().dot(fwd) < WEB_CONE || !canSee(headWorld, c.p)) continue;
+    best = c; bestD = dist;
+  }
+  return best;
+}
+const _webTmp = new THREE.Vector3();
+// Where a webbed player is now (null: it's me, so cover my eyes instead).
+function webbedPos(id) {
+  if (id === net.id) return null;
+  if (id === 'bot') return bot ? bot.model.worldPoint('head') : null;
+  return remotes.get(id)?.shownHead || null;
+}
+function showWeb(from, id) {
+  const group = new THREE.Group();
+  const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0), webMat);
+  group.add(strand);
+  const cocoon = new THREE.Group();
+  for (let k = 0; k < 7; k++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38 + Math.sin(k) * 0.06, 0.012, 4, 20), webMat);
+    ring.position.y = -0.2 - k * 0.22; ring.rotation.set(Math.PI / 2 + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 0);
+    cocoon.add(ring);
+  }
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.6, 3), webMat);
+    st.position.set(Math.cos(a) * 0.36, -0.9, Math.sin(a) * 0.36); st.rotation.z = (Math.random() - 0.5) * 0.3;
+    cocoon.add(st);
+  }
+  group.add(cocoon);
+  scene.add(group);
+  webFx.push({ group, strand, cocoon, from: from.clone(), id, t: 0 });
+  sound.whoosh();
+}
+const webEyes = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshBasicMaterial({ map: (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(240,240,240,0.85)'; g.lineWidth = 2;
+  for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * 200, 128 + Math.sin(a) * 200); g.stroke(); }
+  for (let r = 14; r < 190; r += 16 + r * 0.12) { g.beginPath(); for (let k = 0; k <= 14; k++) { const a = (k / 14) * Math.PI * 2; g[k ? 'lineTo' : 'moveTo'](128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } g.stroke(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 2);
+  return tex;
+})(), side: THREE.BackSide, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false, fog: false }));
+webEyes.renderOrder = 18; webEyes.visible = false;
+camera.add(webEyes);
+const _webA = new THREE.Vector3();
+function updateWebs(dt) {
+  for (let i = webFx.length - 1; i >= 0; i--) {
+    const w = webFx[i];
+    w.t += dt;
+    const at = webbedPos(w.id);
+    const strandOn = w.t < 0.8 && at;
+    w.strand.visible = !!strandOn;
+    if (strandOn) {
+      const tip = _webA.lerpVectors(w.from, at, Math.min(1, w.t / 0.15));
+      w.strand.position.copy(w.from);
+      const d = tip.clone().sub(w.from), len = d.length() || 0.01;
+      w.strand.scale.set(1, len, 1);
+      w.strand.quaternion.setFromUnitVectors(_up, d.divideScalar(len));
+    }
+    w.cocoon.visible = !!at && w.t > 0.15;
+    if (at) w.cocoon.position.copy(at).y += 0.15;
+    if (w.t > WEB_TIME) { scene.remove(w.group); webFx.splice(i, 1); }
+  }
+  const mine = webFx.some((w) => w.id === net.id && w.t > 0.15);
+  webEyes.visible = mine && role === 'survivor';
+}
+const _up = new THREE.Vector3(0, 1, 0);
+function clearWebs() { for (const w of webFx) scene.remove(w.group); webFx.length = 0; webEyes.visible = false; }
+function doWeb(headWorld) {
+  const tg = webTarget(headWorld);
+  if (!tg) { hud.announce(['NO ONE IN FRONT', 'Face a survivor you can see'], 1.5, '#ff6050'); screamCooldown = 1; return; }
+  screamCooldown = WEB_COOLDOWN;
+  pulseBoth(1, 300);
+  showWeb(headWorld, tg.id);
+  if (tg.id === 'bot') bot.stun = Math.max(bot.stun, WEB_TIME);
+  else if (mpOn()) net.send({ t: 'web', v: tg.id, p: _arr(headWorld) });
+  hud.announce(['WEBBED!', tg.id === 'bot' ? 'Got the survivor' : remoteName(tg.id)], 2, '#ff6050');
+}
+net.on('web', (m) => {
+  if (!inMyRound(m)) return;
+  showWeb(_V(...m.p), m.v);
+  if (m.v === net.id && role === 'survivor' && !myDead && !myOut) frozenByScream(WEB_TIME, ['WEBBED!', "You're stuck to the spot!"]);
 });
 for (const type of ['la', 'arm', 'barm']) {
   net.on(type, (m) => {
@@ -835,6 +942,7 @@ const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
   stunT = 0; screamCooldown = 0; shadowT = 0;
+  clearWebs();
   endBlur();
   scareSkin = 'pale';
   arms.reset(myColor);
@@ -1563,6 +1671,7 @@ function frame(time) {
       else if (sk.shadow) doShadowWalk(headWorld);
       else if (sk.screech) doScreech();
       else if (sk.teleport) doTeleport(headWorld);
+      else if (sk.web) doWeb(headWorld);
     }
     screamLatch = screamBtn;
     gore.update(dt);
@@ -1577,7 +1686,7 @@ function frame(time) {
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
     else if (role === 'monster' && live) {
-      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : '';
+      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : sk.web ? 'WEB' : '';
       const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: A/X`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
     }
@@ -1630,6 +1739,7 @@ function frame(time) {
   if (deathFade > 0 && (deathFade = Math.max(0, deathFade - dt * 0.35)) === 0) deathFx.material.color.setHex(0x8a0000);
   if (!updateScare(dt)) deathFx.material.opacity = deathFade * 0.85;
   updateBlur(dt, t);
+  updateWebs(dt);
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
   hub?.tick(t);
