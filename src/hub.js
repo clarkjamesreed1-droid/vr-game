@@ -301,6 +301,8 @@ export function buildHub(scene, portalDefs) {
 
   const blast = buildBlastDoor(group, RW, (RZ + TZ) / 2);
   box(RW - 1.0, 0, blast.z - 3.3, RW, 9.6, blast.z + 3.3, null); // the closed door is solid
+  blast.collider = colliders[colliders.length - 1];
+  blast.colliderHome = { min: blast.collider.min.clone(), max: blast.collider.max.clone() };
 
   // Merge everything static.
   for (const [mat, geos] of pending) {
@@ -310,6 +312,7 @@ export function buildHub(scene, portalDefs) {
 
   let flickerUntil = 0, next = 3;
   return {
+    group,
     colliders,
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 8),
@@ -324,6 +327,11 @@ export function buildHub(scene, portalDefs) {
       const f = 0.8 + 0.2 * Math.sin(t * 9) * Math.sin(t * 5.3);
       fire.color.setRGB(1, 0.42 * f, 0.06 * f);
       fireLight.intensity = 1.2 + 0.5 * f;
+    },
+    // Blast door: opens when you come close; walk into the open doorway to go.
+    nearBlastDoor(headWorld) { return Math.hypot(headWorld.x - (O.x + RW), headWorld.z - (O.z + blast.z)) < 7; },
+    inBlastDoorway(headWorld) {
+      return blast.passable && headWorld.x > O.x + RW - 0.6 && Math.abs(headWorld.z - (O.z + blast.z)) < 2.8 && headWorld.y < O.y + 8;
     },
     // Which portal (if any) is the player's head inside?
     portalAt(headWorld) {
@@ -443,16 +451,29 @@ function buildBlastDoor(parent, x, z) {
     m.position.set(0, y, 0.84); root.add(m); return m;
   };
   sign('EXTREME SURVIVAL', 5.2, 1.0, -1, '#ff4030', '#140808').position.set(0, H + 0.4, 1.12);
-  const soon = sign('COMING SOON', 3.2, 0.62, 0, '#c0b080', '#111');
+  const soon = sign('SURVIVORS ONLY', 3.2, 0.62, 0, '#c0b080', '#111');
   soon.position.set(0, 2.6, 1.13);
   soon.rotation.z = -0.06;
+  leaf.add(soon); // rolls away with the door
+  // Behind the door: a dark passage with a faint red glow (you teleport in it).
+  const passage = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x120404 }));
+  passage.position.set(0, H / 2, 0.02);
+  root.add(passage);
 
-  let openT = -1;
+  let openT = -1, lastT = -1;
   return {
     z, root, leaf, wheel,
     isOpen: false,
-    open() { if (openT < 0) { openT = 0; this.isOpen = true; soon.visible = false; } },
-    tick(t, dt = 1 / 72) {
+    passable: false,
+    collider: null, colliderHome: null,
+    open() { if (openT < 0) { openT = 0; this.isOpen = true; this.onOpen?.(); } },
+    close() {
+      openT = -1; this.isOpen = false; this.passable = false;
+      wheel.rotation.z = 0; leaf.position.x = 0;
+      if (this.collider) { this.collider.min.copy(this.colliderHome.min); this.collider.max.copy(this.colliderHome.max); }
+    },
+    tick(t) {
+      const dt = Math.min(0.1, lastT >= 0 ? t - lastT : 0); lastT = t;
       // Beacon sweeps round.
       const a = t * 3;
       beacon.target.position.set(Math.sin(a) * 6, 2, 0.75 + Math.cos(a) * 6);
@@ -460,7 +481,11 @@ function buildBlastDoor(parent, x, z) {
       if (openT >= 0 && openT < 6) { // wheel spins, then the leaf rolls aside
         openT += dt;
         wheel.rotation.z = Math.min(openT, 2) * Math.PI * 1.5;
-        leaf.position.x = openT > 2 ? Math.min(1, (openT - 2) / 4) ** 2 * (W + 0.6) : 0;
+        leaf.position.x = openT > 2 ? Math.min(1, (openT - 2) / 3.5) ** 2 * (W + 0.6) : 0;
+        if (!this.passable && leaf.position.x > W * 0.6) {
+          this.passable = true;
+          this.collider?.min.set(1e6, 1e6, 1e6); this.collider?.max.set(1e6 + 1, 1e6 + 1, 1e6 + 1);
+        }
       }
     },
   };

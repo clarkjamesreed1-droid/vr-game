@@ -5,6 +5,7 @@
 //               ?peer=host:port  use a local PeerJS server (tests)
 // Multiplayer: HOST / JOIN with a 4-letter code on the page before ENTER VR (see net.js).
 // Flow: factory hub -> Be the Monster lobby (vote map -> mode -> theme) -> round -> lobby.
+//       factory hub -> blast door -> subway station -> train -> item room -> hospital (Extreme Survival).
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
 import { Locomotion, extendArms } from './locomotion.js';
@@ -12,6 +13,10 @@ import { buildWorld, makeSign } from './world.js';
 import { buildMap, makeLighting } from './map.js';
 import backrooms1 from './maps/backrooms1.js';
 import workshop from './maps/workshop.js';
+import hospital from './maps/hospital.js';
+import { buildStation } from './survival/station.js';
+import { buildItemRoom } from './survival/itemroom.js';
+import { Survival } from './survival/survival.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
 import { Scrolls } from './scrolls.js';
 import { Hud } from './hud.js';
@@ -24,7 +29,7 @@ import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from 
 import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 
-export const BUILD = 'Blast door - build 18';
+export const BUILD = 'Extreme Survival - build 19';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -54,14 +59,14 @@ scene.add(rig);
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
-const MAPS = { backrooms1, workshop };
+const MAPS = { backrooms1, workshop, hospital };
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
 let world = TEST_ROOM ? buildWorld(scene) : worlds.backrooms1;
 let grid = TEST_ROOM ? null : grids.backrooms1;
 function allColliders() {
-  return [...Object.values(worlds).flatMap((w) => w.colliders), ...(lobby?.colliders || []), ...(hub?.colliders || [])];
+  return [...Object.values(worlds).flatMap((w) => w.colliders), ...(lobby?.colliders || []), ...(hub?.colliders || []), ...(station?.colliders || []), ...(itemRoom?.colliders || [])];
 }
 // Switch to a map (or null: none shown, for the hub and lobby).
 function useMap(id) {
@@ -69,6 +74,16 @@ function useMap(id) {
   for (const w of Object.values(worlds)) w.root.visible = !!id && w === world;
 }
 const lobby = TEST_ROOM ? null : buildLobby(scene);
+const station = TEST_ROOM ? null : buildStation(scene);
+const itemRoom = TEST_ROOM ? null : buildItemRoom(scene);
+// Only drawn during Extreme Survival (their lights would slow down everything else).
+function showSurvivalPlaces(on) { if (station) { station.group.visible = on; itemRoom.group.visible = on; } }
+showSurvivalPlaces(false);
+// Draw only the place you're in: 'hub' | 'lobby' | null (a map / survival).
+function showPlace(where) {
+  if (hub) hub.group.visible = where === 'hub';
+  if (lobby) lobby.group.visible = where === 'lobby';
+}
 const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'btm', label: 'BE THE MONSTER', x: 0, color: 0xb01010 },
 ]);
@@ -336,8 +351,9 @@ camera.add(scareLight);
 if (scare.model) { scare.model.root.visible = false; camera.add(scare.model.root); }
 const _scarePos = new THREE.Vector3(), _scareHead = new THREE.Vector3(0, 0, 1); // facing you
 const _claw = [new THREE.Vector3(), new THREE.Vector3()];
-function jumpScare() {
-  if (!scare.model || scare.t >= 0 || scare.done) return;
+function jumpScare(after = null) {
+  if (!scare.model || scare.t >= 0 || scare.done) { after?.(); return; }
+  scare.after = after;
   scare.done = true; // once per round
   scare.t = 0;
   scare.model.root.visible = true;
@@ -496,12 +512,17 @@ function setFog(near, far) { if (scene.fog) { scene.fog.near = near; scene.fog.f
 
 function goHub() {
   clearAI();
+  if (survival?.active) survival.leave();
+  showSurvivalPlaces(false);
+  hub?.blastDoor.close();
   gameState = 'hub';
   world.setMode('normal');
   sound.stopSiren();
   scrolls.clear();
   loco.setSpawn(hub.spawn.clone().setY(SPAWN_DROP));
   useMap(null);
+  loco.boxes = hub.colliders; // only bump into what's around you (faster)
+  showPlace('hub');
   setFog(10, 48);
   hud.announce(['HUSH', 'Go down the tunnel to pick a game mode', 'Computer behind you: friends, name, colour'], 5);
 }
@@ -516,8 +537,31 @@ function goLobby() {
   scrolls.clear();
   loco.setSpawn(lobby.spawn.clone().setY(SPAWN_DROP));
   useMap(null);
+  loco.boxes = lobby.colliders;
+  showPlace('lobby');
   setFog(6, 32);
   hud.announce(['LOBBY', 'Poke a poster on the wall to vote', 'Computer behind you: friends, name, colour'], 4);
+}
+
+// ---- Extreme Survival -------------------------------------------------------------
+const survival = TEST_ROOM ? null : new Survival({
+  scene, camera, hud, sound, loco, pulse, pulseBoth, station, itemRoom,
+  world: worlds.hospital, grid: grids.hospital,
+  setFog,
+  useHospital(on) { useMap(on ? 'hospital' : null); if (on) world.setMode('normal'); },
+  jumpScare(after) { scare.done = false; jumpScare(after); },
+  goHub: () => goHub(),
+  handRadius: () => loco.cfg.handRadius,
+});
+function goSurvival() {
+  clearAI();
+  gameState = 'survival';
+  sound.stopSiren();
+  scrolls.clear();
+  useMap(null);
+  loco.boxes = [...station.colliders, ...itemRoom.colliders, ...worlds.hospital.colliders];
+  showPlace(null);
+  survival.enterStation();
 }
 
 function startRound(setup, mp = null) {
@@ -525,6 +569,8 @@ function startRound(setup, mp = null) {
   clearAI();
   world.setMode('normal');
   useMap(setup.map?.id || 'backrooms1');
+  loco.boxes = world.colliders;
+  showPlace(null);
   roundSetup = setup;
   round.reset(1, setup.theme.id);
   gameState = 'round';
@@ -898,7 +944,7 @@ function frame(time) {
   // Respawn: A (right) or X (left).
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
-  if (respawnNow && !respawnLatch && gameState !== 'round') loco.respawn();
+  if (respawnNow && !respawnLatch && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn)) loco.respawn();
   respawnLatch = respawnNow;
 
   // Hub: walk through a portal to enter that mode's lobby.
@@ -906,6 +952,18 @@ function frame(time) {
   if (gameState === 'hub') {
     const portal = hub.portalAt(headWorld);
     if (portal?.id === 'btm') { pulseBoth(0.5, 100); sound.chime(); goLobby(); }
+    // The blast door rumbles open when you come close; walk in to go.
+    if (hub.nearBlastDoor(headWorld) && !hub.blastDoor.isOpen) { hub.blastDoor.open(); sound.growl(); pulseBoth(0.4, 600); }
+    if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
+  }
+
+  // Extreme Survival runs its own flow (station, train, item room, hospital).
+  if (gameState === 'survival') {
+    const out = survival.update({
+      dt, t, head: headWorld,
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)),
+    });
+    if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
 
   // Lobby: vote by poking posters, or leave through the door.
@@ -1086,4 +1144,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };
+window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remote, get beingHeld() { return beingHeld; } };

@@ -241,6 +241,7 @@ export function buildLobby(scene) {
   colliders.push(terminal.deskCollider());
 
   return {
+    group,
     colliders,
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 2),

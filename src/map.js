@@ -1,5 +1,6 @@
 // HUSH: turns a text map (see src/maps/) into 3D geometry + colliders.
 import * as THREE from '../lib/three/three.module.js';
+import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 
 const C = {
   wall: 0xc9b65e,
@@ -52,6 +53,13 @@ const STYLES = {
     crate: C.crate, ledge: C.ledge, slab: 0xd9d3b3,
     light: 0xfff3c4, ambient: 0xfff0c0, fog: 0x15120a, panel: C.lightOn,
   },
+  hospital: {
+    wall: () => tiles('#9fb3a8', '#7d8f85', true),
+    floor: () => tiles('#8d9490', '#5d6460', false),
+    ceiling: () => tiles('#a9ada4', '#6e7268', false),
+    crate: 0x7d8582, ledge: 0x5f6a66, slab: 0x8d9490,
+    light: 0xd4eee4, ambient: 0xb8d0c8, fog: 0x080b0a, panel: 0xdff3ea,
+  },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),
     floor: () => planks('#7a5530', '#5a3a1a', true),
@@ -60,6 +68,38 @@ const STYLES = {
     light: 0xffe2b0, ambient: 0xffd8a8, fog: 0x120a06, panel: 0xffd890,
   },
 };
+
+// Grimy hospital tiles: square tiles, cracks, dirt, rust and old blood.
+function tiles(base, grout, wall) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 32) for (let x = 0; x < 128; x += 32) {
+    g.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; g.fillRect(x, y, 32, 32);
+    if (!wall && (x + y) % 64 === 0) { g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(x, y, 32, 32); }
+  }
+  g.fillStyle = grout;
+  for (let i = 0; i <= 128; i += 32) { g.fillRect(i - 1, 0, 2, 128); g.fillRect(0, i - 1, 128, 2); }
+  g.strokeStyle = 'rgba(20,20,20,0.5)'; g.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { // cracks
+    let x = Math.random() * 128, y = Math.random() * 128;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 30; y += (Math.random() - 0.5) * 30; g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(40,35,20,${Math.random() * 0.2})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 4, 2 + Math.random() * 4); }
+  if (wall) { // grime rising from the floor and rust drips
+    const grd = g.createLinearGradient(0, 128, 0, 60);
+    grd.addColorStop(0, 'rgba(30,25,15,0.55)'); grd.addColorStop(1, 'rgba(30,25,15,0)');
+    g.fillStyle = grd; g.fillRect(0, 60, 128, 68);
+    for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(90,40,15,0.35)'; g.fillRect(Math.random() * 128, 0, 2, 20 + Math.random() * 60); }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 
 // Wooden planks (workshop walls/floors), with a candy-cane stripe on walls.
 function planks(base, dark, floor = false) {
@@ -124,6 +164,8 @@ export function buildMap(scene, def, lighting) {
 
   const spawns = [];
   const scrollSpots = [];
+  const monsterSpawns = [];   // every 'S'
+  const pickupSpots = [];     // 'r' rock, 'c' crowbar (Extreme Survival)
   let exit = null;
   let gateCell = null;
   const stairCells = [];
@@ -146,7 +188,8 @@ export function buildMap(scene, def, lighting) {
         const ch = lrows[y][x];
         const px = cellX(x), pz = cellZ(y);
         if (ch === 'P') spawns.push(new THREE.Vector3(px, y0, pz));
-        if (ch === 'S') exit = new THREE.Vector3(px, y0, pz);
+        if (ch === 'S') { exit = new THREE.Vector3(px, y0, pz); monsterSpawns.push(exit.clone()); }
+        if (ch === 'r' || ch === 'c') pickupSpots.push({ pos: new THREE.Vector3(px, y0, pz), kind: ch === 'r' ? 'rock' : 'crowbar' });
         if (ch === 'G') gateCell = { x, y, pos: new THREE.Vector3(px, y0, pz) };
         if (ch === 's') scrollSpots.push({ pos: new THREE.Vector3(px, y0, pz), high: false });
         if (ch === 'h') {
@@ -264,6 +307,7 @@ export function buildMap(scene, def, lighting) {
     root.add(inst);
   }
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
+  if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs });
 
   // Ceiling light panels on a grid over open floor, on every floor.
   const panelMat = new THREE.MeshBasicMaterial({ color: style.panel });
@@ -285,7 +329,8 @@ export function buildMap(scene, def, lighting) {
 
   // The escape gate: a huge barred gate in the outer wall with a corridor
   // to daylight behind it. It rumbles open when all scrolls are found.
-  const gate = buildGate(root, colliders, gateCell, { w, h, cs, WH: FH });
+  const gate = gateCell ? buildGate(root, colliders, gateCell, { w, h, cs, WH: FH })
+    : { pos: new THREE.Vector3(), isOpen: false, tick() {}, open() {}, close() {}, isPast: () => false };
 
   const { hemi, ambient } = lighting;
   const fogColor = new THREE.Color(style.fog);
@@ -332,6 +377,8 @@ export function buildMap(scene, def, lighting) {
     scrollSpots,
     exit,              // monster spawn
     monsterSpawn: exit,
+    monsterSpawns,
+    pickupSpots,
     gate,
     floorHeight: FH,
     tick,
@@ -346,6 +393,46 @@ export function buildMap(scene, def, lighting) {
 }
 
 // Workshop props: Christmas trees, presents with ribbons, workbenches with toys.
+// Hospital props: 'b' cells become old hospital beds (some tipped over), plus
+// blood stains and rubble around the collapsed holes.
+function decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs }) {
+  const metal = new THREE.MeshLambertMaterial({ color: 0x8a8f8c });
+  const sheet = new THREE.MeshLambertMaterial({ color: 0xb8b4a6 });
+  const stain = new THREE.MeshBasicMaterial({ color: 0x3a0505, transparent: true, opacity: 0.75, depthWrite: false });
+  const rubbleMat = new THREE.MeshLambertMaterial({ color: 0x6a6a62 });
+  const geos = { metal: [], sheet: [], stain: [], rubble: [] };
+  const put = (list, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    geo.rotateX(rx); geo.rotateZ(rz); geo.rotateY(ry); geo.translate(x, y, z);
+    list.push(geo.index ? geo.toNonIndexed() : geo);
+  };
+  let n = 0;
+  for (const [x0, y0, z0, x1, y1, z1] of boxes.crate) {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, top = y1;
+    const ry = (n++ % 3) * 0.6 - 0.6;
+    put(geos.sheet, new THREE.BoxGeometry(0.95, 0.16, 1.9), cx, top + 0.08, cz, 0, ry, 0);      // mattress
+    put(geos.metal, new THREE.BoxGeometry(1.0, 0.6, 0.06), cx - Math.sin(ry) * 0.95, top + 0.2, cz - Math.cos(ry) * 0.95, 0, ry, 0); // headboard
+    for (const s of [-1, 1]) put(geos.metal, new THREE.BoxGeometry(0.04, 0.04, 1.6), cx + Math.cos(ry) * s * 0.5, top + 0.35, cz - Math.sin(ry) * s * 0.5, 0, ry, 0); // rails
+  }
+  // Blood stains and rubble on every floor.
+  levels.forEach((rows, l) => {
+    rows.forEach((r, y) => [...r].forEach((ch, x) => {
+      const fy = l * FH + 0.012;
+      if (ch === '.' && Math.random() < 0.06) {
+        const s = new THREE.CircleGeometry(0.25 + Math.random() * 0.5, 9);
+        put(geos.stain, s, cellX(x) + (Math.random() - 0.5) * cs * 0.6, fy, cellZ(y) + (Math.random() - 0.5) * cs * 0.6, -Math.PI / 2);
+      }
+      if (ch === '~') { // rubble on the floor below the hole
+        for (let i = 0; i < 4; i++) {
+          const k = 0.12 + Math.random() * 0.25;
+          put(geos.rubble, new THREE.DodecahedronGeometry(k, 0), cellX(x) + (Math.random() - 0.5) * cs, (l - 1) * FH + k * 0.5, cellZ(y) + (Math.random() - 0.5) * cs, Math.random() * 3, Math.random() * 3, 0);
+        }
+      }
+    }));
+  });
+  const merge = (list, mat) => { if (list.length) root.add(new THREE.Mesh(mergeGeometries(list), mat)); };
+  merge(geos.metal, metal); merge(geos.sheet, sheet); merge(geos.stain, stain); merge(geos.rubble, rubbleMat);
+}
+
 function decorateWorkshop(root, boxes, def) {
   const treeMat = new THREE.MeshLambertMaterial({ color: 0x1a5a24 });
   const trunk = new THREE.MeshLambertMaterial({ color: 0x4a2a10 });
