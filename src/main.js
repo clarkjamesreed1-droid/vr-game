@@ -33,7 +33,7 @@ import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseA
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'No wall launch + slim hands - build 27';
+export const BUILD = 'Sticky walls again - build 28';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';

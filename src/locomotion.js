@@ -35,7 +35,7 @@ export const DEFAULTS = {
   maxFallSpeed: 20,        // m/s
   groundFriction: 8,       // how fast body sliding stops when resting on floor
   respawnBelowY: -20,
-  gripNormalY: 0.6,        // surfaces facing up more than this grip; the rest are slippery
+  gripNormalY: -2,         // surfaces facing up more than this grip; the rest are slippery (-2: every surface grips, walls too)
 };
 
 const _v = new Vector3();

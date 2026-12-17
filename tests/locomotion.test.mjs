@@ -109,7 +109,7 @@ test('arm extension keeps hands attached at the shoulder', () => {
   assert.equal(ext[1], null);
 });
 
-// --- Slippery walls ---------------------------------------------------------
+// --- Sticky walls ------------------------------------------------------------
 // Player in the air next to the wall at z=-4.8, hands on the wall.
 function nearWall() {
   const loco = new Locomotion([floor, wall]);
@@ -119,30 +119,21 @@ function nearWall() {
 // hands start 3 cm in front of the wall; dz moves them towards it
 const wallHands = (dz, dy = 0) => [V(-0.25, 1.2 + dy, -0.5 + dz), V(0.25, 1.2 + dy, -0.5 + dz)];
 
-test('hands on a wall do NOT hold you up: you slide down it', () => {
-  const loco = nearWall();
-  const y0 = loco.rig.y;
-  for (let i = 0; i < 30; i++) loco.update(dt, HEAD, wallHands(-0.004 * i)); // slowly press
-  assert.ok(loco.hands.some((h) => h.contact && h.slippery), 'hands are touching the wall');
-  assert.ok(loco.rig.y < y0 - 0.15, `fell ${(y0 - loco.rig.y).toFixed(2)} m`);
-});
-
-test('dragging hands sideways along a wall does not drag you', () => {
+test('hands on a wall stick and hold you up', () => {
   const loco = nearWall();
   for (let i = 0; i < 10; i++) loco.update(dt, HEAD, wallHands(-0.004 * i));
-  const x0 = loco.rig.x;
-  for (let i = 1; i <= 15; i++) {
-    const hs = wallHands(-0.04 - 0.002 * i).map((h) => h.add(V(0.04 * i, 0, 0)));
-    loco.update(dt, HEAD, hs);
-  }
-  assert.ok(Math.abs(loco.rig.x - x0) < 0.02, `moved sideways ${(loco.rig.x - x0).toFixed(3)} m`);
+  const y0 = loco.rig.y;
+  for (let i = 0; i < 30; i++) loco.update(dt, HEAD, wallHands(-0.04));
+  assert.ok(loco.hands.some((h) => h.contact && !h.slippery), 'hands are gripping the wall');
+  assert.ok(Math.abs(loco.rig.y - y0) < 0.02, `slid ${(y0 - loco.rig.y).toFixed(2)} m`);
 });
 
-test('shoving a wall does NOT launch you off it', () => {
+test('pulling down on a wall climbs you up it', () => {
   const loco = nearWall();
-  for (let i = 0; i <= 8; i++) loco.update(dt, HEAD, wallHands(-0.05 * i)); // 3.6 m/s shove
-  for (let i = 0; i < 10; i++) loco.update(dt, HEAD, [null, null]); // let go
-  assert.ok(Math.abs(loco.velocity.z) < 0.3, `flying away at ${loco.velocity.z.toFixed(2)} m/s`);
+  for (let i = 0; i < 10; i++) loco.update(dt, HEAD, wallHands(-0.004 * i));
+  const y0 = loco.rig.y;
+  for (let i = 1; i <= 15; i++) loco.update(dt, HEAD, wallHands(-0.04, -0.02 * i));
+  assert.ok(loco.rig.y > y0 + 0.2, `climbed ${(loco.rig.y - y0).toFixed(2)} m`);
 });
 
 test('a hand on a wall never sinks into it', () => {
