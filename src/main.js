@@ -35,7 +35,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The Weaver - build 34';
+export const BUILD = 'Ability on Y - build 35';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -937,7 +937,7 @@ function pressed(slot, button) {
   if (debugInput) return !!debugInput.buttons?.[slot]?.[button];
   return !!sources[slot]?.gamepad?.buttons?.[button]?.pressed;
 }
-const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4 };
+const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4, by: 5 };
 
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
@@ -1660,11 +1660,11 @@ function frame(time) {
     if (role === 'monster') updateGrab(dt, loose, headWorld);
     // Frozen by a scream: let go after a moment.
     if (stunT > 0 && (stunT -= dt) <= 0) frozenAt = null;
-    // The Hollow's scream: A or X.
+    // Monster abilities: the Y button.
     // The Shade's shadow walk and the Screecher's screech use the same button.
     screamCooldown = Math.max(0, screamCooldown - dt);
     if (shadowT > 0 && (shadowT -= dt) <= 0) { shadowT = 0; sound.shadowFade(false); hud.announce(['VISIBLE AGAIN'], 1.5, '#b080ff'); }
-    const screamBtn = pressed(0, BTN.ax) || pressed(1, BTN.ax);
+    const screamBtn = pressed(0, BTN.by); // Y (left controller): monster ability
     if (role === 'monster' && loose && screamBtn && !screamLatch && screamCooldown <= 0) {
       const sk = mySkin();
       if (sk.scream) doScream(headWorld);
@@ -1687,7 +1687,7 @@ function frame(time) {
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
     else if (role === 'monster' && live) {
       const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : sk.web ? 'WEB' : '';
-      const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: A/X`;
+      const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: Y`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
     }
     else if (myDead && live) { wristLines = ['DEAD - WATCHING', `${round.alive} alive · ${formatTime(round.timeLeft)}`]; wristColor = '#ff6050'; }
