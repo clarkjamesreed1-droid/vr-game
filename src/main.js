@@ -33,7 +33,7 @@ import { makePaleMonster, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseA
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Factory toys - build 26';
+export const BUILD = 'No wall launch + slim hands - build 27';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -615,7 +615,7 @@ const clawHands = [0, 1].map(() => {
   scene.add(c);
   return c;
 });
-const armGeo = new THREE.CylinderGeometry(0.035, 0.045, 1, 10);
+const armGeo = new THREE.CylinderGeometry(0.026, 0.033, 1, 10);
 armGeo.translate(0, 0.5, 0); // pivot at the shoulder end
 const armMeshes = [0, 1].map(() => {
   const m = new THREE.Mesh(armGeo, monsterArmMat);

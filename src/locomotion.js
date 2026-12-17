@@ -35,7 +35,6 @@ export const DEFAULTS = {
   maxFallSpeed: 20,        // m/s
   groundFriction: 8,       // how fast body sliding stops when resting on floor
   respawnBelowY: -20,
-  wallPushDeadzone: 0.8,   // m/s, gentle touches on a wall don't bounce you
   gripNormalY: 0.6,        // surfaces facing up more than this grip; the rest are slippery
 };
 
@@ -240,17 +239,8 @@ export class Locomotion {
         this.velocity.copy(avg);
         this.history.length = 0;
       }
-      // Wall push-off: shoving a hand into a wall throws you away from it.
-      if (m > 0) {
-        push.divideScalar(m * dt);
-        const len = push.length();
-        if (len > c.wallPushDeadzone) {
-          _v.copy(push).divideScalar(len);
-          const want = Math.min((len - c.wallPushDeadzone) * c.jumpMultiplier * 1.5, c.maxJumpSpeed);
-          const have = this.velocity.dot(_v);
-          if (have < want) this.velocity.addScaledVector(_v, want - have);
-        }
-      }
+      // Walls never throw you: a hand pushing into a wall only keeps you
+      // from going through it (step 3), it adds no speed.
     }
 
     if (this.rig.y + headLocal.y < c.respawnBelowY) this.respawn();

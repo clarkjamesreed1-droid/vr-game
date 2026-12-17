@@ -219,22 +219,22 @@ export function makeMonkeyHand(scale = 1, ci = 0, side = 1) {
 
   // Palm: a rounded slab, with a pale pad on the palm side.
   const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), fur);
-  palm.scale.set(0.025, 0.05, 0.05);
+  palm.scale.set(0.019, 0.048, 0.04);
   g.add(palm);
   const palmPad = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), pad);
-  palmPad.scale.set(0.01, 0.036, 0.036);
-  palmPad.position.copy(P(-0.017, -0.004, 0.002));
+  palmPad.scale.set(0.008, 0.034, 0.029);
+  palmPad.position.copy(P(-0.013, -0.004, 0.002));
   g.add(palmPad);
   // Fur cuff at the wrist.
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.034, 0.045, 9), fur);
-  cuff.scale.set(0.8, 1, 1.15);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.027, 0.04, 9), fur);
+  cuff.scale.set(0.75, 1, 1.1);
   cuff.position.set(0, 0.062, 0);
   g.add(cuff);
 
   // A finger: segments that bend towards the palm at each joint.
   const digit = (base, dir, lens, r0, bend) => {
     let at = base.clone(), d = dir.clone().normalize(), r = r0;
-    ball(r * 1.12, at); // knuckle
+    ball(r * 1.02, at); // knuckle
     lens.forEach((len, k) => {
       d.addScaledVector(palmOut, bend).normalize();      // curl in a little
       const to = at.clone().addScaledVector(d, len);
@@ -248,11 +248,11 @@ export function makeMonkeyHand(scale = 1, ci = 0, side = 1) {
     });
   };
   // Index (near the thumb), middle (longest), ring.
-  digit(P(-0.003, -0.044, -0.029), V(0, -1, -0.12), [0.047, 0.036, 0.029], 0.0175, 0.2);
-  digit(P(-0.003, -0.048, 0.0), V(0, -1, 0), [0.051, 0.039, 0.031], 0.018, 0.2);
-  digit(P(-0.003, -0.044, 0.029), V(0, -1, 0.14), [0.045, 0.034, 0.027], 0.017, 0.2);
+  digit(P(-0.002, -0.044, -0.024), V(0, -1, -0.1), [0.054, 0.041, 0.032], 0.0115, 0.18);
+  digit(P(-0.002, -0.048, 0.0), V(0, -1, 0), [0.058, 0.044, 0.034], 0.012, 0.18);
+  digit(P(-0.002, -0.044, 0.024), V(0, -1, 0.12), [0.051, 0.039, 0.03], 0.011, 0.18);
   // Thumb: from the side of the palm, out and forward.
-  digit(P(-0.008, -0.004, -0.042), P(-0.35, -0.7, -0.62), [0.037, 0.032], 0.018, 0.12);
+  digit(P(-0.006, -0.004, -0.035), P(-0.35, -0.7, -0.62), [0.04, 0.034], 0.012, 0.12);
 
   g.scale.setScalar(scale);
   return g;

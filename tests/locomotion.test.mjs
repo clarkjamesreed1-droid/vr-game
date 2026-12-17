@@ -138,12 +138,11 @@ test('dragging hands sideways along a wall does not drag you', () => {
   assert.ok(Math.abs(loco.rig.x - x0) < 0.02, `moved sideways ${(loco.rig.x - x0).toFixed(3)} m`);
 });
 
-test('shoving a wall pushes you away from it (wall jump)', () => {
+test('shoving a wall does NOT launch you off it', () => {
   const loco = nearWall();
-  const z0 = loco.rig.z;
   for (let i = 0; i <= 8; i++) loco.update(dt, HEAD, wallHands(-0.05 * i)); // 3.6 m/s shove
-  assert.ok(loco.rig.z > z0 + 0.2, `pushed back ${(loco.rig.z - z0).toFixed(2)} m`);
-  assert.ok(loco.velocity.z > 2, `flying away at ${loco.velocity.z.toFixed(1)} m/s`);
+  for (let i = 0; i < 10; i++) loco.update(dt, HEAD, [null, null]); // let go
+  assert.ok(Math.abs(loco.velocity.z) < 0.3, `flying away at ${loco.velocity.z.toFixed(2)} m/s`);
 });
 
 test('a hand on a wall never sinks into it', () => {
