@@ -9,6 +9,8 @@
 // Neighbouring copies share their border wall, with doorways punched through
 // it. Only one monster spawn (in B, far from the gate) and one gate (in C)
 // are kept. Works on single maps (layout) and multi-floor maps (floors).
+// skipA: leave copy A out (that quarter is outside the building; B and C
+// stay joined through the corner room).
 const SWAP_X = { '<': '>', '>': '<' };
 const SWAP_Y = { '^': 'v', v: '^' };
 
@@ -22,7 +24,7 @@ const OPEN = (c) => c !== undefined && !'#@hbT~<>^vG'.includes(c);
 // corner (optional): fn(size, openLeft, openTop) -> floors (arrays of strings)
 // that fill the empty corner (e.g. the Atrium). If it has more floors than
 // the map, the maze gets a sealed ceiling ('%') on the floor above it.
-export function expandLayouts(floorsText, corner) {
+export function expandLayouts(floorsText, corner, skipA = false) {
   const levels = floorsText.map(parse);
   const tw = levels[0][0].length, th = levels[0].length;
   const W = tw * 2 - 1, H = th * 2 - 1; // copies share their border walls
@@ -32,7 +34,7 @@ export function expandLayouts(floorsText, corner) {
       { rows: flipY(rows), x: 0, y: 0, keepS: false, keepG: false },
       { rows: flipX(flipY(rows)), x: tw - 1, y: 0, keepS: true, keepG: false },
       { rows, x: 0, y: th - 1, keepS: false, keepG: true },
-    ];
+    ].filter((t) => !(skipA && t.x === 0 && t.y === 0));
     const g = Array.from({ length: H }, () => Array(W).fill('@'));
     for (const t of tiles) {
       for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
@@ -50,7 +52,7 @@ export function expandLayouts(floorsText, corner) {
     { fixed: tw - 1, from: 1, to: th - 2, vertical: true },  // A | B
     { fixed: th - 1, from: 1, to: tw - 2, vertical: false }, // A / C
   ];
-  out.forEach((g) => {
+  if (!skipA) out.forEach((g) => {
     for (const s of seams) {
       let last = -99, made = 0;
       for (let i = s.from; i <= s.to; i++) {
@@ -84,7 +86,7 @@ export function expandLayouts(floorsText, corner) {
 // Returns a copy of a map definition that is 3x bigger.
 // def.corner: optional corner builder (see expandLayouts).
 export function expandMap(def) {
-  const floors = expandLayouts(def.floors || [def.layout], def.corner);
+  const floors = expandLayouts(def.floors || [def.layout], def.corner, def.skipA);
   if (floors.length === 1) return { ...def, layout: floors[0] };
   const { layout, ...rest } = def;
   return { ...rest, floors, floorHeight: def.floorHeight || def.wallHeight };

@@ -10,6 +10,7 @@
 // The layout below is one third of the map (plus the Atrium, a giant
 // three-floor room in the empty corner: see atrium.js): the game joins 3 flipped copies
 // of it into an L shape (see expand.js), so the real map is 3x bigger.
+// Since build 42 the top-left copy is left out: two maze copies + the Atrium.
 import { expandMap } from './expand.js';
 import { atrium } from './atrium.js';
 
@@ -19,6 +20,7 @@ export default expandMap({
   wallHeight: 3.3,
   floorHeight: 3.3,
   corner: atrium,
+  skipA: true,      // the top-left copy is cut off (build 42)
   ledgeHeight: 1.7,
   crateHeight: 0.8,
   layout: `

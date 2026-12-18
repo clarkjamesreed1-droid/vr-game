@@ -30,8 +30,8 @@ test('AI monster reaches a far, still player without walking through walls', () 
   let t = 0;
   while (m.pos.distanceTo(target) > 0.5 && t < 120) {
     m.update(1 / 30, target);
-    const [cx, cy] = grid.cellOf(m.pos);
-    assert.ok(grid.walkable(cx, cy), `monster inside wall at ${cx},${cy}`);
+    const [cx, cy, cl] = grid.cellOf(m.pos);   // (it may take the stairs over the atrium)
+    assert.ok(grid.walkable(cx, cy, cl) || grid.stairOf(cx, cy, cl), `monster inside wall at ${cx},${cy},${cl}`);
     t += 1 / 30;
   }
   assert.ok(t < 120, 'monster arrived');

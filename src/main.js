@@ -17,6 +17,9 @@ import hospital from './maps/hospital.js';
 import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
+import { buildForest } from './forest/forestmap.js';
+import { Forest } from './forest/forest.js';
+import { makeStalker } from './forest/stalker.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
 import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
@@ -38,7 +41,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Hospital 8 floors - build 41';
+export const BUILD = 'Forest - build 42';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -95,7 +98,10 @@ function showPlace(where) {
 }
 const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'btm', label: 'BE THE MONSTER', x: 0, color: 0xb01010 },
+  { id: 'forest', label: 'FOREST', x: 0, color: 0x1a6a2a },
 ]);
+// The forest (its own mode: campers vs one AI monster). Hidden until you go in.
+const forestWorld = TEST_ROOM ? null : buildForest(scene);
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
 let baseBodyLength = Number.isFinite(saved) ? saved : 0.75; // before body size is applied
 const loco = new Locomotion(
@@ -248,6 +254,7 @@ net.on('leave', ({ f }) => {
   const r = remotes.get(f);
   removeRemote(f);
   survival?.playerLeft(f);
+  forest?.playerLeft(f);
   arms.playerLeft(f);
   hud.announce([`${name} LEFT`, `${net.count} of ${MAX_PLAYERS} players`], 3, '#ff5040');
   playerLeftRound(f, r);
@@ -265,7 +272,7 @@ net.on('pose', (m) => {
   const r = getRemote(m.f);
   const prev = r.head.clone();
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
-  if (m.s === 'round' || m.s === 'survival') { r.dead = !!m.d; r.out = !!m.o; }
+  if (m.s === 'round' || m.s === 'survival' || m.s === 'forest') { r.dead = !!m.d; r.out = !!m.o; }
   r.sp = m.sp; r.rid = m.rid;
   r.skin = skinById(m.ms).id;
   r.ac = wearFromList(m.ac);
@@ -691,7 +698,8 @@ function updateRemote(remote, dt) {
   // Only draw players in the same place as you (in Extreme Survival: the
   // same room, and in the hospital only your own crew).
   const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
-  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && gameState !== 'idle' && !remote.dead;
+  const sameForest = gameState !== 'forest' || (remote.sp === forest.place && (forest.place !== 'run' || (forest.rid && remote.rid === forest.rid)));
+  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && gameState !== 'idle' && !remote.dead;
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
   const lookKey = remote.look === 'monster' ? `monster:${remote.skin || 'pale'}` : `survivor:${remote.color}`;
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
@@ -736,9 +744,10 @@ function sendPose(dt, headWorld, yaw) {
     t: 'pose', s: gameState, k: playerLook, c: myColor, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
-    d: myDead || (gameState === 'survival' && survival.dead) ? 1 : 0, o: myOut ? 1 : 0,
+    d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0,
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, ac: wearList(),
-    sp: gameState === 'survival' ? survival.place : undefined, rid: gameState === 'survival' ? survival.rid : undefined,
+    sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : undefined,
+    rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : undefined,
   });
 }
 
@@ -829,7 +838,7 @@ const _scarePos = new THREE.Vector3(), _scareHead = new THREE.Vector3(0, 0, 1); 
 const _claw = [new THREE.Vector3(), new THREE.Vector3()];
 function jumpScare(after = null) {
   if (!scare.model || scare.t >= 0 || scare.done) { after?.(); return; }
-  if (!scare.models[scareSkin]) { const m = makeMonsterModel(scareSkin, 1); m.root.visible = false; camera.add(m.root); scare.models[scareSkin] = m; }
+  if (!scare.models[scareSkin]) { const m = scareSkin === 'stalker' ? makeStalker(1) : makeMonsterModel(scareSkin, 1); m.root.visible = false; camera.add(m.root); scare.models[scareSkin] = m; }
   scare.model = scare.models[scareSkin];
   scare.after = after;
   scare.done = true; // once per round
@@ -1056,6 +1065,7 @@ function setFog(near, far) { if (scene.fog) { scene.fog.near = near; scene.fog.f
 function goHub() {
   clearAI();
   if (survival?.active) survival.leave();
+  if (forest?.active) forest.leave();
   showSurvivalPlaces(false);
   hub?.blastDoor.close();
   gameState = 'hub';
@@ -1107,8 +1117,41 @@ const survival = TEST_ROOM ? null : new Survival({
 for (const t of ['sv_form', 'sv_cancel', 'sv_join', 'sv_unjoin', 'sv_go', 'sv_start', 'sv_m', 'sv_kill', 'sv_hit', 'sv_stun', 'sv_noise', 'sv_shot', 'sv_dead', 'sv_end']) {
   net.on(t, (m) => survival?.onMessage(m));
 }
+// ---- The Forest ---------------------------------------------------------------------
+const forest = TEST_ROOM ? null : new Forest({
+  scene, camera, hud, sound, loco, pulse, pulseBoth, world: forestWorld,
+  setFog,
+  jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); },
+  goHub: () => goHub(),
+  earnCoins: (n, why) => earnCoins(n, why),
+  handRadius: () => loco.cfg.handRadius,
+  makePrisoner: () => makeSurvivor(Math.floor(Math.random() * MONKEY_COLORS.length), SIZE.survivor),
+  mp: {
+    on: () => mpOn(),
+    id: () => net.id,
+    send: (m) => net.send(m),
+    name: (id) => remoteName(id),
+    players: () => [...remotes.values()].filter((r) => r.state === 'forest' && !r.dead).map((r) => ({ id: r.id, name: r.name, head: r.head })),
+  },
+});
+for (const t of ['fo_form', 'fo_cancel', 'fo_join', 'fo_unjoin', 'fo_go', 'fo_m', 'fo_key', 'fo_open', 'fo_dead', 'fo_end']) {
+  net.on(t, (m) => forest?.onMessage(m));
+}
+function goForest() {
+  clearAI();
+  if (survival?.active) survival.leave();
+  showSurvivalPlaces(false);
+  gameState = 'forest';
+  sound.stopSiren();
+  scrolls.clear();
+  useMap(null);
+  loco.boxes = forestWorld.colliders;
+  showPlace(null);
+  forest.enter();
+}
 function goSurvival() {
   clearAI();
+  if (forest?.active) forest.leave();
   gameState = 'survival';
   sound.stopSiren();
   scrolls.clear();
@@ -1571,7 +1614,7 @@ function frame(time) {
   // Respawn: A (right) or X (left).
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
-  if (respawnNow && !respawnLatch && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn)) loco.respawn();
+  if (respawnNow && !respawnLatch && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn)) loco.respawn();
   respawnLatch = respawnNow;
 
   // Hub: walk through a portal to enter that mode's lobby.
@@ -1579,6 +1622,7 @@ function frame(time) {
   if (gameState === 'hub') {
     const portal = hub.portalAt(headWorld);
     if (portal?.id === 'btm') { pulseBoth(0.5, 100); sound.chime(); goLobby(); }
+    if (portal?.id === 'forest') { pulseBoth(0.5, 100); sound.chime(); goForest(); }
     // The blast door rumbles open when you come close; walk in to go.
     if (hub.nearBlastDoor(headWorld) && !hub.blastDoor.isOpen) { hub.blastDoor.open(); sound.growl(); pulseBoth(0.4, 600); }
     if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
@@ -1596,6 +1640,15 @@ function frame(time) {
   // Extreme Survival runs its own flow (station, train, item room, hospital).
   if (gameState === 'survival') {
     const out = survival.update({
+      dt, t, head: headWorld,
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), quat: aimQuat(i) } : null)),
+    });
+    if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
+  }
+
+  // The Forest: camp, the hunt, the escape.
+  if (gameState === 'forest') {
+    const out = forest.update({
       dt, t, head: headWorld,
       hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), quat: aimQuat(i) } : null)),
     });
@@ -1821,4 +1874,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
