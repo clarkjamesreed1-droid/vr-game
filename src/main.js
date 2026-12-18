@@ -22,6 +22,10 @@ import { buildForest } from './forest/forestmap.js';
 import { Forest } from './forest/forest.js';
 import { makeStalker } from './forest/stalker.js';
 import { Mic } from './forest/mic.js';
+import { buildHotel, SKY as HOTEL_SKY } from './hotel/hotelmap.js';
+import { Hotel } from './hotel/hotel.js';
+import { makeHotelProp } from './hotel/hotelprops.js';
+import { makeShotgunModel } from './survival/shotgun.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
 import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
@@ -48,7 +52,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Daily challenges - build 51';
+export const BUILD = 'Hotel hide & seek - build 52';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -116,9 +120,12 @@ function showPlace(where) {
 const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'btm', label: 'BE THE MONSTER', x: 0, color: 0xb01010 },
   { id: 'forest', label: 'FOREST', x: 0, color: 0x1a6a2a },
+  { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38 },
 ]);
 // The forest (its own mode: campers vs one AI monster). Hidden until you go in.
 const forestWorld = TEST_ROOM ? null : buildForest(scene);
+// The hotel (hide & seek with a gun, by the sea). Hidden until you go in.
+const hotelWorld = TEST_ROOM ? null : buildHotel(scene);
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
 let baseBodyLength = Number.isFinite(saved) ? saved : 0.75; // before body size is applied
 const loco = new Locomotion(
@@ -308,6 +315,7 @@ let role = 'survivor';       // your role this round: 'survivor' | 'monster'
 let monsters = [];           // AI monsters: { ai, model, skitter }
 let bot = null;              // AI survivor: { ai, model }
 let releaseIn = 0;           // seconds until the monster is let loose
+let hotelHold = null;
 let frozenAt = null;         // player held in place (monster waiting to be released)
 
 // ---- Multiplayer (up to 10 players, see net.js) ----------------------------------
@@ -350,6 +358,7 @@ function removeRemote(id) {
   if (beingHeldBy === id) beingHeldBy = null;
   dropRemoteModel(r);
   if (r.tag) scene.remove(r.tag);
+  if (r.gunModel) scene.remove(r.gunModel);
   remotes.delete(id);
 }
 
@@ -390,6 +399,7 @@ net.on('leave', ({ f }) => {
   removeRemote(f);
   survival?.playerLeft(f);
   forest?.playerLeft(f);
+  hotel?.playerLeft(f);
   arms.playerLeft(f);
   hud.announce([`${name} LEFT`, `${net.count} of ${MAX_PLAYERS} players`], 3, '#ff5040');
   playerLeftRound(f, r);
@@ -407,8 +417,10 @@ net.on('pose', (m) => {
   const r = getRemote(m.f);
   const prev = r.head.clone();
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
-  if (m.s === 'round' || m.s === 'survival' || m.s === 'forest') { r.dead = !!m.d; r.out = !!m.o; }
-  r.ghost = !!m.g && m.s === 'round';
+  if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
+  r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
+  r.hprop = m.s === 'hotel' && Number.isInteger(m.hz) ? m.hz : -1;
+  r.gun = m.s === 'hotel' && !!m.gn;
   r.disguise = m.s === 'round' && Number.isInteger(m.dz) && !(r.revealUntil > now) ? m.dz : -1;
   r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
   r.skin = skinById(m.ms).id;
@@ -843,15 +855,17 @@ function updateRemote(remote, dt) {
   // same room, and in the hospital only your own crew).
   const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
   const sameForest = gameState !== 'forest' || (remote.sp === forest.place && (forest.place !== 'run' || (forest.rid && remote.rid === forest.rid)));
-  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && gameState !== 'idle' && (!remote.dead || remote.ghost);
+  const sameHotel = gameState !== 'hotel' || (remote.sp === hotel.place && (hotel.place !== 'run' || (hotel.rid && remote.rid === hotel.rid)));
+  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && gameState !== 'idle' && (!remote.dead || remote.ghost);
+  updateRemoteGun(remote, show && remote.gun);
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
-  const lookKey = remote.ghost ? `ghost:${remote.color}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`;
+  const lookKey = remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`;
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
-  remote.tag.visible = show && !remote.iv && !(remote.disguise >= 0);
+  remote.tag.visible = show && !remote.iv && !(remote.disguise >= 0) && !(remote.hprop >= 0);
   if (!show) return;
   if (!remote.model) {
-    remote.model = remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize()) : makeSurvivor(remote.color, SIZE.survivor);
+    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize()) : makeSurvivor(remote.color, SIZE.survivor);
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
@@ -864,7 +878,8 @@ function updateRemote(remote, dt) {
   const hands = remote.hands.map((h, i) => (h ? remote.shownHands[i].lerp(h, k) : null));
   _fwd.set(-Math.sin(remote.yaw), 0, -Math.cos(remote.yaw));
   if (remote.model.isProp) {
-    _rootPos.copy(remote.shownHead); _rootPos.y = gore.floorUnder(remote.shownHead);
+    _rootPos.copy(remote.shownHead); _rootPos.y = gameState === 'hotel' ? hotelWorld.floorAt(remote.shownHead) : gore.floorUnder(remote.shownHead);
+    if (gameState === 'hotel') { const room = Math.max(0.3, remote.shownHead.y - _rootPos.y - 0.3); remote.model.root.scale.set(1, Math.min(1, room / remote.model.height), 1); }
     remote.model.update(dt, _rootPos, _fwd);
     remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
     return;
@@ -896,11 +911,11 @@ function sendPose(dt, headWorld, yaw) {
     t: 'pose', s: gameState, k: playerLook, c: myColor, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
-    d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
+    d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0 ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, ac: wearList(),
-    sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : undefined,
-    rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : undefined,
+    sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
+    rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
   });
 }
@@ -919,7 +934,7 @@ const ghostVel = new THREE.Vector3();
 const ghostLast = [new THREE.Vector3(), new THREE.Vector3()];
 let ghostKnockSent = 0;
 let flickerAt = -99;
-const isGhost = () => gameState === 'round' && myDead;
+const isGhost = () => (gameState === 'round' && myDead) || (gameState === 'hotel' && hotel.ghost);
 const flickFx = new THREE.Mesh(
   new THREE.SphereGeometry(0.28, 12, 8),
   new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }),
@@ -1284,6 +1299,7 @@ function goHub() {
   vents?.leave(0);
   if (survival?.active) survival.leave();
   if (forest?.active) forest.leave();
+  leaveHotel();
   showSurvivalPlaces(false);
   hub?.blastDoor.close();
   gameState = 'hub';
@@ -1335,6 +1351,63 @@ const survival = TEST_ROOM ? null : new Survival({
 for (const t of ['sv_form', 'sv_cancel', 'sv_join', 'sv_unjoin', 'sv_go', 'sv_start', 'sv_m', 'sv_kill', 'sv_hit', 'sv_stun', 'sv_noise', 'sv_shot', 'sv_dead', 'sv_end']) {
   net.on(t, (m) => survival?.onMessage(m));
 }
+// ---- The Hotel (hide & seek) ----------------------------------------------------------
+const hotel = TEST_ROOM ? null : new Hotel({
+  scene, camera, hud, sound, loco, pulse, pulseBoth, world: hotelWorld,
+  goHub: () => goHub(),
+  earnCoins: (n, why) => earnCoins(n, why),
+  challenge: (ev) => challenge(ev),
+  makeBellhop: () => makeSurvivor(2, SIZE.survivor),
+  // Where another hider's disguise is (for the seeker's shots).
+  remoteTarget: (id) => {
+    const r = remotes.get(id);
+    if (!r?.model?.isProp || r.state !== 'hotel') return null;
+    return { pos: r.model.center(), radius: r.model.radius };
+  },
+  mp: {
+    on: () => mpOn(),
+    id: () => net.id,
+    send: (m) => net.send(m),
+    name: (id) => remoteName(id),
+    players: () => [...remotes.values()].filter((r) => r.state === 'hotel').map((r) => ({ id: r.id, name: r.name, head: r.head })),
+  },
+});
+for (const t of ['ho_form', 'ho_cancel', 'ho_join', 'ho_unjoin', 'ho_go', 'ho_mode', 'ho_sync', 'ho_hit', 'ho_out', 'ho_quit', 'ho_shot', 'ho_pop', 'ho_end', 'ho_dist']) {
+  net.on(t, (m) => hotel?.onMessage(m));
+}
+let hotelSaved = null;
+function goHotel() {
+  clearAI();
+  if (survival?.active) survival.leave();
+  if (forest?.active) forest.leave();
+  showSurvivalPlaces(false);
+  gameState = 'hotel';
+  sound.stopSiren();
+  scrolls.clear();
+  useMap(null);
+  loco.boxes = hotelWorld.colliders;
+  showPlace(null);
+  // See all the way to the sea.
+  if (!hotelSaved) hotelSaved = { far: camera.far, near: scene.fog.near, ffar: scene.fog.far };
+  camera.far = 900; camera.updateProjectionMatrix();
+  setFog(80, 800);
+  hotel.enter();
+}
+function leaveHotel() {
+  if (!hotel?.active) return;
+  hotel.leave();
+  if (hotelSaved) { camera.far = hotelSaved.far; camera.updateProjectionMatrix(); setFog(hotelSaved.near, hotelSaved.ffar); hotelSaved = null; }
+}
+// Another player's gun in their right hand (the hotel seeker).
+function updateRemoteGun(remote, on) {
+  if (!on) { if (remote.gunModel) remote.gunModel.visible = false; return; }
+  if (!remote.gunModel) { remote.gunModel = makeShotgunModel(); scene.add(remote.gunModel); }
+  const h = remote.shownHands?.[1] || remote.shownHead;
+  remote.gunModel.visible = true;
+  remote.gunModel.position.copy(h);
+  remote.gunModel.rotation.set(0, remote.yaw || 0, 0);
+}
+
 // ---- The Forest ---------------------------------------------------------------------
 const forest = TEST_ROOM ? null : new Forest({
   scene, camera, hud, sound, loco, pulse, pulseBoth, world: forestWorld, mic,
@@ -1358,6 +1431,7 @@ for (const t of ['fo_form', 'fo_cancel', 'fo_join', 'fo_unjoin', 'fo_go', 'fo_m'
 function goForest() {
   clearAI();
   if (survival?.active) survival.leave();
+  leaveHotel();
   showSurvivalPlaces(false);
   gameState = 'forest';
   sound.stopSiren();
@@ -1370,6 +1444,7 @@ function goForest() {
 function goSurvival() {
   clearAI();
   if (forest?.active) forest.leave();
+  leaveHotel();
   gameState = 'survival';
   sound.stopSiren();
   scrolls.clear();
@@ -1938,6 +2013,7 @@ function frame(time) {
     });
   } else loco.update(dt, headLocal, handLocals);
   if (frozenAt) { loco.rig.copy(frozenAt); loco.velocity.set(0, 0, 0); }
+  if (gameState === 'hotel' && hotel.frozen) { if (!hotelHold) hotelHold = loco.rig.clone(); loco.rig.copy(hotelHold); loco.velocity.set(0, 0, 0); } else hotelHold = null;
   const holder = beingHeldBy && remotes.get(beingHeldBy);
   if (holder?.heldAt) { loco.rig.copy(holder.heldAt).sub(headLocal); loco.velocity.set(0, 0, 0); }
   rig.position.copy(loco.rig);
@@ -1968,7 +2044,7 @@ function frame(time) {
   // Respawn: A (right) or X (left).
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
-  if (respawnNow && !respawnLatch && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn)) loco.respawn();
+  if (respawnNow && !respawnLatch && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn)) loco.respawn();
   respawnLatch = respawnNow;
 
   // Hub: walk through a portal to enter that mode's lobby.
@@ -1977,6 +2053,7 @@ function frame(time) {
     const portal = hub.portalAt(headWorld);
     if (portal?.id === 'btm') { pulseBoth(0.5, 100); sound.chime(); goLobby(); }
     if (portal?.id === 'forest') { pulseBoth(0.5, 100); sound.chime(); goForest(); }
+    if (portal?.id === 'hotel') { pulseBoth(0.5, 100); sound.chime(); goHotel(); }
     // The blast door rumbles open when you come close; walk in to go.
     if (hub.nearBlastDoor(headWorld) && !hub.blastDoor.isOpen) { hub.blastDoor.open(); sound.growl(); pulseBoth(0.4, 600); }
     if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
@@ -2008,6 +2085,15 @@ function frame(time) {
     const out = forest.update({
       dt, t, head: headWorld,
       hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), quat: aimQuat(i) } : null)),
+    });
+    if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
+  }
+
+  // The Hotel: hide & seek.
+  if (gameState === 'hotel') {
+    const out = hotel.update({
+      dt, t, head: headWorld,
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), ax: pressed(i, BTN.ax), by: pressed(i, BTN.by), quat: aimQuat(i) } : null)),
     });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
@@ -2210,6 +2296,7 @@ function frame(time) {
   updateWebs(dt);
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
+  if (gameState === 'hotel') { scene.fog.color.setHex(HOTEL_SKY); scene.background.copy(scene.fog.color); }
   hub?.tick(t);
   renderer.render(scene, camera);
 }
@@ -2248,4 +2335,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { hotel, hotelWorld, goHotel, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

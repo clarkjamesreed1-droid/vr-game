@@ -27,7 +27,6 @@ export const PHASES = [
     options: [
       { id: 'survival', label: 'SURVIVAL', icon: 'survival' },
       { id: 'locate', label: 'LOCATE', icon: 'scroll' },
-      { id: 'hide', label: 'HIDE & SEEK', icon: 'hide' },
     ],
   },
 ];
