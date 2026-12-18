@@ -116,6 +116,7 @@ export class Net {
       this.setStatus('waiting', `Room code: ${this.code}`);
     });
     peer.on('connection', (c) => this.addGuest(c));
+    peer.on('call', (call) => this.emit('call', call));   // voice chat (src/voice.js)
     peer.on('error', (e) => {
       if (e.type === 'unavailable-id' && tries < 5) return this.host(tries + 1); // code taken: new code
       this.setStatus('error', `Network error: ${e.type || e.message}`);
@@ -180,6 +181,7 @@ export class Net {
     this.hostId = PREFIX + this.code;
     this.setStatus('connecting', `Joining ${this.code}...`);
     const peer = this.peer = new Peer(undefined, peerOptions());
+    peer.on('call', (call) => this.emit('call', call));   // voice chat (src/voice.js)
     peer.on('open', (id) => {
       this.id = id;
       const c = peer.connect(this.hostId, { reliable: true });

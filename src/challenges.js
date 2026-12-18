@@ -16,6 +16,8 @@ export const POOL = [
   { id: 'flicker', text: 'Flicker the lights 2 times as a ghost', goal: 2, coins: 10, ev: 'flicker' },
   { id: 'hotelshot', text: 'Shoot 3 hiders at the hotel', goal: 3, coins: 20, ev: 'hotelshot' },
   { id: 'hotelwin', text: 'Win a hotel hide & seek game', goal: 1, coins: 20, ev: 'hotelwin' },
+  { id: 'taunt', text: 'Taunt 5 times as a hotel hider', goal: 5, coins: 15, ev: 'taunt' },
+  { id: 'slide', text: 'Go down the hotel water slide 3 times', goal: 3, coins: 10, ev: 'slide' },
   { id: 'hotelwalk', text: 'Sneak 100 m as a hider in one game', goal: 1, coins: 15, ev: 'hotelwalk' },
   { id: 'infect', text: 'Infect 2 players', goal: 2, coins: 25, ev: 'infect' },
   { id: 'notinfected', text: 'Win Infection without being infected', goal: 1, coins: 30, ev: 'infectwin' },

@@ -6,6 +6,7 @@
 //   '#' wall   'b' glass wall   'h' the pool (blocked for the AI)
 //   'T' palm tree   '.' floor
 import * as THREE from '../../lib/three/three.module.js';
+import { buildExtras, EXTRA_CELLS, BASE_Y } from './hotelextras.js';
 import { mergeGeometries } from '../../lib/three/BufferGeometryUtils.js';
 import { Grid } from '../ai.js';
 
@@ -39,6 +40,8 @@ export function hotelLayout() {
   wall(9, 17, 20, 20, 'h');
   for (const [x, y] of [[2, 17], [27, 17], [2, 21], [27, 21], [7, 22], [22, 22]]) g[y][x] = 'T';
   wall(0, 23, W - 1, 23);
+  // The water slide tower, the diving board and the restaurant stage.
+  for (const [x, y] of EXTRA_CELLS) g[y][x] = '%';
   return g.map((r) => r.join(''));
 }
 
@@ -181,6 +184,7 @@ export function buildHotel(scene) {
   const palms = [];
   rows.forEach((row, y) => [...row].forEach((ch, x) => {
     const x0 = cx(x) - CS / 2, z0 = cz(y) - CS / 2;
+    if (x === 7 && y === 2) return;   // the closet behind the painting (hotelextras.js)
     if (ch === '#' && y < INDOOR_ROWS) box(x0, 0, z0, x0 + CS, WALL_H, z0 + CS, M.wall);
     else if (ch === '#') { // railing at the cliff edge: low white rail, tall invisible fence
       box(x0, 0.97, z0 + 0.82, x0 + CS, 1.05, z0 + 0.98, M.white, false);   // top bar
@@ -389,6 +393,8 @@ export function buildHotel(scene) {
     return { id, mat, cap, pos: new THREE.Vector3(x, 1.24, z) };
   });
 
+  const extras = buildExtras({ group, colliders, place, box, boxAt, solid, M, cx, cz, CS, px0, px1, pz0, pz1, signTex });
+
   for (const [mat, geos] of pending) {
     const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
     if (mat === glassMat) mesh.renderOrder = 2;
@@ -423,10 +429,11 @@ export function buildHotel(scene) {
 
   let t0 = 0;
   return {
-    group, colliders, grid, rows, spawns, seekerSpot, exitPos, buttons,
+    group, colliders, grid, rows, spawns, seekerSpot, exitPos, buttons, extras,
     drawBoard,
     // Floor height under a point (the pool is lower).
     floorAt(p) {
+      if (extras.basement.contains(p)) return BASE_Y;
       if (p.x > px0 && p.x < px1 && p.z > pz0 && p.z < pz1) return -depth;
       return 0;
     },
@@ -438,6 +445,7 @@ export function buildHotel(scene) {
       waterTex.offset.set(Math.sin(t * 0.3) * 0.05, t * 0.02);
       oceanTex.offset.set(t * 0.004, t * 0.01);
       exitGlow.material.opacity = 0.65 + 0.15 * Math.sin(t * 2);
+      extras.tick(dt);
     },
   };
 }

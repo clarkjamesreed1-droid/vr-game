@@ -26,6 +26,7 @@ import { Shotgun, shotgunHit, makeShotgunModel } from '../survival/shotgun.js';
 import { seeded } from '../disguise.js';
 import { HOTEL_PROPS, HOTEL_DECOYS, makeHotelProp, placeHotelDecoys } from './hotelprops.js';
 import { floorCells, INDOOR_ROWS } from './hotelmap.js';
+import { SLIDE_SPEED, BOARD_BOUNCE } from './hotelextras.js';
 
 export const WAIT_TIME = 15;
 export const HIDE_TIME = 20;
@@ -41,7 +42,14 @@ export const BEST_MOVER_COINS = 10;
 export const STUN_TIME = 5;       // infection: a seeker out of health
 export const TURN_FREEZE = 3;     // infection: you were just shot and turned
 export const AI_HIDERS = 4;
+// Taunts: a hider presses B/Y for a silly noise from their furniture. It pays
+// coins but tells everyone (and the bellhop) where you are.
+export const TAUNT_COINS = 3;
+export const TAUNT_COOLDOWN = 15;
+export const TAUNTS = ['SQUEAK', 'HONK', 'FART', 'QUACK', 'BOING'];
 const OVER_TIME = 9;
+const WATER_Y = -0.15;            // the pool's water surface
+const DOOR_OPEN_TIME = 6;         // the painting swings shut again after this
 const SYNC_EVERY = 1;
 const BOT_SPEED = 2.4;
 const BOT_SHOOT_RANGE = 6;
@@ -172,7 +180,7 @@ export class Hotel {
     const cells = floorCells(this.w.rows).filter(([x, y]) => !(y >= 9 && y <= 14 && x >= 10 && x <= 19 && y <= 10));
     this.decoys = placeHotelDecoys(this.h.scene, cells, this.w.grid, seed, HOTEL_DECOYS);
     this.decoyHp = this.decoys.props.map(() => 0);
-    this.hp = SEEKER_HP; this.stunT = 0; this.frozenT = 0; this.dist = 0;
+    this.hp = SEEKER_HP; this.stunT = 0; this.frozenT = 0; this.dist = 0; this.tauntT = 0; this.taunts = 0;
     this.gun.reset();
     if (solo === 'seeker') {
       // 4 AI hiders, dressed as furniture, somewhere in the hotel.
@@ -185,7 +193,7 @@ export class Hotel {
         model.addTo(this.h.scene);
         const id = `ai${i}`;
         this.roles.set(id, 'hider');
-        this.aiHiders.push({ id, model, ai: new Walker(this.w.grid, pos, 1.3), goal: null, waitT: 8 + rnd() * 10, heading: new THREE.Vector3(0, 0, 1) });
+        this.aiHiders.push({ id, model, ai: new Walker(this.w.grid, pos, 1.3), goal: null, waitT: 8 + rnd() * 10, tauntT: 25 + rnd() * 30, heading: new THREE.Vector3(0, 0, 1) });
       }
     }
     if (solo === 'hider') {
@@ -230,6 +238,7 @@ export class Hotel {
     this.fx = [];
     this.timers = [];
     this.stunT = 0; this.frozenT = 0;
+    this.ride = null;
   }
 
   leave() {
@@ -373,6 +382,9 @@ export class Hotel {
       else if (this.mode === 'follower' && this.rid === m.rid) { this.waitT = m.left; if (m.m && m.m !== this.gameMode) { this.gameMode = m.m; this.w.setMode(m.m); } }
       return;
     }
+    // Anyone in the hotel (any game): the painting door and splashes.
+    if (m.t === 'ho_door') { this.setDoor(!!m.o, false); return; }
+    if (m.t === 'ho_splash') { if (this.active) this.splash(new THREE.Vector3(m.p[0], WATER_Y, m.p[1]), !!m.b, false); return; }
     if (m.t === 'ho_cancel') {
       if (this.forming?.rid === m.rid) this.forming = null;
       if (this.phase === 'wait' && this.mode === 'follower' && this.rid === m.rid) { this.mode = 'leader'; this.rid = `${this.myId}-${Date.now()}`; this.leader = this.myId; this.joiners = new Set([this.myId]); }
@@ -400,6 +412,11 @@ export class Hotel {
       case 'ho_pop': this.decoys?.props[m.i]?.hop(); break;
       case 'ho_end': if (!this.leads) this.gameOver(m.w); break;
       case 'ho_dist': this.dists?.set(m.f, m.d); break;
+      case 'ho_taunt': {
+        const at = this.h.remoteTaunt?.(m.f);
+        if (at) this.h.sound.taunt?.(m.k % TAUNTS.length, at);
+        break;
+      }
     }
   }
 
@@ -449,9 +466,13 @@ export class Hotel {
       f.life -= dt;
       if (f.kind === 'burst') {
         const p = f.obj.geometry.attributes.position;
-        f.vel.forEach((v, i) => { v.y -= 6 * dt; p.setXYZ(i, p.getX(i) + v.x * dt, Math.max(this.w.floorAt({ x: p.getX(i), z: p.getZ(i) }), p.getY(i) + v.y * dt), p.getZ(i) + v.z * dt); });
+        f.vel.forEach((v, i) => { v.y -= 6 * dt; p.setXYZ(i, p.getX(i) + v.x * dt, Math.max(f.floor ?? this.w.floorAt({ x: p.getX(i), z: p.getZ(i) }), p.getY(i) + v.y * dt), p.getZ(i) + v.z * dt); });
         p.needsUpdate = true;
         f.obj.material.opacity = Math.min(1, f.life);
+      } else if (f.kind === 'ring') {
+        const k = 1 - f.life / f.max;
+        f.obj.scale.setScalar(0.2 + k * f.grow * 2);
+        f.obj.material.opacity = 0.7 * (1 - k);
       } else f.obj.material.opacity = Math.max(0, f.life / 0.18);
     }
     const dead = this.fx.filter((f) => f.life <= 0);
@@ -473,7 +494,8 @@ export class Hotel {
 
   // ---- Every frame ------------------------------------------------------------------
   // ctx: { dt, t, head, hands: [{ pos, trigger, grip, quat, ax, by } | null] }
-  update({ dt, t, head, hands }) {
+  update({ dt, t, head, hands, btn = null }) {
+    this.btn = btn;
     runTimers(this, dt);
     this.w.tick(t, dt);
     this.updateFx(dt);
@@ -489,6 +511,7 @@ export class Hotel {
     this.stunT = Math.max(0, this.stunT - dt);
     this.frozenT = Math.max(0, this.frozenT - dt);
     if (this.frozen) this.h.loco.velocity.set(0, 0, 0);
+    this.updateExtras(dt, head, hands);
 
     if (this.phase === 'wait' || this.phase === 'over') {
       if (this.w.atExit(head)) { this.h.goHub(); return null; }
@@ -547,16 +570,24 @@ export class Hotel {
     if (hiding && Math.ceil(this.phaseT) !== Math.ceil(this.phaseT + dt) && this.phaseT < 5.5 && this.phaseT > 0) this.h.sound.beep(this.phaseT < 3.5 ? 990 : 660, 0.1, 0.12);
     if (!this.playing) return null;
 
-    const role = this.role;
+    let role = this.role;
     this.blind.visible = hiding && role === 'seeker';
     if (this.blind.visible) this.teleportHold(this.w.seekerSpot, head);
 
     // Your disguise follows you (squashed under your eyes so you can see out).
     if (role === 'hider') {
       if (!this.myProp) this.setProp(Math.floor(Math.random() * HOTEL_PROPS.length));
-      const by = !!hands[0]?.ax || !!hands[1]?.ax;
+      const by = this.btn ? this.btn.ax : (!!hands[0]?.ax || !!hands[1]?.ax);
       if (by && !this.lastAx) { this.setProp(this.propIndex + 1); this.h.sound.beep(600, 0.05, 0.08); }
       this.lastAx = by;
+      // B/Y: taunt.
+      const tb = this.btn ? this.btn.by : (!!hands[0]?.by || !!hands[1]?.by);
+      this.tauntT = Math.max(0, this.tauntT - dt);
+      if (tb && !this.lastBy) {
+        if (this.tauntT <= 0) this.taunt();
+        else this.h.hud.announce(`TAUNT READY IN ${Math.ceil(this.tauntT)} s`, 1.2, '#60e0ff');
+      }
+      this.lastBy = tb;
       const floor = this.w.floorAt(head);
       const room = Math.max(0.3, head.y - floor - 0.3);
       this.myProp.root.scale.set(1, Math.min(1, room / this.myProp.height), 1);
@@ -572,7 +603,9 @@ export class Hotel {
     this.updateAiHiders(dt);
     this.updateBot(dt, head);
 
-    // The board and your wrist.
+    // The board and your wrist (you may have just been shot, or the game ended).
+    if (!this.playing) return null;
+    role = this.role;
     const left = [...this.roles.values()].filter((r) => r === 'hider').length;
     const clock = fmt(Math.max(0, this.phaseT));
     this.w.drawBoard(['HIDE & SEEK', hiding ? 'HIDING TIME' : `${left} STILL HIDING`, hiding ? `SEEKER COMES IN ${Math.ceil(Math.max(0, this.phaseT))}` : `TIME ${clock}`, `MODE: ${this.solo ? 'SOLO' : this.gameMode.toUpperCase()}`]);
@@ -583,7 +616,7 @@ export class Hotel {
       if (this.gun.needsPump) return ['PUMP! (GRIP)', `HEALTH ${this.hp} · ${left} HIDING · ${clock}`, '#ffb040'];
       return [`HEALTH ${this.hp} · ${left} HIDING`, clock, this.hp <= 30 ? '#ff5040' : '#ff9040'];
     }
-    if (role === 'hider') return [`${HOTEL_PROPS[this.propIndex].name.toUpperCase()} · ${Math.round(this.dist)} m (+${moveCoins(this.dist)})`, hiding ? `HIDE! ${Math.ceil(this.phaseT)}` : `${left} HIDING · ${clock}`, '#60e0ff'];
+    if (role === 'hider') return [`${HOTEL_PROPS[this.propIndex].name.toUpperCase()} · ${Math.round(this.dist)} m (+${moveCoins(this.dist)})`, `${hiding ? `HIDE! ${Math.ceil(this.phaseT)}` : `${left} HIDING · ${clock}`} · ${this.tauntT > 0 ? `TAUNT ${Math.ceil(this.tauntT)}` : 'TAUNT: B/Y'}`, '#60e0ff'];
     if (role === 'ghost') return ['GHOST - WATCHING', `${left} HIDING · ${clock}`, '#c0c8ff'];
     return ['OUT - WATCHING', `${left} HIDING · ${clock}`, '#ffd56a'];
   }
@@ -625,6 +658,128 @@ export class Hotel {
   }
 
   // Solo: AI hiders stand still, and now and then sneak somewhere else.
+  // ---- The fun extras (slide, diving board, splashes, secret spots) -----------------------------
+  // Underwater (in the pool with your head under the surface)?
+  get underwater() { return this.active && !!this.lastHead && this.lastHead.y < WATER_Y && this.w.inPool(this.lastHead); }
+
+  setDoor(open, tell = true) {
+    const p = this.w.extras.painting;
+    p.target = open ? 1 : 0;
+    this.doorT = open ? DOOR_OPEN_TIME : 0;
+    this.h.sound.beep(open ? 300 : 200, 0.15, 0.08, 'triangle');
+    if (tell) this.send({ t: 'ho_door', o: open ? 1 : 0 });
+  }
+
+  // Main calls this every frame right after moving you: while you ride the
+  // slide it says where your body goes (and nothing else moves you).
+  rideStep(dt, headLocal) {
+    const r = this.ride;
+    if (!r) return null;
+    const sl = this.w.extras.slide;
+    r.u = Math.min(1, r.u + (SLIDE_SPEED * dt) / sl.length);
+    const p = sl.curve.getPointAt(r.u);
+    if (r.u >= 1) {
+      // Out of the tube: fly on into the pool.
+      this.ride = null;
+      const dir = sl.curve.getTangentAt(1).multiplyScalar(SLIDE_SPEED * 0.8);
+      this.h.loco.velocity.copy(dir);
+      return null;
+    }
+    return p.sub(headLocal).add(new THREE.Vector3(0, 0.15, 0));
+  }
+
+  updateExtras(dt, head, hands) {
+    const x = this.w.extras, loco = this.h.loco;
+    const able = this.active && !this.frozen && !this.ghost;
+    // The painting door: touch it to open or close.
+    x.painting.update(dt);
+    if (this.doorT > 0 && (this.doorT -= dt) <= 0) this.setDoor(false);
+    const touch = hands.some((h) => h && x.painting.touched(h.pos));
+    if (touch && !this.lastDoorTouch && able) { this.setDoor(x.painting.target < 0.5); this.h.pulseBoth(0.4, 60); }
+    this.lastDoorTouch = touch;
+    if ((this.hopT = Math.max(0, (this.hopT || 0) - dt)) > 0 || !able || this.ride) { this.lastY = head.y; return; }
+    // The laundry chute: in you go, down to the basement.
+    const near = (p, r) => p.distanceTo(x.chute.pos) < r;
+    if (near(head, 0.6) || hands.some((h) => h && near(h.pos, 0.35))) {
+      this.teleport(x.basement.land.clone().add(new THREE.Vector3(-1.3, 0.4, 0)));   // beside the towel pile
+      this.hopT = 1.5;
+      this.h.sound.slide?.(0.8);
+      this.h.hud.announce(['WHEEEE...', 'Down the laundry chute!', 'STAFF STAIRS (green door) take you back up'], 3, '#60e0ff');
+      return;
+    }
+    // The staff stairs, back up to the restaurant.
+    if (x.basement.atStairs(head)) { this.teleport(x.basement.upTo); this.hopT = 1.5; this.h.sound.beep(500, 0.1, 0.1); return; }
+    // The water slide: step into the tube at the top of the tower.
+    const sl = x.slide;
+    if (Math.hypot(head.x - sl.entry.x, head.z - sl.entry.z) < 0.55 && head.y > sl.top && head.y < sl.top + 1.8) {
+      this.ride = { u: 0 };
+      this.h.sound.slide?.(sl.length / SLIDE_SPEED);
+      this.h.pulseBoth(0.3, 300);
+      this.h.challenge?.('slide');
+      return;
+    }
+    // The diving board bounces you up off its end.
+    const b = x.board;
+    if (loco.grounded && head.x > b.x0 && head.x < b.x1 && head.z > b.z0 && head.z < b.z1 && head.y > b.y && head.y < b.y + 1.7) {
+      loco.velocity.set(2.2, BOARD_BOUNCE, 0);
+      this.hopT = 0.4;
+      this.h.sound.taunt?.(4);
+      this.h.pulseBoth(0.6, 80);
+    }
+    // Into the pool: SPLASH (everyone hears it).
+    if (this.lastY !== undefined && this.lastY > WATER_Y && head.y <= WATER_Y && this.w.inPool(head) && dt > 0) {
+      const speed = (this.lastY - head.y) / dt;
+      if (speed > 1) {
+        const big = speed > 4.5;
+        this.splash(new THREE.Vector3(head.x, WATER_Y, head.z), big, true);
+        const bt = this.bot;
+        if (bt && this.phase === 'seek' && this.role === 'hider' && bt.state !== 'aim' && bt.state !== 'count') { bt.target = { me: true, pos: head.clone().setY(0) }; bt.state = 'walk'; bt.t = 10; }
+      }
+    }
+    this.lastY = head.y;
+  }
+
+  splash(at, big, mine) {
+    this.h.sound.splash?.(at, big);
+    if (mine) { this.send({ t: 'ho_splash', p: [+at.x.toFixed(2), +at.z.toFixed(2)], b: big ? 1 : 0 }); this.h.pulseBoth(big ? 0.9 : 0.5, 200); }
+    // Droplets.
+    const n = big ? 90 : 45, pos = new Float32Array(n * 3), vel = [];
+    for (let i = 0; i < n; i++) {
+      pos.set([at.x, at.y, at.z], i * 3);
+      const a = Math.random() * Math.PI * 2, r = Math.random() * (big ? 2.2 : 1.3);
+      vel.push(new THREE.Vector3(Math.cos(a) * r, (big ? 3.5 : 2.2) + Math.random() * (big ? 3 : 1.5), Math.sin(a) * r));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const obj = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.06, color: 0xe8f8ff, transparent: true }));
+    this.h.scene.add(obj);
+    this.fx.push({ obj, vel, life: 1.4, kind: 'burst', floor: WATER_Y });
+    // Ripples spreading on the water.
+    for (let k = 0; k < (big ? 3 : 2); k++) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(at.x, WATER_Y + 0.02, at.z);
+      this.h.scene.add(ring);
+      this.fx.push({ obj: ring, life: 1.6 + k * 0.4, max: 1.6 + k * 0.4, kind: 'ring', grow: (big ? 2.4 : 1.6) - k * 0.4 });
+    }
+  }
+
+  // You (a hider) make a silly noise. Coins, but everyone hears where you are.
+  taunt() {
+    const k = Math.floor(Math.random() * TAUNTS.length);
+    const at = this.myProp ? this.myProp.center() : this.h.loco.rig.clone();
+    this.h.sound.taunt?.(k, at);
+    this.myProp?.hop();
+    this.tauntT = TAUNT_COOLDOWN;
+    this.taunts++;
+    this.h.earnCoins(TAUNT_COINS, TAUNTS[k]);
+    this.h.pulseBoth(0.5, 120);
+    this.h.challenge?.('taunt');
+    this.send({ t: 'ho_taunt', k });
+    // The bellhop heard that.
+    const b = this.bot;
+    if (b && this.phase === 'seek' && b.state !== 'aim' && b.state !== 'count') { b.target = { me: true, pos: at.clone() }; b.state = 'walk'; b.t = 10; }
+  }
+
   updateAiHiders(dt) {
     for (const a of this.aiHiders) {
       if (this.phase === 'seek' || this.phase === 'hide') {
@@ -642,6 +797,12 @@ export class Hotel {
           if (mv.lengthSq() > 1e-6) a.heading.copy(mv.normalize());
           if (left < 0.3) a.goal = null;
         }
+      }
+      // Now and then an AI hider taunts too (that's your clue).
+      if (this.phase === 'seek' && (a.tauntT -= dt) <= 0) {
+        a.tauntT = 25 + Math.random() * 30;
+        a.model.hop();
+        this.h.sound.taunt?.(Math.floor(Math.random() * TAUNTS.length), a.model.center());
       }
       a.model.update(dt, new THREE.Vector3(a.ai.pos.x, 0, a.ai.pos.z), a.goal ? a.heading : null);
     }

@@ -1,11 +1,12 @@
 // HUSH Forest: how loud you are talking, from the headset microphone.
-// level: 0 (silent) .. 1 (shouting), smoothed. Nothing is recorded or sent:
-// only this one number (and other players get only the number too).
+// level: 0 (silent) .. 1 (shouting), smoothed. Nothing is recorded. The
+// stream is also used for voice chat with players near you (src/voice.js).
 export class Mic {
   constructor(ctx) {
     this.ctx = ctx;           // the game's AudioContext (already running in VR)
     this.level = 0;
     this.state = 'off';       // off | asking | on | denied | none
+    this.stream = null;
     this.buf = null;
   }
 
@@ -15,6 +16,7 @@ export class Mic {
     this.state = 'asking';
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      this.stream = stream;   // also sent to nearby players as voice chat (src/voice.js)
       const src = this.ctx.createMediaStreamSource(stream);
       this.an = this.ctx.createAnalyser();
       this.an.fftSize = 1024;

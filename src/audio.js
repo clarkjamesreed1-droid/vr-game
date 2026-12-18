@@ -191,13 +191,83 @@ export class Sound {
     }
   }
 
+  // Hotel hide & seek taunts: silly noises from a hider's furniture.
+  // kind: 0 squeak, 1 honk, 2 fart, 3 quack, 4 boing.
+  taunt(kind, at = null) {
+    const c = this.ctx, t = c.currentTime;
+    const out = at ? this.positional(at, 4) : this.listener.getInput();
+    const g = c.createGain(); g.connect(out);
+    const o = c.createOscillator();
+    const env = (peak, len) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.02); g.gain.setValueAtTime(peak, t + len * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + len); };
+    if (kind === 0) {          // rubber-duck squeak: two quick rising chirps
+      o.type = 'square';
+      o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(2200, t + 0.12);
+      o.frequency.setValueAtTime(1000, t + 0.16); o.frequency.exponentialRampToValueAtTime(2600, t + 0.3);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 2;
+      o.connect(f).connect(g); env(0.5, 0.34); o.start(t); o.stop(t + 0.36);
+    } else if (kind === 1) {   // clown horn: honk-honk
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(330, t);
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400;
+      o.connect(f).connect(g);
+      for (const [a, b] of [[0, 0.18], [0.26, 0.5]]) { g.gain.setValueAtTime(0.0001, t + a); g.gain.exponentialRampToValueAtTime(0.5, t + a + 0.02); g.gain.setValueAtTime(0.5, t + b - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + b); }
+      o.frequency.setValueAtTime(300, t + 0.26);
+      o.start(t); o.stop(t + 0.52);
+    } else if (kind === 2) {   // whoopee cushion: a low wobbling buzz
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(55, t + 0.7);
+      const lfo = c.createOscillator(); lfo.frequency.value = 22; const lg = c.createGain(); lg.gain.value = 25;
+      lfo.connect(lg).connect(o.frequency);
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
+      o.connect(f).connect(g); env(0.8, 0.75); o.start(t); lfo.start(t); o.stop(t + 0.77); lfo.stop(t + 0.77);
+    } else if (kind === 3) {   // quack: nasal, dropping pitch
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(330, t + 0.22);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 4;
+      o.connect(f).connect(g); env(0.9, 0.24); o.start(t); o.stop(t + 0.26);
+    } else {                   // boing: a spring wobbling down
+      o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(600, t + 0.08); o.frequency.exponentialRampToValueAtTime(140, t + 0.6);
+      const lfo = c.createOscillator(); lfo.frequency.value = 14; const lg = c.createGain(); lg.gain.value = 40;
+      lfo.connect(lg).connect(o.frequency);
+      o.connect(g); env(0.6, 0.65); o.start(t); lfo.start(t); o.stop(t + 0.67); lfo.stop(t + 0.67);
+    }
+  }
+
+  // Whooshing down the water slide (or the laundry chute): rushing water / air.
+  slide(dur = 3) {
+    const c = this.ctx, t = c.currentTime, sr = c.sampleRate, len = Math.floor(sr * (dur + 0.3));
+    const buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const n = c.createBufferSource(); n.buffer = buf;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.linearRampToValueAtTime(1600, t + dur * 0.5); bp.frequency.linearRampToValueAtTime(800, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.3); g.gain.setValueAtTime(0.35, t + dur - 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.2);
+    n.connect(bp).connect(g).connect(this.listener.getInput());
+    n.start(t); n.stop(t + dur + 0.3);
+  }
+
+  // Jumping into the pool. big: a cannonball.
+  splash(at = null, big = false) {
+    const c = this.ctx, t = c.currentTime, sr = c.sampleRate, L = big ? 1.4 : 0.8, len = Math.floor(sr * L);
+    const buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const k = i / sr;
+      // A hard slap, then bubbly fizz that dies away.
+      d[i] = (Math.random() * 2 - 1) * (Math.exp(-k / 0.04) * 1.2 + Math.exp(-k / (L * 0.35)) * 0.5 * (0.6 + 0.4 * Math.sin(k * 90 + Math.random())));
+    }
+    const n = c.createBufferSource(); n.buffer = buf;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(big ? 4000 : 6000, t); lp.frequency.exponentialRampToValueAtTime(900, t + L);
+    const g = c.createGain(); g.gain.value = big ? 1.6 : 1.0;
+    const out = at ? this.positional(at, big ? 8 : 5) : this.listener.getInput();
+    n.connect(lp).connect(g).connect(out);
+    n.start(t);
+  }
+
   // A one-off sound placed in the world (for other players' shots).
-  positional(at) {
+  positional(at, ref = 3) {
     const holder = new THREE.Object3D();
     holder.position.copy(at);
     this.scene.add(holder);
     const p = new THREE.PositionalAudio(this.listener);
-    p.setRefDistance(3);
+    p.setRefDistance(ref);
     holder.add(p);
     setTimeout(() => this.scene.remove(holder), 2000);
     return p.getOutput();
