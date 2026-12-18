@@ -34,7 +34,7 @@ test('cycles map -> mode -> theme, 10 s each after a poke, then starts', () => {
   assert.ok(start, 'round starts');
   assert.ok(['backrooms1', 'workshop', 'labyrinth'].includes(start.result.map.id));
   assert.ok(['infection', 'one', 'two'].includes(start.result.mode.id));
-  assert.ok(['survival', 'locate'].includes(start.result.theme.id));
+  assert.ok(['survival', 'locate', 'hide'].includes(start.result.theme.id));
   assert.equal(ev.filter((e) => e.type === 'start').length, 1);
 });
 

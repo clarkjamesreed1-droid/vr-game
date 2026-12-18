@@ -124,6 +124,17 @@ const ICONS = {
     g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.stroke();
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - 55); g.moveTo(cx, cy); g.lineTo(cx + 40, cy + 15); g.stroke();
   },
+  hide(g, cx, cy) {
+    // A barrel with a pair of eyes peeking out from under the lid.
+    g.fillStyle = '#2a5a9a'; g.fillRect(cx - 60, cy - 70, 120, 160);
+    g.fillStyle = '#1a2a3a'; for (const y of [-55, 5, 70]) g.fillRect(cx - 64, cy + y, 128, 10);
+    g.fillStyle = '#0a0a0a'; g.fillRect(cx - 58, cy - 88, 116, 16);
+    g.fillStyle = '#ffffff';
+    for (const dx of [-20, 20]) { g.beginPath(); g.ellipse(cx + dx, cy - 80, 11, 7, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#000000';
+    for (const dx of [-17, 23]) { g.beginPath(); g.arc(cx + dx, cy - 79, 4, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#9a6a38'; g.fillRect(cx - 135, cy + 20, 60, 60); g.fillRect(cx + 80, cy + 30, 50, 50); // crates
+  },
   scroll(g, cx, cy) {
     g.fillStyle = '#f4ead0'; g.fillRect(cx - 90, cy - 30, 180, 60);
     g.strokeStyle = '#2a1a08'; g.lineWidth = 3; g.strokeRect(cx - 90, cy - 30, 180, 60);

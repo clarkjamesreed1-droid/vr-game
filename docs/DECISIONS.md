@@ -140,3 +140,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - In infection the monster's grab code is skipped. Any hand within 0.4 m of chest / 0.28 m of head / 0.32 m of hips infects. The toucher sends `{t:'infect',v}` and every client runs `onInfected`: roundPlayers -> 'monster', `round.killed()` (alive--, without the 'died' event), and the victim switches role + look, frozen for 2.5 s. Poses carry the new look, so the model swaps everywhere.
 - Prize: 40 coins (`INFECT_COINS`) for any human still uninfected at 'survived' / 'won'.
 
+## Build 50
+- Hide & seek is a 3rd THEME ('hide'): `Round` treats it like survival (state 'survive'). `src/disguise.js` holds the 5 procedural props, `placeDecoys` (seeded mulberry32, ground-floor non-stair cells, 34 props) and `makeProp` (model-like: update/reach/fist/addTo/removeFrom).
+- The host adds `setup.seed` in `hostStartRound`, so every client places the same decoys; solo uses a random seed.
+- Poses carry `dz` (prop index). Remotes with `disguise >= 0` render as that prop on the floor under their head, with no name tag, and are left out of grab, infect and blackout-marker lists (modelLook isn't 'survivor').
+- The monster's hand within 0.6 m of a disguised prop's centre sends `{t:'reveal',v}`. The victim is frozen 1.2 s and gets a 6 s disguise cooldown. Remotes ignore `dz` for 0.7 s after a reveal.
+- AI monster: `aiTarget` sends it wandering between decoys while you're disguised and moving slower than 0.6 m/s.
+- Your own prop is drawn at your feet, squashed to stay 0.3 m below your eyes.
+
