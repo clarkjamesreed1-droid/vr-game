@@ -228,7 +228,8 @@ export class Gore {
     if (part === 'head') {
       this.splash(neck, 70, 2.8, V(0, 1, 0), 0.8);
       this.spurt(m.parts.upper, V(0, 1.02, 0.03), V(0, 1, 0.15), 6);    // neck pumps blood upwards
-      this.drip(piece, V(0, -0.2, 0), 8, 0.05);                         // head drips from the spine
+      const tip = piece.userData.spineTip;                               // head drips from the end of the spine
+      if (tip) this.drip(tip, V(0, -0.03, 0), 10, 0.05); else this.drip(piece, V(0, -0.2, 0), 8, 0.05);
       this.tether(m.parts.upper, V(0, 1.0, 0.05), piece, V(0.02, -0.12, 0.02), 0.55); // windpipe
       this.spill(neck, V(0, 0.5, 0), ['meat', 'meat', 'meat']);
     } else {
@@ -249,6 +250,7 @@ export class Gore {
     // Falling pieces.
     for (const p of this.pieces) {
       if (p.resting) continue;
+      p.obj.userData.restY = undefined; // moving (a spine hanging off it swings freely)
       p.vel.y -= 9.8 * dt;
       p.obj.position.addScaledVector(p.vel, dt);
       p.obj.rotation.x += p.spin.x * dt; p.obj.rotation.y += p.spin.y * dt; p.obj.rotation.z += p.spin.z * dt;
@@ -259,6 +261,7 @@ export class Gore {
         if (p.bleed && hard > 1.2) { this.splash(p.obj.position, p.organ ? 5 : 10, 0.9 + hard * 0.15); }
         if (hard < 0.8) {
           p.resting = true;
+          p.obj.userData.restY = floor - p.lift; // lying here: a hanging spine lies down on this floor
           if (p.bleed) this.pool(p.obj.position, p.organ ? 0.12 : 0.3, p.organ ? 2 : 5);
           continue;
         }

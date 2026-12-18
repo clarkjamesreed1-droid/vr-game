@@ -6,6 +6,7 @@
 // Multiplayer: HOST / JOIN with a 4-letter code on the page before ENTER VR (see net.js).
 // Flow: factory hub -> Be the Monster lobby (vote map -> mode -> theme) -> round -> lobby.
 //       factory hub -> blast door -> subway station -> train -> item room -> hospital (Extreme Survival).
+import { checkDev } from './dev.js';
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
 import { Locomotion, extendArms } from './locomotion.js';
@@ -53,7 +54,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Voice chat, taunts, water slide - build 53';
+export const BUILD = 'Developer tag, smaller labyrinth, long spine - build 54';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -65,6 +66,13 @@ const SIZE = { survivor: 0.95, monster: 1.25 };
 // Your profile (set at the computers): name tag + monkey colour.
 let myName = (localStorage.getItem('hush.name') || '').slice(0, 10);
 let myColor = colorIndex(localStorage.getItem('hush.color') || 0);
+// Developer name tag: only for the game's maker (see dev.js).
+let isDev = false;
+checkDev(params).then((v) => {
+  isDev = v;
+  // don't leave the secret code showing in the address bar
+  if (params.has('dev')) { const u = new URL(location.href); u.searchParams.delete('dev'); history.replaceState(null, '', u); }
+}).catch(() => {});
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -419,7 +427,7 @@ net.on('pose', (m) => {
   const now = performance.now();
   const r = getRemote(m.f);
   const prev = r.head.clone();
-  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
+  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv;
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
   r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
   r.hprop = m.s === 'hotel' && Number.isInteger(m.hz) ? m.hz : -1;
@@ -788,7 +796,7 @@ function drawTerminal(T, dt) {
   const typed = (typedCode + '____').slice(0, 4).split('').join(' ');
   const st = net.status;
   if (termNoteTime > 0) T.show(termPage === 'code' ? 'CALL A FRIEND' : 'HUSH COMPUTER', termPage === 'name' ? (myName || '_') : typed, termNote, '#ffd060');
-  else if (termPage === 'name') T.show('YOUR NAME TAG', myName || '_', 'Type your name (DEL erases). Other players see it above your head.');
+  else if (termPage === 'name') T.show(isDev ? 'YOUR NAME TAG \u2605 DEVELOPER' : 'YOUR NAME TAG', myName || '_', isDev ? 'Type your name (DEL erases). Others see it with a gold DEVELOPER label.' : 'Type your name (DEL erases). Other players see it above your head.');
   else if (termPage === 'color') {
     const c = MONKEY_COLORS[myColor];
     T.show(`YOUR COLOR ${myColor + 1}/${MONKEY_COLORS.length}`, c.name, 'Press COLOR again for the next one', '#60ff80', c.crack);
@@ -835,15 +843,20 @@ function makeNameTag() {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false, depthWrite: false }));
   sprite.scale.set(0.8, 0.2, 1);
   sprite.renderOrder = 5;
-  sprite.draw = (name, color) => {
+  sprite.draw = (name, color, dev = false) => {
     const g = c.getContext('2d');
     g.clearRect(0, 0, 512, 128);
-    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillStyle = dev ? 'rgba(40,25,0,0.75)' : 'rgba(0,0,0,0.55)';
     g.beginPath(); g.roundRect(8, 14, 496, 100, 30); g.fill();
-    g.strokeStyle = color; g.lineWidth = 6; g.stroke();
-    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let f = 72; do { g.font = `bold ${f}px sans-serif`; f -= 4; } while (g.measureText(name).width > 460);
-    g.fillText(name, 256, 66);
+    g.strokeStyle = dev ? '#ffc830' : color; g.lineWidth = dev ? 9 : 6; g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (dev) { // the maker of the game: a gold DEVELOPER label above the name
+      g.fillStyle = '#ffc830'; g.font = 'bold 30px sans-serif';
+      g.fillText('\u2605 DEVELOPER \u2605', 256, 38);
+    }
+    g.fillStyle = '#ffffff';
+    let f = dev ? 54 : 72; do { g.font = `bold ${f}px sans-serif`; f -= 4; } while (g.measureText(name).width > 460);
+    g.fillText(name, 256, dev ? 82 : 66);
     tex.needsUpdate = true;
   };
   scene.add(sprite);
@@ -873,8 +886,8 @@ function updateRemote(remote, dt) {
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
-  const tagKey = `${remote.name}|${remote.color}`;
-  if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(remote.name || 'PLAYER', MONKEY_COLORS[remote.color].crack); }
+  const tagKey = `${remote.name}|${remote.color}|${remote.dev}`;
+  if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(remote.name || 'PLAYER', MONKEY_COLORS[remote.color].crack, remote.dev); }
   const k = 1 - Math.exp(-dt * 14);
   // A teleport (or any big jump): appear there at once, don't slide.
   if (remote.snap || remote.shownHead.distanceTo(remote.head) > 4) { remote.shownHead.copy(remote.head); remote.hands.forEach((h, i) => h && remote.shownHands[i].copy(h)); remote.snap = false; }
@@ -917,7 +930,7 @@ function sendPose(dt, headWorld, yaw) {
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0 ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, ac: wearList(),
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
@@ -2366,4 +2379,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { voice, hotel, hotelWorld, goHotel, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { voice, hotel, hotelWorld, goHotel, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

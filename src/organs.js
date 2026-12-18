@@ -342,25 +342,80 @@ export function ribsAndSpine(radius = 0.2) {
   return g;
 }
 
-// A spine hanging under a torn-off head (with the spinal cord).
-export function hangingSpine(n = 6, size = 1) {
+// A long spine hanging under a torn-off head (with the spinal cord).
+// Since build 54 it is a chain of vertebrae, each hung from the one above,
+// so it curls back a little and swings like a tail. The last link is in
+// userData.tip (blood drips from there).
+export function hangingSpine(n = 20, size = 1) {
   const m = organMats();
   const g = new THREE.Group();
+  const STEP = 0.034;
+  const segs = [];
+  let parent = g;
   for (let k = 0; k < n; k++) {
-    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.02, 0.024, 9), m.bone);
-    v.position.set(Math.sin(k * 0.7) * 0.01, -k * 0.034, 0);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 9), m.cartilage);
-    disc.position.copy(v.position).add(V(0, -0.017, 0));
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.03), m.bone);
-    fin.position.copy(v.position).add(V(0, 0, -0.025));
+    const seg = new THREE.Group();
+    seg.position.y = k ? -STEP : 0;
+    parent.add(seg); segs.push(seg); parent = seg;
+    const w0 = 1 - k / (n * 1.6); // vertebrae get a bit smaller towards the end
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.019 * w0, 0.02 * w0, 0.024, 9), m.bone);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.016 * w0, 0.016 * w0, 0.008, 9), m.cartilage);
+    disc.position.y = -0.017;
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.03 * w0), m.bone);
+    fin.position.z = -0.025 * w0;
     for (const s of [-1, 1]) { // little side wings of each vertebra
-      const w = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.01), m.bone);
-      w.position.copy(v.position).add(V(s * 0.022, 0, -0.008)); g.add(w);
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.02 * w0, 0.008, 0.01), m.bone);
+      w.position.set(s * 0.022 * w0, 0, -0.008); seg.add(w);
     }
-    g.add(v, disc, fin);
+    // a piece of spinal cord down the back of each one
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, STEP, 6), m.flesh);
+    cord.position.set(0, -STEP / 2, -0.012);
+    // bloody bits stuck on here and there
+    if (k % 4 === 2) { const b = lumpy(m.flesh, 0.012, 0.02, 0.012, 0.3); b.position.set((Math.random() - 0.5) * 0.03, 0, 0.012); seg.add(b); }
+    seg.add(v, disc, fin, cord);
   }
-  // spinal cord running down the back of it
-  g.add(tube([V(0, 0, -0.012), V(0.01, -n * 0.017, -0.014), V(0, -n * 0.036, -0.01)], 0.006, m.flesh));
+  // a torn, frayed end with the cord hanging out
+  const tip = new THREE.Group(); tip.position.y = -STEP; parent.add(tip);
+  tip.add(tube([V(0, 0.02, -0.012), V(0.006, -0.02, -0.01), V(-0.004, -0.05, -0.006)], 0.005, m.flesh));
+  const blob = lumpy(m.flesh, 0.016, 0.022, 0.016, 0.35); blob.position.y = 0.005; tip.add(blob);
+  g.userData.tip = tip;
+  // Swing: each link bends back a bit plus a slow wave going down the chain.
+  const phase = Math.random() * 6;
+  let last = -1;
+  const flat = new THREE.Vector3(), aim = new THREE.Vector3(), wp = new THREE.Vector3();
+  const pq = new THREE.Quaternion(), aq = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
+  segs[0].children[0].onBeforeRender = () => {
+    const t = performance.now() / 1000;
+    if (t === last) return; last = t;
+    const floor = g.parent && g.parent.userData.restY;
+    if (floor === undefined) { // hanging: swing
+      for (let k = 1; k < segs.length; k++) {
+        segs[k].rotation.x = -0.035 + Math.sin(t * 2.2 + phase - k * 0.35) * 0.05;
+        if (k === 1) segs[0].rotation.set(0, 0, 0);
+        segs[k].rotation.z = Math.sin(t * 1.6 + phase - k * 0.3) * 0.035;
+      }
+      return;
+    }
+    // The head is lying on the floor: the spine goes down to the floor and
+    // then lies flat along it (with a little wiggle) instead of poking through.
+    g.updateWorldMatrix(true, false);
+    g.getWorldQuaternion(pq);
+    flat.set(0, 0, 1).applyQuaternion(pq); flat.y = 0;
+    if (flat.lengthSq() < 1e-4) flat.set(1, 0, 0);
+    flat.normalize();
+    for (let k = 0; k < segs.length; k++) {
+      (k ? segs[k - 1] : g).getWorldQuaternion(pq); // (its matrix is up to date: set in the step before)
+      segs[k].updateWorldMatrix(false, false);
+      segs[k].getWorldPosition(wp);
+      const s = size;
+      const high = wp.y - floor - 0.02 * s;
+      aim.copy(flat).applyAxisAngle(DOWN, Math.sin(k * 0.45 + phase) * 0.25);
+      if (high > 0.005) aim.y = -Math.min(3, high / (STEP * s) * 1.2); // still above the floor: go down
+      aim.normalize();
+      aq.setFromUnitVectors(DOWN, aim);
+      segs[k].quaternion.copy(pq.invert().multiply(aq));
+      segs[k].updateMatrixWorld(false);
+    }
+  };
   // bloody flesh shreds around the top
   for (let i = 0; i < 5; i++) {
     const s = lumpy(m.flesh, 0.025, 0.04, 0.02, 0.3);

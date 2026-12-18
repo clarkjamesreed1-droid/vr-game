@@ -943,8 +943,10 @@ export function makeSurvivor(ci = 0, size = 1) {
       if (name === 'head') {
         torn.head = true;
         neckStump.visible = headStump.visible = true;
-        // Spine and windpipe hanging out of the head; a bone stub and shreds at the neck.
-        addInside(head, hangingSpine(6, 1), V(0, -0.14, -0.01));
+        // A long spine and windpipe hanging out of the head; a bone stub and shreds at the neck.
+        const spine = hangingSpine(20, 1);
+        addInside(head, spine, V(0, -0.14, -0.01));
+        head.userData.spineTip = spine.userData.tip;
         const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.05, 7), organMats().bone);
         addInside(upper, stub, NECK.clone().add(V(0, 0.03, -0.01)));
         for (let i = 0; i < 4; i++) {

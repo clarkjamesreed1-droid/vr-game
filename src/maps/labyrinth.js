@@ -7,6 +7,9 @@
 // The maze is generated from a fixed seed, so every player gets the same one.
 // It's a "perfect" maze with some extra gaps knocked through so there are
 // loops to run around. 29 x 29 rooms -> 59 x 59 cells of 2.4 m (about 140 m).
+// Since build 54 the bottom-right quarter is cut off (walled off, '@' behind
+// the wall); the maze is re-joined wherever the cut split it, and the gate
+// moved to the bottom-left.
 // Same characters as the other maps (see backrooms1.js).
 
 export const ROOMS = 29;           // rooms per side (odd, so there's a middle)
@@ -58,12 +61,42 @@ export function labyrinthLayout(seed = 7) {
     const r = Math.hypot(x - cc, y - cc);
     if (r <= 4.6) g[y][x] = '.';
   }
+  // Cut off the bottom-right quarter (but not the round chamber).
+  const cut = (x, y) => x >= cc + 2 && y >= cc + 2 && Math.hypot(x - cc, y - cc) > 5.4;
+  const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    if (!cut(x, y)) continue;
+    // Cells on the edge of the cut become the new wall; the rest is outside.
+    const edge = N8.some(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < W && ny < W && !cut(nx, ny); });
+    g[y][x] = edge ? '#' : '@';
+  }
+  // The cut may have split the maze: knock through walls until every room
+  // can be reached from the middle again.
+  for (;;) {
+    const reach = new Set([`${cc},${cc}`]), q = [[cc, cc]];
+    while (q.length) {
+      const [x, y] = q.pop();
+      for (const [dx, dy] of N8.slice(0, 4)) {
+        const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+        if (g[ny]?.[nx] === '.' && !reach.has(k)) { reach.add(k); q.push([nx, ny]); }
+      }
+    }
+    let joined = false;
+    for (let y = 1; y < W - 1 && !joined; y += 2) for (let x = 1; x < W - 1 && !joined; x += 2) {
+      if (g[y][x] !== '.' || reach.has(`${x},${y}`)) continue;
+      for (const [dx, dy] of N8.slice(0, 4)) {
+        const wx = x + dx, wy = y + dy, ox = x + dx * 2, oy = y + dy * 2;
+        if (g[wy]?.[wx] === '#' && reach.has(`${ox},${oy}`) && !cut(wx, wy) && wx > 0 && wy > 0 && wx < W - 1 && wy < W - 1) { g[wy][wx] = '.'; joined = true; break; }
+      }
+    }
+    if (!joined) break;
+  }
   // Survivors start around the middle; a pillar in the very centre.
   g[cc][cc] = 'b';
   for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, 2], [-2, 2], [2, -2], [-3, 0], [3, 0]]) g[cc + dy][cc + dx] = 'P';
-  // Monster: far top-left corner. Gate: bottom wall, below a room near the right.
+  // Monster: far top-left corner. Gate: bottom wall, below a room near the left.
   g[1][1] = 'S';
-  const gx = (ROOMS - 4) * 2 + 1;
+  const gx = 3 * 2 + 1;
   g[W - 1][gx] = 'G';
   g[W - 2][gx] = '.';
   // Key spots: dead ends (one way in), away from the middle and the monster.
