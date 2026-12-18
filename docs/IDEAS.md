@@ -15,7 +15,7 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
 (e.g. eyes, masks, hats, patterns, glow colour).
 
 ### Extreme Survival mode
-**Step 1 built (build 19):** blast door, subway, item room, 3 hospital floors, rocks/crowbars, monster health, levels 1-2, med kit + strong arm, score. **Next:** noise maker, pump shotgun, all 8 floors, levels 3-5 (Gut, Watcher, Swallower), high-score board, then 5-player multiplayer.
+**Built (builds 19, 24, 41):** blast door, subway, item room, all 8 hospital floors, rocks/crowbars, monster health, levels 1-5 (Pale One, Crawler, Gut, Many-Eyed, Swallower), all 4 items, 5-player crews, local high-score board. **Maybe next:** a shared online high-score board (needs a server), more floor-specific props.
 
 - **Started from its own giant blast door** in the hub's game-modes room (built in build 18; closed, "COMING SOON" until the mode exists).
 - Very hard to last any time at all. **Your score = how long you survive.**
@@ -41,7 +41,7 @@ Choose your look at the lobby (beyond today's 8 colours): skins and features
   - **Level 3 - The Gut:** a bloated, pale, fleshy sac on stilt-thin legs; a
     vertical eye splits open in the middle, a sideways mouth across the whole
     body, a tongue that drags on the floor. Waddles, then sprints.
-  - **Level 4 - The Watcher:** a lumpy grey-purple ball covered in small
+  - **Level 4 - The Many-Eyed** (renamed from "The Watcher": Be the Monster already has a Watcher): a lumpy grey-purple ball covered in small
     blinking eyes; one huge eye opens when it spots you; split-jaw mouth;
     long hooked arms dragging on the floor.
   - **Level 5 - The Swallower:** round, wet, red-black, no eyes; hunts by

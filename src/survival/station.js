@@ -185,6 +185,13 @@ export function buildStation(scene) {
   for (const z of [-17, -11, -5, 1, 7, 13]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 2), tubeMat); t.position.set(0, CEIL - 0.6, z); group.add(t); }
   const lights = [[0, 4.5, -8], [0, 4.5, 9]].map(([x, y, z]) => { const l = new THREE.PointLight(0xd8e8e0, 3, 26); l.position.set(x, y, z); group.add(l); return l; });
 
+  // High-score board: an old departures board on two posts, facing the way in.
+  const scoreTex = canvasTex(1024, 704, () => {});
+  const BZ = 9.6;
+  box(-1.45, 0, BZ - 0.05, -1.35, 3.1, BZ + 0.05, steel, false); box(1.35, 0, BZ - 0.05, 1.45, 3.1, BZ + 0.05, steel, false);
+  box(-1.5, 1.0, BZ - 0.08, 1.5, 3.1, BZ - 0.03, dark, false);
+  sign(scoreTex, 2.9, 2.0, 0, 2.05, BZ + 0.01, 0);
+
   for (const [mat, geos] of pending) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
 
   let flick = 0, nextFlick = 2;
@@ -214,6 +221,30 @@ export function buildStation(scene) {
       g.font = 'bold 44px monospace'; g.fillText('DEPARTING', 256, 50);
       g.font = 'bold 72px monospace'; g.fillText(text, 256, 115);
       tr.boardTex.needsUpdate = true;
+    },
+    // The high-score list (best first); `mark` = index of the run just played.
+    setScores(list, mark = -1) {
+      const c = scoreTex.userData.canvas, g = c.getContext('2d');
+      const W = c.width, H = c.height;
+      g.fillStyle = '#0a0a08'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#ff9a30'; g.lineWidth = 6; g.strokeRect(10, 10, W - 20, H - 20);
+      g.fillStyle = '#ffb040'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = 'bold 60px monospace'; g.fillText('EXTREME SURVIVAL', W / 2, 62);
+      g.font = 'bold 34px monospace'; g.fillStyle = '#c08030'; g.fillText('HIGH SCORES', W / 2, 112);
+      g.textAlign = 'left'; g.font = 'bold 30px monospace'; g.fillStyle = '#806040';
+      const cols = [40, 110, 300, 460, 610, 860];
+      ['#', 'TIME', 'KILLS', 'FLOOR', 'TEAM', 'DATE'].forEach((h, i) => g.fillText(h, cols[i], 162));
+      if (!list.length) { g.textAlign = 'center'; g.fillStyle = '#c08030'; g.fillText('No runs yet. Step into a train!', W / 2, 380); }
+      list.slice(0, 10).forEach((r, i) => {
+        const y = 212 + i * 48;
+        if (i === mark) { g.fillStyle = '#3a2a08'; g.fillRect(24, y - 24, W - 48, 46); }
+        g.fillStyle = i === mark ? '#ffe080' : i === 0 ? '#ffd040' : '#ff9a30';
+        const m = Math.floor(r.t / 60), sec = String(Math.floor(r.t % 60)).padStart(2, '0');
+        const d = new Date(r.d || 0);
+        [String(i + 1), `${m}:${sec}`, String(r.k ?? 0), String(r.f ?? 1), r.n > 1 ? `${r.n} players` : 'solo', r.d ? `${d.getMonth() + 1}/${d.getDate()}` : '']
+          .forEach((txt, k) => g.fillText(txt, cols[k], y));
+      });
+      scoreTex.needsUpdate = true;
     },
     tick(t) {
       if (t > nextFlick) { flick = t + 0.1 + Math.random() * 0.5; nextFlick = t + 2 + Math.random() * 6; }

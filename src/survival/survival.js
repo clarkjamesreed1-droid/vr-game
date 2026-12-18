@@ -18,6 +18,8 @@ import * as THREE from '../../lib/three/three.module.js';
 import { MonsterAI } from '../ai.js';
 import { makePaleMonster } from '../creatures.js';
 import { makeCrawler } from './crawler.js';
+import { makeGut, makeManyEyed, makeSwallower } from './beasts.js';
+import hospitalDef from '../maps/hospital.js';
 import { Throwables } from './throwables.js';
 import { Shotgun, shotgunHit, SHOTGUN_DAMAGE } from './shotgun.js';
 import { ITEMS } from './itemroom.js';
@@ -28,22 +30,46 @@ export const MAX_CREW = 5;        // players in one run
 const RELEASE_TIME = 4;           // seconds before the first monster moves
 const RESPAWN_DELAY = 3;          // a killed monster comes back after this
 const DIE_TIME = 1.6;             // collapse animation
-const EXTRA_ROCKS = 28;           // scattered around the hospital on top of the map's own
+const EXTRA_ROCKS = 70;           // scattered around the hospital on top of the map's own
 const SPARE_ROCK_EVERY = 6;       // seconds: a fresh rock appears somewhere
 const MAX_ROCKS = 80;
 const NOISE_TIME = 8;             // seconds the noise maker beeps
 const NOISE_RECHARGE = 6;         // seconds after it stops before it can go again
 const SYNC_EVERY = 0.1;           // leader sends monsters this often
 
-// Monster levels. Past the last entry, the last type repeats, tougher each time.
+// Monster levels. Past the last entry the types repeat, tougher and faster
+// each time round.
+//   gait 'burst': waddles slowly, then sprints (The Gut)
+//   sight: only fast while its big eye can see you (The Many-Eyed)
+//   hearing: hunts by sound only; tongue: grabs you from this far (The Swallower)
 export const LEVELS = [
   { name: 'THE PALE ONE', hp: 100, speed: 1.0, make: () => makePaleMonster(1.25), height: 0.85, touch: 0.25 },
   { name: 'THE CRAWLER', hp: 150, speed: 1.15, make: () => makeCrawler(1.1), height: 0.7, touch: 0.3 },
+  { name: 'THE GUT', hp: 200, speed: 1.2, make: () => makeGut(1), height: 1.35, touch: 0.3, gait: 'burst' },
+  { name: 'THE MANY-EYED', hp: 250, speed: 1.25, make: () => makeManyEyed(1), height: 1.0, touch: 0.3, sight: true },
+  { name: 'THE SWALLOWER', hp: 300, speed: 1.3, make: () => makeSwallower(1), height: 0.68, touch: 0.3, hearing: true, tongue: 2.6 },
 ];
 export function levelStats(level) {
-  const base = LEVELS[Math.min(level, LEVELS.length) - 1];
-  const extra = Math.max(0, level - LEVELS.length);
-  return { ...base, hp: base.hp + extra * 50, speed: base.speed + extra * 0.08, level };
+  const n = LEVELS.length;
+  const base = LEVELS[(level - 1) % n];
+  const round = Math.floor((level - 1) / n);
+  return { ...base, hp: base.hp + round * 150, speed: base.speed + round * 0.15, level };
+}
+export const FLOOR_NAMES = hospitalDef.floorNames || [];
+const SIGHT_RANGE = 14;   // the Many-Eyed sees this far (same floor, no wall between)
+const HEAR_NEAR = 5;      // the Swallower always hears you this close...
+const HEAR_RUN = 20;      // ...and hears you moving fast (> RUN_SPEED) this far
+const RUN_SPEED = 1.6;    // m/s
+const LASH_TIME = 0.7;    // seconds a tongue lash takes (out and back)
+const MAX_SCORES = 10;
+
+// High scores (saved on the headset): best runs, longest first.
+export function loadScores() {
+  try { const l = JSON.parse(localStorage.getItem('hush.survivalScores') || '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+export function addScore(list, run) {
+  const out = [...list, run].sort((a, b) => b.t - a.t).slice(0, MAX_SCORES);
+  return { list: out, rank: out.indexOf(run) };
 }
 
 export const formatTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -66,6 +92,10 @@ export class Survival {
     this.kills = 0;
     this.time = 0;
     this.best = parseFloat(localStorage.getItem('hush.survivalBest')) || 0;
+    this.scores = loadScores();
+    host.station.setScores?.(this.scores);
+    this.floor = 0; this.topFloor = 0; this.seenFloors = new Set();
+    this.preyPrev = new Map();
     this.lastPoke = [-1, -1];
     this.mode = 'solo';          // solo | leader | follower
     this.rid = '';               // run id (multiplayer)
@@ -142,6 +172,8 @@ export class Survival {
     this.noises = [];
     this.timers = [];
     this.alive = new Map(this.crew.map((id) => [id, true]));
+    this.floor = -1; this.topFloor = 0; this.seenFloors = new Set();
+    this.preyPrev = new Map();
     this.results = new Map();
     this.h.useHospital(true);
     this.h.setFog(2.5, 15);
@@ -207,12 +239,18 @@ export class Survival {
     const mine = this.dead ? this.deadAt : this.time;
     const newBest = mine > this.best;
     if (newBest) { this.best = mine; localStorage.setItem('hush.survivalBest', String(this.best)); }
+    const run = { t: Math.round(mine * 10) / 10, k: this.kills, f: this.topFloor + 1, n: this.crew.length || 1, d: Date.now() };
+    const { list, rank } = addScore(this.scores, run);
+    this.scores = list;
+    try { localStorage.setItem('hush.survivalScores', JSON.stringify(list)); } catch { /* storage full */ }
+    this.h.station.setScores?.(list, rank);
+    const floorLine = `Highest floor: ${this.topFloor + 1} (${FLOOR_NAMES[this.topFloor] || ''})`;
     this.h.loco.velocity.set(0, 0, 0);
     if (results && this.crew.length > 1) {
       const team = Math.max(...results.map((r) => r[1]));
-      this.result = ['THE TEAM IS DEAD', `Team lasted ${formatTime(team)}  ·  ${this.kills} kill${this.kills === 1 ? '' : 's'}`, `You: ${formatTime(mine)}${newBest ? '  (NEW BEST!)' : ''}`];
+      this.result = ['THE TEAM IS DEAD', `Team lasted ${formatTime(team)}  ·  ${this.kills} kill${this.kills === 1 ? '' : 's'}`, `You: ${formatTime(mine)}${newBest ? '  (NEW BEST!)' : rank >= 0 ? `  (#${rank + 1} on the board)` : ''}`, floorLine];
     } else {
-      this.result = ['YOU DIED', `You lasted ${formatTime(mine)}  ·  ${this.kills} kill${this.kills === 1 ? '' : 's'}`, newBest ? 'NEW BEST TIME!' : `Best: ${formatTime(this.best)}`];
+      this.result = ['YOU DIED', `You lasted ${formatTime(mine)}  ·  ${this.kills} kill${this.kills === 1 ? '' : 's'}`, newBest ? 'NEW BEST TIME!' : rank >= 0 ? `#${rank + 1} on the high-score board` : `Best: ${formatTime(this.best)}`, floorLine];
     }
     if (wasDead) setTimeoutGame(this, 1.9, () => this.h.hud.announce(this.result, 5.5, '#ff3030')); // after any jump scare
     else { this.dead = true; this.h.jumpScare(() => this.h.hud.announce(this.result, 5.5, '#ff3030')); }
@@ -259,6 +297,7 @@ export class Survival {
       stagger: 0, dieT: -1, flinch: 0,
       skitter: this.h.sound.attachSkitter(model.root),
       goal: pos.clone(), heading: new THREE.Vector3(0, 0, 1),
+      alert: 0, lash: 0, lashCd: 0, gaitT: Math.random() * 3, seeT: 0, sees: false, heard: null, wander: null,
     };
     this.monsters.push(m);
     return m;
@@ -384,7 +423,7 @@ export class Survival {
   applySnapshot(list, time, kills) {
     this.time = time; this.kills = kills;
     const seen = new Set();
-    for (const [id, level, x, y, z, h, mv, hp, dieT, flinch] of list) {
+    for (const [id, level, x, y, z, h, mv, hp, dieT, flinch, alert = 0, lash = 0] of list) {
       seen.add(id);
       let m = this.monsters.find((q) => q.id === id);
       if (!m) { m = this.makeMonster(id, level, new THREE.Vector3(x, y, z)); this.h.sound.growl(); }
@@ -395,6 +434,7 @@ export class Survival {
       m.hp = hp;
       if (dieT >= 0 && m.dieT < 0) { m.dieT = dieT; }
       m.netFlinch = flinch;
+      m.alert = alert; m.lash = lash;
     }
     for (const m of this.monsters.filter((q) => !seen.has(q.id))) this.removeMonster(m);
     this.monsters = this.monsters.filter((q) => seen.has(q.id));
@@ -522,13 +562,22 @@ export class Survival {
     }
     // Who the monsters hunt: living players (you and your team), or a noise maker.
     this.noises = this.noises.filter((n) => n.until > this.time);
-    const prey = [];
+    const prey = [], preySpd = [];
     if (leads) {
-      if (!this.dead) prey.push(head);
+      const add = (id, pos) => {
+        const prev = this.preyPrev.get(id);
+        const now = prev && dt > 0 ? Math.hypot(pos.x - prev.pos.x, pos.z - prev.pos.z) / dt : 0;
+        const spd = prev ? prev.spd + (Math.min(now, 12) - prev.spd) * Math.min(1, dt * 6) : 0; // smoothed
+        this.preyPrev.set(id, { pos: pos.clone(), spd });
+        prey.push(pos); preySpd.push(spd);
+      };
+      if (!this.dead) add(this.myId, head);
       for (const p of this.h.mp?.on() ? this.h.mp.players() : []) {
-        if (this.crew.includes(p.id) && this.alive.get(p.id) && p.head) prey.push(p.head);
+        if (this.crew.includes(p.id) && this.alive.get(p.id) && p.head) add(p.id, p.head);
       }
     }
+    // Which floor you're on (announce each new one).
+    if (playing) this.trackFloor(head);
     // Monsters get faster the longer you last.
     const ramp = 1 + Math.min(0.6, this.time / 240);
     const targets = [];
@@ -547,11 +596,12 @@ export class Survival {
       if (leads) {
         if (m.stagger > 0) { m.stagger -= dt; m.ai.moving = 0; }
         else if (awake) {
-          const noise = nearest(this.noises.map((n) => n.pos), m.ai.pos, 30);
-          const target = noise || nearest(prey, m.ai.pos) || head;
-          m.ai.update(dt, target, m.stats.speed * ramp);
+          const { target, mult } = this.brain(m, dt, prey, preySpd, head);
+          m.ai.update(dt, target, m.stats.speed * ramp * mult);
         } else m.ai.moving = 0;
+        if (m.stats.tongue) this.updateLash(m, dt, awake, prey);
         m.model.update(dt, m.ai.pos, m.ai.heading, m.ai.moving);
+        m.heading.copy(m.ai.heading);
       } else {
         // Follower: glide towards where the leader says it is.
         m.ai.pos.lerp(m.goal, 1 - Math.exp(-dt * 12));
@@ -561,6 +611,8 @@ export class Survival {
       // Flinch: rear back when hit.
       m.flinch = Math.max(0, m.flinch - dt * 3);
       m.model.root.rotation.x = -m.flinch * 0.35;
+      m.model.setAlert?.(m.alert);
+      m.model.lash?.(m.lash);
       if (m.skitter) m.skitter.setVolume(Math.min(1, m.ai.moving / 2) * 0.9);
       const centre = m.ai.pos.clone().setY(m.ai.pos.y + m.stats.height * m.model.size);
       targets.push({ pos: centre, radius: m.model.radius * 0.9, ref: m });
@@ -573,7 +625,14 @@ export class Survival {
         const r = m.model.radius + m.stats.touch;
         const touchHead = Math.hypot(head.x - m.ai.pos.x, head.z - m.ai.pos.z) < r && Math.abs(head.y - (m.ai.pos.y + 0.8)) < 1.6;
         const touchHand = hands.some((hd) => hd && hd.pos.distanceTo(centre) < m.model.radius * 0.9);
-        if (touchHead || touchHand) this.caught(m, head);
+        // The Swallower's tongue reaches you while it's lashing out in front of it.
+        let tongued = false;
+        if (m.stats.tongue && m.lash > 0.2 && m.lash < 0.75) {
+          const dx = head.x - m.ai.pos.x, dz = head.z - m.ai.pos.z, d = Math.hypot(dx, dz);
+          const fwd = (dx * m.heading.x + dz * m.heading.z) / Math.max(0.01, d * Math.hypot(m.heading.x, m.heading.z));
+          tongued = d < m.stats.tongue && fwd > 0.75 && Math.abs(head.y - (m.ai.pos.y + 0.7)) < 1.3;
+        }
+        if (touchHead || touchHand || tongued) this.caught(m, head);
       }
     }
     // Remove fully collapsed monsters (followers: the leader's list decides).
@@ -587,7 +646,7 @@ export class Survival {
       const r2 = (v) => Math.round(v * 100) / 100;
       this.send({
         t: 'sv_m', time: r2(this.time), kills: this.kills,
-        m: this.monsters.map((m) => [m.id, m.level, r2(m.ai.pos.x), r2(m.ai.pos.y), r2(m.ai.pos.z), r2(Math.atan2(m.ai.heading.x, m.ai.heading.z)), r2(m.ai.moving), m.hp, m.dieT >= 0 ? r2(m.dieT) : -1, r2(m.flinch)]),
+        m: this.monsters.map((m) => [m.id, m.level, r2(m.ai.pos.x), r2(m.ai.pos.y), r2(m.ai.pos.z), r2(Math.atan2(m.ai.heading.x, m.ai.heading.z)), r2(m.ai.moving), m.hp, m.dieT >= 0 ? r2(m.dieT) : -1, r2(m.flinch), r2(m.alert), r2(m.lash)]),
       });
     }
 
@@ -636,7 +695,77 @@ export class Survival {
     if (gun && this.shotgun.needsPump) return ['PUMP! (GRIP)', `KILLS ${this.kills} · ${n} HUNTING`, '#ffb040'];
     const kit = itemId(this.item) === 'medkit' && !this.medkitUsed ? ' +KIT' : '';
     const nz = this.noiseItem ? (this.noiseUntil > this.time ? ' · BEEPING' : this.time < this.noiseReadyAt ? ' · NOISE...' : ' · NOISE OK') : '';
-    return [`ALIVE ${formatTime(this.time)}`, `KILLS ${this.kills} · ${n} HUNTING${kit}${nz}`, this.release > 0 ? '#f2e6b0' : '#ff6050'];
+    return [`ALIVE ${formatTime(this.time)} · FLOOR ${Math.max(0, this.floor) + 1}`, `KILLS ${this.kills} · ${n} HUNTING${kit}${nz}`, this.release > 0 ? '#f2e6b0' : '#ff6050'];
+  }
+
+  // Leader: where a monster goes and how fast (a multiple of its speed).
+  brain(m, dt, prey, preySpd, head) {
+    const pos = m.ai.pos;
+    const noise = nearest(this.noises.map((n) => n.pos), pos, m.stats.hearing ? 45 : 30);
+    let target = noise || nearest(prey, pos) || head, mult = 1;
+    m.alert = 0;
+    if (m.stats.gait === 'burst') {               // waddle 2.4 s, sprint 1.2 s
+      m.gaitT += dt;
+      const sprint = m.gaitT % 3.6 > 2.4;
+      mult = sprint ? 1.6 : 0.65;
+      m.alert = sprint ? 1 : 0;
+    }
+    if (m.stats.sight) {                          // fast only while its big eye sees you
+      if ((m.seeT -= dt) <= 0) {
+        m.seeT = 0.3;
+        const p = nearest(prey, pos);
+        const eye = pos.clone().setY(pos.y + 1.1);
+        m.sees = !!p && p.distanceTo(pos) < SIGHT_RANGE && Math.abs(p.y - pos.y - 1.2) < 2 && !this.blocked(eye, p);
+      }
+      mult = m.sees ? 1.3 : 0.7;
+      m.alert = m.sees ? 1 : 0;
+    }
+    if (m.stats.hearing && !noise) {              // hunts by sound only
+      let heard = null, hd = Infinity;
+      prey.forEach((p, i) => {
+        const d = p.distanceTo(pos);
+        if ((d < HEAR_NEAR || (d < HEAR_RUN && preySpd[i] > RUN_SPEED)) && d < hd) { hd = d; heard = p; }
+      });
+      if (heard) { m.heard = heard.clone(); m.wander = null; }
+      if (!heard && m.heard && m.heard.distanceTo(pos) < 1.5) m.heard = null;   // got there: nothing
+      m.alert = m.heard ? 1 : 0;
+      if (heard || m.heard) target = heard || m.heard;
+      else {
+        if (!m.wander || m.wander.distanceTo(pos) < 1.5) {
+          const same = this.rockCells.filter((c) => Math.abs(c.y - pos.y) < 1);
+          const pool = same.length ? same : this.rockCells;
+          m.wander = pool[Math.floor(Math.random() * pool.length)]?.clone() || head.clone();
+        }
+        target = m.wander;
+        mult = 0.55;
+      }
+    }
+    return { target, mult };
+  }
+
+  // Leader: the Swallower's tongue lashes out at prey just in front of it.
+  updateLash(m, dt, awake, prey) {
+    m.lashCd = Math.max(0, m.lashCd - dt);
+    if (m.lash > 0) { m.lash += dt / LASH_TIME; if (m.lash >= 1) m.lash = 0; return; }
+    if (!awake || m.lashCd > 0 || m.stagger > 0) return;
+    const p = nearest(prey, m.ai.pos, m.stats.tongue + 0.3);
+    if (!p || Math.abs(p.y - m.ai.pos.y - 1.2) > 1.6) return;
+    m.lash = 0.001;
+    m.lashCd = 2.2;
+    this.h.sound.beep?.(70, 0.25, 0.3, 'sawtooth');
+  }
+
+  // Which floor of the hospital you're on; a new one is announced once.
+  trackFloor(head) {
+    const g = this.h.grid;
+    if (!g) return;
+    const fl = g.cellOf(head)[2];
+    if (fl === this.floor) return;
+    this.floor = fl;
+    this.topFloor = Math.max(this.topFloor, fl);
+    if (this.seenFloors.has(fl)) return;
+    this.seenFloors.add(fl);
+    if (this.time > 1) this.h.hud.announce([`FLOOR ${fl + 1}`, FLOOR_NAMES[fl] || ''], 2.5, '#c8d8e0');
   }
 
   // The noise maker hit the ground: it beeps and every monster goes for it.

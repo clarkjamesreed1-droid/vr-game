@@ -307,7 +307,7 @@ export function buildMap(scene, def, lighting) {
     root.add(inst);
   }
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
-  if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs });
+  if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
 
   // Ceiling light panels on a grid over open floor, on every floor.
@@ -522,12 +522,12 @@ function decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed
 // Workshop props: Christmas trees, presents with ribbons, workbenches with toys.
 // Hospital props: 'b' cells become old hospital beds (some tipped over), plus
 // blood stains and rubble around the collapsed holes.
-function decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs }) {
+function decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def }) {
   const metal = new THREE.MeshLambertMaterial({ color: 0x8a8f8c });
   const sheet = new THREE.MeshLambertMaterial({ color: 0xb8b4a6 });
   const stain = new THREE.MeshBasicMaterial({ color: 0x3a0505, transparent: true, opacity: 0.75, depthWrite: false });
   const rubbleMat = new THREE.MeshLambertMaterial({ color: 0x6a6a62 });
-  const geos = { metal: [], sheet: [], stain: [], rubble: [] };
+  const geos = { metal: [], sheet: [], stain: [], rubble: [], tag: [] };
   const put = (list, geo, x, y, z, rx = 0, ry = 0, rz = 0) => {
     geo.rotateX(rx); geo.rotateZ(rz); geo.rotateY(ry); geo.translate(x, y, z);
     list.push(geo.index ? geo.toNonIndexed() : geo);
@@ -539,6 +539,30 @@ function decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs }) {
     put(geos.sheet, new THREE.BoxGeometry(0.95, 0.16, 1.9), cx, top + 0.08, cz, 0, ry, 0);      // mattress
     put(geos.metal, new THREE.BoxGeometry(1.0, 0.6, 0.06), cx - Math.sin(ry) * 0.95, top + 0.2, cz - Math.cos(ry) * 0.95, 0, ry, 0); // headboard
     for (const s of [-1, 1]) put(geos.metal, new THREE.BoxGeometry(0.04, 0.04, 1.6), cx + Math.cos(ry) * s * 0.5, top + 0.35, cz - Math.sin(ry) * s * 0.5, 0, ry, 0); // rails
+  }
+  // The morgue: a body under a sheet on every slab (some sheets bloody), with a toe tag.
+  const morgue = (def.floorNames || []).indexOf('MORGUE');
+  if (morgue >= 0) {
+    for (const [x0, y0, z0, x1, y1, z1] of boxes.ledge) {
+      if (Math.abs(y1 - y0 - def.ledgeHeight) > 0.01 || Math.round(y0 / FH) !== morgue) continue;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, top = y1, ry = (n++ % 2) * Math.PI;
+      const along = (d) => [cx + Math.cos(ry) * d, cz - Math.sin(ry) * d];
+      const torso = new THREE.CapsuleGeometry(0.17, 0.75, 4, 10); torso.scale(1, 1, 0.6);
+      const [bx, bz] = along(0.05);
+      put(geos.sheet, torso, bx, top + 0.11, bz, 0, ry, Math.PI / 2);
+      const [hx, hz] = along(-0.55);
+      put(geos.sheet, new THREE.SphereGeometry(0.13, 10, 8), hx, top + 0.13, hz);        // head
+      for (const s of [-1, 1]) {
+        const [fx, fz] = along(0.62);
+        put(geos.sheet, new THREE.SphereGeometry(0.06, 8, 6), fx - Math.sin(ry) * s * 0.08, top + 0.2, fz - Math.cos(ry) * s * 0.08); // feet
+      }
+      const [tx, tz] = along(0.72);
+      put(geos.tag, new THREE.BoxGeometry(0.02, 0.07, 0.05), tx, top + 0.16, tz, 0, ry, 0);
+      if (Math.random() < 0.6) {
+        const st = new THREE.CircleGeometry(0.12 + Math.random() * 0.12, 9);
+        put(geos.stain, st, bx + (Math.random() - 0.5) * 0.3, top + 0.215, bz + (Math.random() - 0.5) * 0.1, -Math.PI / 2);
+      }
+    }
   }
   // Blood stains and rubble on every floor.
   levels.forEach((rows, l) => {
@@ -558,6 +582,7 @@ function decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs }) {
   });
   const merge = (list, mat) => { if (list.length) root.add(new THREE.Mesh(mergeGeometries(list), mat)); };
   merge(geos.metal, metal); merge(geos.sheet, sheet); merge(geos.stain, stain); merge(geos.rubble, rubbleMat);
+  merge(geos.tag, new THREE.MeshLambertMaterial({ color: 0xd8c890 }));
 }
 
 function decorateWorkshop(root, boxes, def) {

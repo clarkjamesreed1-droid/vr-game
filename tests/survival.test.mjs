@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { Vector3 } from '../lib/three/three.module.js';
 import { Throwables, DAMAGE } from '../src/survival/throwables.js';
-import { levelStats, LEVELS, formatTime } from '../src/survival/survival.js';
+import { levelStats, LEVELS, formatTime, addScore, FLOOR_NAMES } from '../src/survival/survival.js';
+import hospital from '../src/maps/hospital.js';
+import { Grid, gridFromDef, STAIR_DIRS } from '../src/ai.js';
 import { Shotgun, shotgunHit, SHOTGUN_DAMAGE, SHOTGUN_RANGE } from '../src/survival/shotgun.js';
 import { Quaternion } from '../lib/three/three.module.js';
 
@@ -75,6 +77,47 @@ test('monster levels: level 1 = pale (100 HP), level 2 = crawler (150 HP), then 
   assert.equal(levelStats(2).name, LEVELS[1].name);
   assert.ok(levelStats(3).hp > levelStats(2).hp && levelStats(3).speed > levelStats(2).speed);
   assert.equal(formatTime(151), '2:31');
+});
+
+
+test('monster levels 3-5: the Gut, the Many-Eyed, the Swallower; then the types repeat, tougher', () => {
+  assert.deepEqual([3, 4, 5].map((l) => levelStats(l).name), ['THE GUT', 'THE MANY-EYED', 'THE SWALLOWER']);
+  assert.ok(levelStats(4).hp > levelStats(3).hp && levelStats(5).hp > levelStats(4).hp);
+  assert.equal(levelStats(6).name, LEVELS[0].name);
+  assert.ok(levelStats(6).hp > levelStats(1).hp && levelStats(6).speed > levelStats(1).speed);
+  assert.ok(levelStats(5).hearing && levelStats(5).tongue > 2, 'swallower hunts by sound, has a tongue');
+  assert.ok(levelStats(4).sight && levelStats(3).gait === 'burst');
+});
+
+test('hospital: 8 floors, every staircase has a hole above it, every room is reachable', () => {
+  const L = hospital.floors.map((t) => t.trim().split('\n').map((r) => r.trimEnd()));
+  assert.equal(L.length, 8);
+  assert.equal(FLOOR_NAMES.length, 8);
+  for (const rows of L) { assert.equal(rows.length, L[0].length); for (const r of rows) assert.equal(r.length, L[0][0].length); }
+  L.forEach((rows, l) => rows.forEach((r, y) => [...r].forEach((ch, x) => {
+    if (STAIR_DIRS[ch] && l < L.length - 1) assert.equal(L[l + 1][y][x], '~', `stairs at floor ${l} ${x},${y} need a hole above`);
+    if (ch === '~') assert.ok(STAIR_DIRS[L[l - 1][y][x]] || '.rcPS'.includes(L[l - 1][y][x]), `hole at floor ${l} ${x},${y} must be over stairs or open floor`);
+  })));
+  const g = new Grid(gridFromDef(hospital));
+  let start = null;
+  L[0].forEach((r, y) => [...r].forEach((ch, x) => { if (ch === 'P' && !start) start = [x, y, 0]; }));
+  const f = g.field(start);
+  L.forEach((rows, l) => rows.forEach((r, y) => [...r].forEach((ch, x) => {
+    if (g.walkable(x, y, l) && !g.stairOf(x, y, l)) assert.ok(Number.isFinite(f[g.idx(x, y, l)]), `floor ${l + 1} cell ${x},${y} can't be reached`);
+  })));
+  // Every floor has somewhere for monsters to come from.
+  L.forEach((rows, l) => assert.ok(rows.some((r) => r.includes('S')), `floor ${l + 1} has a monster spawn`));
+});
+
+test('high scores: best time first, top 10 kept, your rank returned', () => {
+  let list = [];
+  for (const t of [30, 90, 10, 60]) list = addScore(list, { t }).list;
+  assert.deepEqual(list.map((r) => r.t), [90, 60, 30, 10]);
+  for (let i = 0; i < 12; i++) list = addScore(list, { t: 100 + i }).list;
+  assert.equal(list.length, 10);
+  const r = addScore(list, { t: 5 });
+  assert.equal(r.rank, -1, 'too slow to make the board');
+  assert.equal(addScore(list, { t: 500 }).rank, 0);
 });
 
 // ---- Shotgun -------------------------------------------------------------------
