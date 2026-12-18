@@ -38,7 +38,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Grey fingers - build 39';
+export const BUILD = 'Slim + real gore - build 40';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';

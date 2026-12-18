@@ -6,7 +6,7 @@
 //  - Claw hand: what your own hands look like when you are the monster.
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
-import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil } from './organs.js';
+import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil, crossSectionMat } from './organs.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _xAxis = new THREE.Vector3(1, 0, 0);
@@ -613,20 +613,21 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   // One round body (no separate bottom), split at the waist so it can still
   // be torn in half: the top cap is part of `upper`, the bottom cap of `lower`.
-  const BODY_C = V(0, 0.76, 0), BODY_R = V(0.29, 0.27, 0.25);
+  const BODY_C = V(0, 0.76, 0), BODY_R = V(0.21, 0.28, 0.175);
+  const SH_X = 0.235; // shoulder joints, just outside the body
   const split = Math.acos((0.71 - BODY_C.y) / BODY_R.y);
   const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, split), fur);
   chest.scale.copy(BODY_R); chest.position.copy(BODY_C);
   upper.add(chest);
   // Pale oval chest patch.
   const patch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
-  patch.scale.set(0.14, 0.12, 0.05);
-  patch.position.set(0, 0.84, 0.2);
+  patch.scale.set(0.11, 0.11, 0.04);
+  patch.position.set(0, 0.84, 0.15);
   patch.rotation.x = -0.25;
   upper.add(patch);
   const neck = limb(fur, 0.09, 0.08, 6);
   upper.add(neck);
-  const aura = makeAura(40, 0.42, 1.0, 0.35, M.crack);
+  const aura = makeAura(40, 0.34, 1.0, 0.35, M.crack);
   upper.add(aura);
 
   // No legs: the round body just ends (it floats on its arms).
@@ -681,7 +682,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     // Bloody shoulder stump, shown when the arm is ripped off.
     const stump = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), gore);
     stump.scale.set(0.07, 0.07, 0.07);
-    stump.position.set(side * 0.31, 0.97, 0.04);
+    stump.position.set(side * SH_X, 0.97, 0.04);
     stump.visible = false;
     upper.add(stump);
     return { side, a, hand, turn: handTurn(side), color: ci, handColor: ci, stump };
@@ -689,21 +690,24 @@ export function makeSurvivor(ci = 0, size = 1) {
   const _tilt = new THREE.Quaternion();
 
   // Gore stumps, shown once a part is torn off.
-  const neckStump = new THREE.Mesh(new THREE.CircleGeometry(0.065, 12), gore);
-  neckStump.rotation.x = -Math.PI / 2; neckStump.position.copy(NECK).add(V(0, 0.02, 0)); neckStump.visible = false;
+  const furHex = new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex();
+  const neckStump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 20), crossSectionMat('neck', furHex));
+  neckStump.rotation.set(-Math.PI / 2, 0, Math.PI); // front of the neck at the top of the picture neckStump.position.copy(NECK).add(V(0, 0.02, 0)); neckStump.visible = false;
   upper.add(neckStump);
-  const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), gore);
+  const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), crossSectionMat('neck', furHex));
   headStump.rotation.x = Math.PI / 2; headStump.position.set(0, -0.15, 0); headStump.visible = false;
   head.add(headStump);
-  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), gore);
+  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(1, 24), crossSectionMat('waist', furHex));
+  waistTop.scale.set(BODY_R.x * 0.99, BODY_R.z * 0.99, 1);
   waistTop.rotation.x = Math.PI / 2; waistTop.position.set(0, 0.71, 0); waistTop.visible = false;
   upper.add(waistTop);
-  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), gore);
-  waistBottom.rotation.x = -Math.PI / 2; waistBottom.position.set(0, 0.71, 0); waistBottom.visible = false;
+  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(1, 24), crossSectionMat('waist', furHex));
+  waistBottom.scale.copy(waistTop.scale);
+  waistBottom.rotation.set(-Math.PI / 2, 0, Math.PI); waistBottom.position.set(0, 0.71, 0); waistBottom.visible = false;
   lower.add(waistBottom);
 
   // Raw flesh stretching between the halves while they're pulled apart.
-  const waistFlesh = limb(gore, 0.17, 0.17, 10);
+  const waistFlesh = limb(gore, 0.13, 0.13, 10);
   waistFlesh.visible = false;
   upper.add(waistFlesh);
   // Insides, built when a part is torn off (see detach).
@@ -716,7 +720,7 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   const self = {
     root,
-    slots: { head, hc: V(0, 0, 0), hr: 0.18, body: upper, neck: V(0, 1.0, 0.0), sw: 0.3 },
+    slots: { head, hc: V(0, 0, 0), hr: 0.18, body: upper, neck: V(0, 1.0, 0.0), sw: 0.24 },
     radius: 0.35 * size,
     size,
     torn,
@@ -747,7 +751,7 @@ export function makeSurvivor(ci = 0, size = 1) {
       if (!torn.head && mode !== 'held') head.position.y = HEAD.y + bob;
       for (const A of arms) {
         const ph = t + (A.side > 0 ? Math.PI : 0);
-        sh.set(A.side * 0.31, 0.97, 0.04);
+        sh.set(A.side * SH_X, 0.97, 0.04);
         if (mode === 'collect') hd.set(A.side * 0.15, 0.75 + Math.sin(t * 6) * 0.03, 0.4);
         else if (mode === 'held') hd.set(A.side * 0.5, 0.9 + Math.sin(ph * 1.7) * 0.25, 0.2 + Math.cos(ph) * 0.2); // flailing
         else hd.set(A.side * 0.4, 0.07 + Math.max(0, Math.cos(ph)) * 0.25 * moving, 0.35 + Math.sin(ph) * 0.45 * moving);
@@ -767,7 +771,7 @@ export function makeSurvivor(ci = 0, size = 1) {
       for (const A of arms) {
         const hw = handsWorld[A.side < 0 ? 0 : 1];
         if (!hw) continue;
-        sh.set(A.side * 0.31, 0.97, 0.04).add(upper.position);
+        sh.set(A.side * SH_X, 0.97, 0.04).add(upper.position);
         hd.copy(hw).applyMatrix4(inv);
         A.a.span(sh, hd);
         A.hand.position.copy(hd);
@@ -832,7 +836,7 @@ export function makeSurvivor(ci = 0, size = 1) {
       waistTop.visible = waistBottom.visible = true;
       waistFlesh.visible = false;
       // Upper half: ribs and spine showing, guts hanging out.
-      addInside(upper, ribsAndSpine(0.21), V(0, 0.705, 0));
+      addInside(upper, ribsAndSpine(0.16), V(0, 0.705, 0));
       addInside(upper, gutDangle(0.38), V(0.05, 0.7, 0.06));
       addInside(upper, gutDangle(0.26), V(-0.07, 0.7, 0.02));
       // Lower half: a coil of guts bulging out of the top, one loop spilling over the edge.
@@ -861,7 +865,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     armHandWorld(k, out = new THREE.Vector3()) { return arms[k].hand.getWorldPosition(out); },
     shoulderWorld(k, out = new THREE.Vector3()) {
       root.updateMatrixWorld(true);
-      return out.set(arms[k].side * 0.31, 0.97, 0.04).add(upper.position).applyMatrix4(root.matrixWorld);
+      return out.set(arms[k].side * SH_X, 0.97, 0.04).add(upper.position).applyMatrix4(root.matrixWorld);
     },
 
     addTo(scene) { scene.add(root); },
@@ -884,7 +888,7 @@ export function makeLooseArm(ci = 0, size = 1) {
   const hand = makeMonkeyHand(1.8, ci, 1);
   hand.position.set(0, -0.38, 0);
   const flesh = organMats();
-  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), flesh.flesh);
+  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), crossSectionMat('arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
   stump.rotation.x = -Math.PI / 2; stump.position.y = 0.425;
   const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.06, 7), flesh.bone);
   bone.position.y = 0.45;

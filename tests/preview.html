@@ -55,8 +55,8 @@ if (q.get('wear')) { const w = {}; for (const id of q.get('wear').split(',')) { 
 model.addTo(scene);
 const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 50);
 const yaw = +(q.get('yaw') ?? 0.6), dist = +(q.get('dist') ?? 2.4), cy = +(q.get('y') ?? 0.6);
-cam.position.set(Math.sin(yaw) * dist, cy + 0.35, Math.cos(yaw) * dist);
-cam.lookAt(0, cy, 0.1);
+cam.position.set(+(q.get('lx') || 0) + Math.sin(yaw) * dist, cy + +(q.get('up') ?? 0.35), Math.cos(yaw) * dist);
+cam.lookAt(+(q.get('lx') || 0), cy, 0.1);
 const walk = +(q.get('walk') ?? 1);
 let last = performance.now();
 renderer.setAnimationLoop((now) => {

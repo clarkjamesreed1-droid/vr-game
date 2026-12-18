@@ -16,7 +16,56 @@ const MAX_SPLATS = 8000;   // landed on the floor (stay for the round)
 const MAX_POOLS = 300;
 const MAX_PIECES = 500;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
-const FLAT = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3(), _c = new THREE.Color();
+
+// A splatter picture: an uneven blob with a few satellite droplets and
+// streaks thrown off one side (white on transparent; the colour comes from
+// the material and each splat's own shade).
+function splatTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  const blob = (x, y, r, n = 9) => {
+    g.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2, rr = r * (0.75 + Math.random() * 0.4);
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(px, py); else g.quadraticCurveTo(x + Math.cos(a - 0.3) * rr * 1.15, y + Math.sin(a - 0.3) * rr * 1.15, px, py);
+    }
+    g.fill();
+  };
+  blob(64, 64, 30, 11);
+  // streaks and droplets flung outwards, mostly to the +x side
+  for (let i = 0; i < 14; i++) {
+    const a = (Math.random() - 0.5) * (i < 9 ? 1.6 : 6.3), d = 32 + Math.random() * 26;
+    const x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d;
+    g.lineWidth = 2 + Math.random() * 4; g.strokeStyle = '#fff'; g.lineCap = 'round';
+    if (i < 6) { g.beginPath(); g.moveTo(64 + Math.cos(a) * 20, 64 + Math.sin(a) * 20); g.lineTo(x, y); g.stroke(); }
+    blob(x, y, 2 + Math.random() * 5, 6);
+  }
+  const t = new THREE.CanvasTexture(c);
+  return t;
+}
+
+// A pool: darker, thicker middle with a thin glossy edge.
+function poolTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, '#5a5a5a'); gr.addColorStop(0.7, '#8a8a8a'); gr.addColorStop(0.92, '#ffffff'); gr.addColorStop(1, '#ffffff');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(40,40,40,${Math.random() * 0.25})`; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 14, 0, 6.3); g.fill(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+let _poolMat = null;
+function poolMat() {
+  if (!_poolMat) { _poolMat = organMats().pool.clone(); _poolMat.color.setHex(0x5a0004); _poolMat.map = poolTexture(); }
+  return _poolMat;
+}
 
 // Irregular blob outline for a pool of blood.
 function poolGeometry() {
@@ -52,9 +101,18 @@ export class Gore {
     this.drop_ = []; // flying: { pos, vel, size }
     this.next = 0;
     // Landed splats: written once, kept until clear().
-    const splatGeo = new THREE.CircleGeometry(1, 9);
+    const splatGeo = new THREE.PlaneGeometry(2, 2);
     splatGeo.rotateX(-Math.PI / 2);
-    this.splats = new THREE.InstancedMesh(splatGeo, M.blood, MAX_SPLATS);
+    const splatMat = M.blood.clone();
+    splatMat.color.setHex(0xffffff);
+    splatMat.emissive.setHex(0x000000);
+    splatMat.map = null;
+    splatMat.alphaMap = splatTexture();
+    splatMat.transparent = true;
+    splatMat.alphaTest = 0.4;
+    splatMat.depthWrite = false;
+    this.splats = new THREE.InstancedMesh(splatGeo, splatMat, MAX_SPLATS);
+    this.splats.setColorAt(0, new THREE.Color()); // turns on per-splat shades
     this.splats.frustumCulled = false;
     this.splats.count = 0;
     this.splatNext = 0;
@@ -102,7 +160,7 @@ export class Gore {
   // A pool of blood spreading on the floor under a point.
   pool(at, size = 0.4, seconds = 3) {
     if (this.pools.length >= MAX_POOLS) { const old = this.pools.shift(); this.scene.remove(old.mesh); old.mesh.geometry.dispose(); }
-    const mesh = new THREE.Mesh(poolGeometry(), organMats().pool);
+    const mesh = new THREE.Mesh(poolGeometry(), poolMat());
     mesh.position.set(at.x, this.floorUnder(at) + 0.004 + (this.pools.length % 12) * 0.0005, at.z);
     mesh.rotation.y = Math.random() * 6;
     mesh.scale.setScalar(0.01);
@@ -203,9 +261,16 @@ export class Gore {
       if (d.pos.y <= floor + 0.003) {
         d.landed = landed = true;
         d.pos.y = floor + 0.002 + (this.splatNext % 7) * 0.0002;
-        _s.set(d.size * 2.6, 1, d.size * 2.6);
-        _m.compose(d.pos, FLAT, _s);
+        // Droplets landing at a slant smear out along the way they were going.
+        const hs = Math.hypot(d.vel.x, d.vel.z);
+        const stretch = 1 + Math.min(2.2, hs * 0.5 / Math.max(0.5, -d.vel.y));
+        _q.setFromAxisAngle(_up, hs > 0.05 ? Math.atan2(-d.vel.z, d.vel.x) : Math.random() * 6.3);
+        _s.set(d.size * 1.9 * stretch, 1, d.size * 1.9 / Math.sqrt(stretch));
+        _m.compose(d.pos, _q, _s);
         this.splats.setMatrixAt(this.splatNext, _m);
+        // Each splat a slightly different red (fresh and bright to dark and dried).
+        _c.setRGB(0.28 + Math.random() * 0.32, 0.0, 0.01 * Math.random());
+        this.splats.setColorAt(this.splatNext, _c);
         this.splatNext = (this.splatNext + 1) % MAX_SPLATS;
         this.splats.count = Math.max(this.splats.count, this.splatNext || MAX_SPLATS);
       }
@@ -214,12 +279,15 @@ export class Gore {
       this.drop_ = this.drop_.filter((d) => !d.landed);
       this.next = 0;
       this.splats.instanceMatrix.needsUpdate = true;
+      this.splats.instanceColor.needsUpdate = true;
     }
     this.drops.count = this.drop_.length;
     this.drop_.forEach((d, i) => {
-      const st = 1 + Math.min(1.5, d.vel.length() * 0.25);
+      const sp = d.vel.length();
+      const st = 1 + Math.min(2, sp * 0.35);
+      if (sp > 0.01) _q.setFromUnitVectors(_up, _dir.copy(d.vel).divideScalar(sp)); else _q.identity();
       _s.set(d.size, d.size * st, d.size);
-      _m.compose(d.pos, FLAT, _s);
+      _m.compose(d.pos, _q, _s);
       this.drops.setMatrixAt(i, _m);
     });
     this.drops.instanceMatrix.needsUpdate = true;

@@ -1,47 +1,238 @@
 // HUSH: wet, bloody insides for when the monster tears a survivor apart:
-// intestines, heart, liver, stomach, kidneys, lungs, ribs and spine.
-// Glossy (Phong) materials so they look wet. Everything is cheap low-poly.
+// intestines, heart, liver, stomach, kidneys, lungs, ribs and spine, and the
+// cut faces of a torn body (skin, fat, muscle, bone, windpipe, arteries).
+// Glossy Phong materials with painted canvas textures (veins, fibres,
+// mottling) and lumpy, uneven shapes so they look like real wet tissue.
 import * as THREE from '../lib/three/three.module.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// ---- Painted textures ----------------------------------------------------------
+function canvasTex(size, draw, repeat = 1) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = 4;
+  return t;
+}
+const rgba = (r, g, b, a) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
+// Soft spots of colour all over (mottling).
+function mottle(g, S, n, [r, gg, b], amax, rmin, rmax) {
+  for (let i = 0; i < n; i++) {
+    const x = Math.random() * S, y = Math.random() * S, rr = rnd(rmin, rmax);
+    const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, rgba(r, gg, b, Math.random() * amax)); gr.addColorStop(1, rgba(r, gg, b, 0));
+    g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+}
+// Branching blood vessels.
+function veins(g, S, n, color, width) {
+  g.strokeStyle = color; g.lineCap = 'round';
+  const branch = (x, y, a, w, depth) => {
+    g.lineWidth = w; g.beginPath(); g.moveTo(x, y);
+    const len = rnd(10, 30) * (S / 256);
+    for (let k = 0; k < 4; k++) { a += rnd(-0.5, 0.5); x += Math.cos(a) * len / 4; y += Math.sin(a) * len / 4; g.lineTo(x, y); }
+    g.stroke();
+    if (depth > 0 && w > 0.5) { branch(x, y, a + rnd(0.3, 0.8), w * 0.7, depth - 1); branch(x, y, a - rnd(0.3, 0.8), w * 0.7, depth - 1); }
+  };
+  for (let i = 0; i < n; i++) branch(Math.random() * S, Math.random() * S, Math.random() * 6.3, width, 4);
+}
+// Muscle fibres: fine streaks in one direction.
+function fibres(g, S, n, dark, light) {
+  for (let i = 0; i < n; i++) {
+    const y = Math.random() * S, x = Math.random() * S, len = rnd(20, 90);
+    g.strokeStyle = Math.random() < 0.5 ? dark : light; g.lineWidth = rnd(0.6, 2);
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + len / 2, y + rnd(-4, 4), x + len, y + rnd(-3, 3)); g.stroke();
+  }
+}
 
 let M = null;
 export function organMats() {
   if (M) return M;
-  const wet = (color, emissive = 0x000000, shininess = 70) =>
-    new THREE.MeshPhongMaterial({ color, emissive, specular: 0x664444, shininess });
+  const wet = (opts) => new THREE.MeshPhongMaterial({ specular: 0x775555, shininess: 80, ...opts });
+  const tex = {
+    // Raw muscle: dark red with fibres and pale streaks of fat.
+    flesh: canvasTex(256, (g, S) => {
+      g.fillStyle = '#6e0c0e'; g.fillRect(0, 0, S, S);
+      fibres(g, S, 500, 'rgba(40,0,2,0.5)', 'rgba(170,40,40,0.35)');
+      for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(230,200,150,0.35)'; g.lineWidth = rnd(1, 3); g.beginPath(); const y = Math.random() * S; g.moveTo(0, y); g.bezierCurveTo(S / 3, y + rnd(-20, 20), S * 2 / 3, y + rnd(-20, 20), S, y); g.stroke(); }
+      mottle(g, S, 40, [30, 0, 0], 0.5, 8, 30);
+    }),
+    // Intestines: salmon pink, small red vessels, slightly darker folds.
+    gut: canvasTex(256, (g, S) => {
+      g.fillStyle = '#c87a72'; g.fillRect(0, 0, S, S);
+      mottle(g, S, 60, [150, 60, 60], 0.35, 10, 35);
+      mottle(g, S, 30, [230, 170, 140], 0.3, 8, 25);
+      veins(g, S, 14, 'rgba(120,10,20,0.55)', 1.8);
+      for (let y = 0; y < S; y += 16) { g.fillStyle = 'rgba(90,30,30,0.12)'; g.fillRect(0, y, S, 4); }
+    }, 2),
+    heart: canvasTex(256, (g, S) => {
+      g.fillStyle = '#5e0a10'; g.fillRect(0, 0, S, S);
+      mottle(g, S, 50, [120, 20, 30], 0.4, 10, 40);
+      mottle(g, S, 25, [210, 180, 110], 0.5, 6, 18);  // patches of fat
+      veins(g, S, 8, 'rgba(40,10,60,0.7)', 3);         // coronary vessels
+      veins(g, S, 6, 'rgba(170,30,30,0.6)', 2);
+    }),
+    liver: canvasTex(256, (g, S) => {
+      g.fillStyle = '#4a0f0c'; g.fillRect(0, 0, S, S);
+      mottle(g, S, 120, [90, 25, 20], 0.35, 4, 14);
+      mottle(g, S, 40, [25, 4, 4], 0.5, 6, 22);
+    }),
+    // Lungs: spongy pink-grey with dark speckles.
+    lung: canvasTex(256, (g, S) => {
+      g.fillStyle = '#c48a8a'; g.fillRect(0, 0, S, S);
+      mottle(g, S, 140, [120, 70, 80], 0.4, 3, 12);
+      for (let i = 0; i < 700; i++) { g.fillStyle = rgba(60, 40, 50, Math.random() * 0.5); g.fillRect(Math.random() * S, Math.random() * S, 1.5, 1.5); }
+      veins(g, S, 10, 'rgba(90,30,60,0.45)', 1.5);
+    }),
+    stomach: canvasTex(256, (g, S) => {
+      g.fillStyle = '#c99088'; g.fillRect(0, 0, S, S);
+      mottle(g, S, 50, [170, 90, 90], 0.35, 10, 30);
+      veins(g, S, 12, 'rgba(130,20,40,0.55)', 2.2);
+    }),
+    kidney: canvasTex(128, (g, S) => {
+      g.fillStyle = '#5a1614'; g.fillRect(0, 0, S, S);
+      mottle(g, S, 40, [110, 40, 30], 0.4, 4, 14);
+    }),
+    // Bone: off-white, a little porous and blood-stained.
+    bone: canvasTex(128, (g, S) => {
+      g.fillStyle = '#e2d6bc'; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 400; i++) { g.fillStyle = rgba(150, 130, 100, Math.random() * 0.4); g.fillRect(Math.random() * S, Math.random() * S, 1.5, 1.5); }
+      mottle(g, S, 10, [120, 10, 10], 0.5, 5, 18);
+    }),
+    fat: canvasTex(128, (g, S) => {
+      g.fillStyle = '#e0c07a'; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 90; i++) { g.strokeStyle = rgba(190, 150, 80, 0.5); g.lineWidth = 1; g.beginPath(); g.arc(Math.random() * S, Math.random() * S, rnd(3, 8), 0, 6.3); g.stroke(); }
+    }),
+  };
   M = {
-    blood: wet(0x8c0000, 0x1a0000, 90),        // fresh blood (droplets)
-    pool: wet(0x5a0000, 0x0c0000, 110),        // pooled blood on the floor
-    flesh: wet(0x9a1c1c, 0x200000),            // raw meat at the tear
-    gut: wet(0xc8707a, 0x1a0505, 60),          // intestines (pink)
-    heart: wet(0x7a0e12, 0x180000),
-    liver: wet(0x4a0c0c, 0x0c0000, 90),
-    stomach: wet(0xb0606a, 0x140404),
-    kidney: wet(0x6a1a1a, 0x100000),
-    lung: wet(0xc8848c, 0x180808, 40),
-    bone: new THREE.MeshPhongMaterial({ color: 0xe8dcc4, specular: 0x333333, shininess: 30 }),
+    // Blood: deep, dark and glossy; pools are almost black-red.
+    blood: wet({ color: 0x780006, emissive: 0x140000, specular: 0x996666, shininess: 120 }),
+    pool: wet({ color: 0x3e0003, emissive: 0x070000, specular: 0xaa7777, shininess: 160 }),
+    flesh: wet({ map: tex.flesh, bumpMap: tex.flesh, bumpScale: 1.5, color: 0xffffff }),
+    gut: wet({ map: tex.gut, bumpMap: tex.gut, bumpScale: 1, shininess: 90 }),
+    heart: wet({ map: tex.heart, bumpMap: tex.heart, bumpScale: 1 }),
+    liver: wet({ map: tex.liver, shininess: 110 }),
+    stomach: wet({ map: tex.stomach, bumpMap: tex.stomach, bumpScale: 1 }),
+    kidney: wet({ map: tex.kidney, shininess: 100 }),
+    lung: wet({ map: tex.lung, bumpMap: tex.lung, bumpScale: 2, shininess: 35, specular: 0x553333 }),
+    bone: new THREE.MeshPhongMaterial({ map: tex.bone, specular: 0x333333, shininess: 30 }),
+    fat: wet({ map: tex.fat, shininess: 60 }),
+    vein: wet({ color: 0x3a1450, shininess: 90 }),       // big veins: dark purple-blue
+    artery: wet({ color: 0x8a1010, shininess: 90 }),     // big arteries: red
+    cartilage: wet({ color: 0xd8d0c8, shininess: 60 }),  // windpipe rings
   };
   return M;
 }
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// ---- Cut faces of a torn body ------------------------------------------------------
+// A painted cross-section for a stump, looking straight at the cut, front
+// (chest/face side) at the top of the picture: fur skin, yellow fat, red
+// muscle, and what runs through there (spine, windpipe, arteries...).
+const _sections = {};
+export function crossSectionMat(kind, furHex = 0x111018) {
+  const key = kind + furHex;
+  if (_sections[key]) return _sections[key];
+  const fur = '#' + new THREE.Color(furHex).getHexString();
+  const map = canvasTex(256, (g, S) => {
+    const c = S / 2;
+    const ring = (r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(c, c, r, 0, 6.3); g.fill(); };
+    const at = (x, y, r, fill, stroke = null, w = 0) => { g.fillStyle = fill; g.beginPath(); g.arc(c + x * c, c + y * c, r * c, 0, 6.3); g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = w * c; g.stroke(); } };
+    ring(c, fur);                         // skin + fur
+    ring(c * 0.93, '#d9b56a');            // fat
+    ring(c * 0.85, '#7a1012');            // muscle
+    fibres(g, S, 260, 'rgba(40,0,2,0.45)', 'rgba(170,40,40,0.3)');
+    mottle(g, S, 30, [30, 0, 0], 0.5, 8, 30);
+    g.save(); g.globalCompositeOperation = 'destination-in'; ring(c * 0.85, '#000'); g.restore();
+    // (destination-in cut everything outside the muscle; put the outer rings back)
+    g.save(); g.globalCompositeOperation = 'destination-over'; ring(c * 0.93, '#d9b56a'); ring(c, fur); g.restore();
+    if (kind === 'waist') {
+      // Belly cavity full of gut loops at the front, spine at the back.
+      g.fillStyle = '#3a0206'; g.beginPath(); g.ellipse(c, c * 0.8, c * 0.62, c * 0.5, 0, 0, 6.3); g.fill();
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * 6.3, d = Math.random() * 0.45;
+        at(Math.cos(a) * d * 1.2, -0.4 + Math.sin(a) * d * 0.9, rnd(0.08, 0.13), '#c98078', 'rgba(110,40,40,0.8)', 0.015);
+      }
+      at(0, 0.55, 0.17, '#e4d8bc', '#b8a888', 0.03);      // vertebra
+      at(0, 0.55, 0.07, '#d89a8a');                        // spinal cord
+      at(-0.13, 0.32, 0.07, '#8a0c0c', '#4a0000', 0.02);   // aorta
+      at(0.15, 0.33, 0.06, '#3a1450');                     // vena cava
+      for (const x of [-0.35, 0.35]) at(x, 0.5, 0.13, '#8a1a1a'); // back muscles
+    } else if (kind === 'neck') {
+      at(0, -0.45, 0.2, '#d8d0c8', '#bdb2a6', 0.04);       // windpipe (cartilage ring)
+      at(0, -0.45, 0.12, '#1a0002');                       // ...and its hole
+      at(0, -0.12, 0.1, '#c47a72');                        // gullet
+      at(0, 0.42, 0.2, '#e4d8bc', '#b8a888', 0.03);        // neck bone
+      at(0, 0.42, 0.08, '#d89a8a');                        // spinal cord
+      for (const x of [-1, 1]) { at(x * 0.36, -0.2, 0.08, '#9a0c0c', '#4a0000', 0.02); at(x * 0.5, -0.12, 0.09, '#3a1450'); } // arteries, veins
+    } else { // 'arm'
+      at(0, 0, 0.28, '#e4d8bc', '#b8a888', 0.04);          // bone
+      at(0, 0, 0.13, '#8a2a1a');                           // marrow
+      at(0.4, -0.2, 0.07, '#9a0c0c'); at(0.45, 0.05, 0.07, '#3a1450');
+    }
+    mottle(g, S, 14, [110, 0, 0], 0.6, 6, 26);              // smeared blood
+  });
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  _sections[key] = new THREE.MeshPhongMaterial({ map, bumpMap: map, bumpScale: 1.5, specular: 0x886666, shininess: 90 });
+  return _sections[key];
+}
+
+// ---- Shapes ---------------------------------------------------------------------
+// A lumpy, organic blob: a sphere pushed in and out a little everywhere.
+function lumpy(mat, sx, sy, sz, wob = 0.08, shape = null) {
+  const geo = new THREE.SphereGeometry(1, 20, 14);
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  const ph = [rnd(0, 6), rnd(0, 6), rnd(0, 6)];
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let k = 1 + wob * (Math.sin(v.x * 3 + ph[0]) * Math.sin(v.y * 4 + ph[1]) + 0.5 * Math.sin(v.z * 5 + ph[2]));
+    if (shape) k *= shape(v);
+    v.multiplyScalar(k);
+    p.setXYZ(i, v.x * sx, v.y * sy, v.z * sz);
+  }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, mat);
+}
 
 // A squishy tube along points (intestines, windpipe, spinal cord).
-export function tube(points, radius, mat, segs = null) {
+// bumps > 0 gives it bulges along its length (like real bowel).
+export function tube(points, radius, mat, segs = null, bumps = 0) {
   const curve = new THREE.CatmullRomCurve3(points);
-  return new THREE.Mesh(new THREE.TubeGeometry(curve, segs || points.length * 6, radius, 7, false), mat);
+  const tub = segs || points.length * 8, rad = 8;
+  const geo = new THREE.TubeGeometry(curve, tub, radius, rad, false);
+  if (bumps > 0) {
+    const p = geo.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let i = 0; i <= tub; i++) {
+      const t = i / tub;
+      curve.getPointAt(t, c);
+      const k = 1 + bumps * Math.pow(Math.abs(Math.sin(t * tub * 0.45)), 2) - bumps * 0.5;
+      for (let j = 0; j <= rad; j++) {
+        const n = i * (rad + 1) + j;
+        v.fromBufferAttribute(p, n).sub(c).multiplyScalar(k).add(c);
+        p.setXYZ(n, v.x, v.y, v.z);
+      }
+    }
+    geo.computeVertexNormals();
+  }
+  return new THREE.Mesh(geo, mat);
 }
 
 // A loose coil of intestines (random wiggly loops), centred on the origin.
 export function gutCoil(size = 1, loops = 3) {
   const pts = [];
   let a = Math.random() * 6;
-  for (let i = 0; i <= loops * 6; i++) {
-    a += 0.9 + Math.random() * 0.5;
-    const r = (0.05 + Math.random() * 0.03) * size;
-    pts.push(V(Math.cos(a) * r, (Math.random() - 0.5) * 0.04 * size, Math.sin(a) * r));
+  for (let i = 0; i <= loops * 7; i++) {
+    a += 0.8 + Math.random() * 0.5;
+    const r = (0.05 + Math.random() * 0.035) * size;
+    pts.push(V(Math.cos(a) * r, (Math.random() - 0.5) * 0.05 * size, Math.sin(a) * r));
   }
   const g = new THREE.Group();
-  g.add(tube(pts, 0.017 * size, organMats().gut));
+  g.add(tube(pts, 0.017 * size, organMats().gut, null, 0.18));
   return g;
 }
 
@@ -49,19 +240,14 @@ export function gutCoil(size = 1, loops = 3) {
 export function gutDangle(length = 0.4, size = 1) {
   const pts = [V(0, 0, 0)];
   let x = 0, z = 0;
-  for (let y = 0.05; y <= length; y += 0.05) {
+  for (let y = 0.04; y <= length; y += 0.04) {
     x += (Math.random() - 0.5) * 0.06; z += (Math.random() - 0.5) * 0.06;
     pts.push(V(x * size, -y * size, z * size));
   }
   // loop back up a little at the bottom
   pts.push(V((x + 0.05) * size, -(length - 0.04) * size, (z + 0.02) * size));
-  return tube(pts, 0.018 * size, organMats().gut);
-}
-
-function blob(mat, sx, sy, sz, detail = 1) {
-  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, detail), mat);
-  m.scale.set(sx, sy, sz);
-  return m;
+  pts.push(V((x + 0.07) * size, -(length - 0.1) * size, (z - 0.01) * size));
+  return tube(pts, 0.017 * size, organMats().gut, null, 0.18);
 }
 
 // Loose organs that spill out and tumble.
@@ -69,25 +255,54 @@ export function makeOrgan(kind, size = 1) {
   const m = organMats();
   const g = new THREE.Group();
   if (kind === 'heart') {
-    const h = blob(m.heart, 0.05, 0.06, 0.045); h.rotation.z = 0.4; g.add(h);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.05, 7), m.heart); tip.position.set(0.02, -0.06, 0); tip.rotation.z = 0.4 + Math.PI; g.add(tip);
-    for (const [x, r] of [[-0.012, 0.012], [0.014, 0.01]]) { // vessels
-      const v = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.04, 6), m.flesh); v.position.set(x, 0.06, 0); g.add(v);
-    }
+    // Rounded at the top, tapering to a tilted point, with a cap of fat and
+    // the big vessels torn off at the top.
+    const h = lumpy(m.heart, 0.05, 0.065, 0.045, 0.05, (v) => (v.y < 0 ? 1 - 0.45 * -v.y : 1));
+    h.rotation.z = 0.35; g.add(h);
+    const fat = lumpy(m.fat, 0.045, 0.02, 0.04, 0.15); fat.position.set(-0.008, 0.045, 0); g.add(fat);
+    g.add(tube([V(0, 0.04, 0), V(0.005, 0.085, 0.005), V(0.03, 0.1, 0), V(0.05, 0.085, -0.005)], 0.013, m.artery));  // aorta arch
+    g.add(tube([V(0.015, 0.035, 0.02), V(0.02, 0.075, 0.03), V(0.0, 0.09, 0.03)], 0.011, m.vein));                    // pulmonary trunk
+    g.add(tube([V(-0.03, 0.03, -0.01), V(-0.035, 0.08, -0.01)], 0.012, m.vein));                                      // vena cava
   } else if (kind === 'liver') {
-    g.add(blob(m.liver, 0.09, 0.035, 0.06));
-    const lobe = blob(m.liver, 0.05, 0.03, 0.045); lobe.position.set(0.07, -0.005, 0.01); g.add(lobe);
+    // A big wedge: a thick right lobe tapering into a thin left lobe; a green gallbladder.
+    g.add(lumpy(m.liver, 0.1, 0.04, 0.065, 0.06, (v) => 1 - 0.35 * Math.max(0, v.x)));
+    const lobe = lumpy(m.liver, 0.06, 0.022, 0.045, 0.06); lobe.position.set(0.09, 0.008, 0.01); g.add(lobe);
+    const gall = lumpy(new THREE.MeshPhongMaterial({ color: 0x4a6a2a, specular: 0x667755, shininess: 90 }), 0.014, 0.012, 0.024, 0.05);
+    gall.position.set(-0.02, -0.035, 0.03); g.add(gall);
   } else if (kind === 'stomach') {
-    const s = blob(m.stomach, 0.07, 0.05, 0.045); s.rotation.z = -0.5; g.add(s);
-    g.add(tube([V(-0.05, 0.03, 0), V(-0.08, 0.07, 0.01), V(-0.06, 0.1, 0)], 0.014, m.gut));
+    // A J-shaped bag: wide at the top, narrowing at the bottom bend.
+    const path = [V(-0.05, 0.07, 0), V(-0.035, 0.03, 0.005), V(-0.01, -0.02, 0), V(0.03, -0.035, 0), V(0.06, -0.015, 0)];
+    const s = tube(path, 0.04, m.stomach, 30);
+    const p = s.geometry.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+    const curve = new THREE.CatmullRomCurve3(path);
+    for (let i = 0; i <= 30; i++) {
+      curve.getPointAt(i / 30, c);
+      const k = 0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, (i / 30) * 1.2)) - (i / 30) * 0.35;
+      for (let j = 0; j <= 8; j++) { const n = i * 9 + j; v.fromBufferAttribute(p, n).sub(c).multiplyScalar(k).add(c); p.setXYZ(n, v.x, v.y, v.z); }
+    }
+    s.geometry.computeVertexNormals();
+    g.add(s);
+    g.add(tube([V(-0.05, 0.07, 0), V(-0.06, 0.11, 0.01), V(-0.055, 0.14, 0)], 0.009, m.gut));       // gullet
+    g.add(tube([V(0.06, -0.015, 0), V(0.08, 0.0, 0.01), V(0.09, 0.03, 0)], 0.012, m.gut, null, 0.2)); // first bit of gut
   } else if (kind === 'kidney') {
-    const k = blob(m.kidney, 0.035, 0.05, 0.025); g.add(k);
-    const dent = blob(m.flesh, 0.012, 0.02, 0.02); dent.position.set(0.03, 0, 0); g.add(dent);
+    // Bean shaped, with a dent where the vessels and the ureter come out, in a little fat.
+    g.add(lumpy(m.kidney, 0.03, 0.05, 0.022, 0.03, (v) => (v.x > 0.4 && Math.abs(v.y) < 0.5 ? 0.75 : 1)));
+    g.add(tube([V(0.02, 0, 0), V(0.045, -0.02, 0.005), V(0.05, -0.09, 0)], 0.004, m.cartilage)); // ureter
+    g.add(tube([V(0.02, 0.01, 0), V(0.05, 0.02, 0)], 0.006, m.artery));
+    const fat = lumpy(m.fat, 0.018, 0.02, 0.016, 0.2); fat.position.set(0.0, 0.05, 0); g.add(fat);
   } else if (kind === 'lung') {
-    const l = blob(m.lung, 0.06, 0.1, 0.045); l.position.y = -0.02; g.add(l);
-    g.add(tube([V(0, 0.07, 0), V(0.01, 0.11, 0), V(0.03, 0.13, 0)], 0.012, m.bone));
+    // Half a cone: rounded outside, flat inside, with the windpipe branch and its rings.
+    g.add(lumpy(m.lung, 0.05, 0.1, 0.05, 0.04, (v) => (v.x > 0 ? 0.55 : 1) * (v.y > 0 ? 1 - 0.35 * v.y : 1)));
+    g.add(tube([V(0.0, 0.03, 0), V(0.015, 0.09, 0), V(0.03, 0.14, 0)], 0.011, m.cartilage));
+    for (let i = 0; i < 4; i++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 5, 10), m.cartilage);
+      r.position.set(0.012 + i * 0.005, 0.07 + i * 0.018, 0); r.rotation.x = Math.PI / 2; g.add(r);
+    }
   } else if (kind === 'meat') {
-    g.add(blob(m.flesh, 0.03 + Math.random() * 0.03, 0.02 + Math.random() * 0.02, 0.03 + Math.random() * 0.02, 0));
+    // A torn chunk: muscle with a strip of fat and skin on one side.
+    const a = lumpy(m.flesh, rnd(0.025, 0.05), rnd(0.02, 0.035), rnd(0.025, 0.045), 0.25);
+    g.add(a);
+    if (Math.random() < 0.6) { const f = lumpy(m.fat, 0.03, 0.008, 0.03, 0.3); f.position.y = 0.022; g.add(f); }
   } else { // 'guts'
     g.add(gutCoil(1.1, 2 + Math.floor(Math.random() * 2)));
   }
@@ -95,28 +310,35 @@ export function makeOrgan(kind, size = 1) {
   return g;
 }
 
-// Ribs + spine showing at the torn waist of the upper half (looking down into it).
+// Ribs + spine showing at the torn waist of the upper half (looking up into
+// it from below): broken ribs, the spine sticking out, a torn artery and gut.
 export function ribsAndSpine(radius = 0.2) {
   const m = organMats();
   const g = new THREE.Group();
-  // raw meat filling the cut
-  const meat = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.92, 16), m.flesh);
-  meat.rotation.x = Math.PI / 2;
-  g.add(meat);
-  // broken rib ends poking down around the edge
-  for (let i = 0; i < 9; i++) {
-    const a = -Math.PI * 0.85 + (i / 8) * Math.PI * 1.7;
-    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.07 + Math.random() * 0.05, 5), m.bone);
-    rib.position.set(Math.sin(a) * radius * 0.8, -0.03, Math.cos(a) * radius * 0.8);
+  // broken rib ends poking down around the edge (jagged, blood-stained)
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI * 0.85 + (i / 9) * Math.PI * 1.7;
+    const len = 0.05 + Math.random() * 0.05;
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, len, 5), m.bone);
+    rib.position.set(Math.sin(a) * radius * 0.82, -len / 2 + 0.01, Math.cos(a) * radius * 0.7);
     rib.rotation.set(Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.02, 4), m.bone); // splintered end
+    tip.position.y = -len / 2 - 0.008; tip.rotation.x = Math.PI;
+    rib.add(tip);
     g.add(rib);
   }
-  // spine stub sticking out at the back
+  // spine stub sticking out at the back: vertebrae, discs and the cord
   for (let k = 0; k < 3; k++) {
-    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.025, 7), m.bone);
-    v.position.set(0, -0.02 - k * 0.035, -radius * 0.6);
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.021, 0.024, 9), m.bone);
+    v.position.set(0, -0.015 - k * 0.032, -radius * 0.55);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.03), m.bone);
+    fin.position.set(0, 0, -0.025); v.add(fin);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.007, 9), m.cartilage);
+    disc.position.set(0, -0.016, 0); v.add(disc);
     g.add(v);
   }
+  g.add(tube([V(0, 0, -radius * 0.62), V(0.005, -0.06, -radius * 0.64), V(0.0, -0.12, -radius * 0.6)], 0.006, m.flesh)); // spinal cord
+  g.add(tube([V(-0.03, 0, -radius * 0.3), V(-0.035, -0.04, -radius * 0.28), V(-0.03, -0.07, -radius * 0.25)], 0.012, m.artery)); // torn aorta
   return g;
 }
 
@@ -125,21 +347,31 @@ export function hangingSpine(n = 6, size = 1) {
   const m = organMats();
   const g = new THREE.Group();
   for (let k = 0; k < n; k++) {
-    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.024, 7), m.bone);
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.02, 0.024, 9), m.bone);
     v.position.set(Math.sin(k * 0.7) * 0.01, -k * 0.034, 0);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 7), m.flesh);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 9), m.cartilage);
     disc.position.copy(v.position).add(V(0, -0.017, 0));
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.03), m.bone);
     fin.position.copy(v.position).add(V(0, 0, -0.025));
+    for (const s of [-1, 1]) { // little side wings of each vertebra
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.01), m.bone);
+      w.position.copy(v.position).add(V(s * 0.022, 0, -0.008)); g.add(w);
+    }
     g.add(v, disc, fin);
   }
+  // spinal cord running down the back of it
+  g.add(tube([V(0, 0, -0.012), V(0.01, -n * 0.017, -0.014), V(0, -n * 0.036, -0.01)], 0.006, m.flesh));
   // bloody flesh shreds around the top
-  for (let i = 0; i < 4; i++) {
-    const s = blob(m.flesh, 0.025, 0.04, 0.02, 0);
+  for (let i = 0; i < 5; i++) {
+    const s = lumpy(m.flesh, 0.025, 0.04, 0.02, 0.3);
     s.position.set((Math.random() - 0.5) * 0.06, -0.02, (Math.random() - 0.5) * 0.06);
     g.add(s);
   }
-  g.add(tube([V(0.02, 0, 0.02), V(0.03, -0.06, 0.03), V(0.025, -0.11, 0.05)], 0.012, m.gut)); // windpipe
+  // windpipe (with rings), gullet and torn arteries
+  g.add(tube([V(0.0, 0, 0.035), V(0.006, -0.06, 0.04), V(0.0, -0.11, 0.055)], 0.011, m.cartilage));
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 5, 10), m.cartilage); r.position.set(0.002, -0.02 - i * 0.022, 0.038 + i * 0.004); r.rotation.x = Math.PI / 2; g.add(r); }
+  g.add(tube([V(0.0, 0, 0.012), V(-0.004, -0.05, 0.015), V(0.004, -0.08, 0.02)], 0.008, m.gut));
+  for (const s of [-1, 1]) g.add(tube([V(s * 0.03, 0, 0.025), V(s * 0.035, -0.035, 0.03), V(s * 0.03, -0.06, 0.03)], 0.006, m.artery));
   g.scale.setScalar(size);
   return g;
 }
