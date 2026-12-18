@@ -37,6 +37,7 @@ import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM, SHOP_ROOM } from './hub.js';
 import { buildShop } from './shop.js';
 import { buildZipline } from './zipline.js';
+import { buildHazards } from './hazards.js';
 import { buildVents, VENT_COINS, ORBS_NEEDED, fmt as ventTime } from './vents.js';
 import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned } from './accessories.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
@@ -44,7 +45,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Vents + costumes - build 46';
+export const BUILD = 'Press + furnace - build 47';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -151,6 +152,53 @@ function earnCoins(n, why) {
   hud.toast(`+${n} COINS (${why})  ·  ${coins()} total`);
   sound.beep(1320, 0.08, 0.08); setTimeout(() => sound.beep(1760, 0.1, 0.08), 90);
 }
+// The press and the furnace in the hall: you can kill yourself in them.
+// Blood and guts stay; you respawn at the hall spawn after 3 seconds.
+let hubDeath = null; // { t, rig }
+function hubGore(how, at) {
+  if (!gore) return;
+  if (how === 'crush') {
+    gore.splash(at, 170, 3.6, null);
+    // Keep the puddles on top of the press bed (hub-local x -15.5..-11, z 3..9) so none hang off its edge.
+    const O = HUB_ORIGIN;
+    for (let k = 0; k < 4; k++) {
+      const size = 0.4 + Math.random() * 0.3, m = size * 1.1;
+      const px = THREE.MathUtils.clamp(at.x + (Math.random() - 0.5) * 0.9, O.x - 15.5 + m, O.x - 11 - m);
+      const pz = THREE.MathUtils.clamp(at.z + (Math.random() - 0.5) * 0.9, O.z + 3 + m, O.z + 9 - m);
+      gore.pool(new THREE.Vector3(px, at.y, pz), size, 2 + k);
+    }
+    gore.spill(at, new THREE.Vector3(0, 0.1, 0), ['guts', 'guts', 'meat', 'meat', 'meat', 'heart', 'liver', 'kidney', 'lung']);
+    sound.rip();
+  } else hazards?.burnFx(at);
+}
+function hubDie(how, headWorld) {
+  if (hubDeath) return;
+  hubDeath = { t: 3, rig: loco.rig.clone() };
+  hubGore(how, headWorld.clone());
+  sound.scream();
+  pulseBoth(1, 500);
+  deathFx.material.color.setHex(how === 'burn' ? 0xff4a00 : 0x8a0000);
+  deathFade = 1;
+  hud.announce(how === 'burn' ? ['YOU BURNED UP!', 'You walked into the furnace', 'Back in 3 seconds'] : ['SQUISHED!', 'The press got you', 'Back in 3 seconds'], 3, '#ff4030');
+  if (mpOn()) net.send({ t: 'hf', k: 'die', how, p: _arr(headWorld) });
+}
+function updateHazards(dt, t, headWorld) {
+  if (!hazards) return;
+  const hands = [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null));
+  const how = hazards.update(dt, t, headWorld, hands, !hubDeath && !vents?.active);
+  if (how) hubDie(how, headWorld);
+  if (hubDeath) {
+    hubDeath.t -= dt;
+    loco.rig.copy(hubDeath.rig); loco.velocity.set(0, 0, 0);
+    rig.position.copy(loco.rig);
+    if (hubDeath.t <= 0) {
+      hubDeath = null;
+      loco.setSpawn(hub.spawn.clone().setY(SPAWN_DROP));
+      rig.position.copy(loco.rig);
+      hud.announce(['BACK AGAIN', 'Try not to do that'], 2);
+    }
+  }
+}
 // The vents minigame: crawl in through a tiny grate in the hall.
 function ventJump(p) {
   loco.setSpawn(new THREE.Vector3(p.x, SPAWN_DROP, p.z));
@@ -207,6 +255,7 @@ function updateShop(dt, t, headWorld) {
 }
 function refreshMonsterRooms() { for (const { room } of monsterRooms) room.refresh(escapes(), mySkin().id); }
 refreshMonsterRooms();
+const hazards = hub && !TEST_ROOM ? buildHazards(hub.group, HUB_ORIGIN, hub.colliders, { sound, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const vents = hub && !TEST_ROOM ? buildVents(hub.group, HUB_ORIGIN, hub.colliders) : null;
 const hubFun = hub ? buildHubFun(hub.group, HUB_ORIGIN, hub.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const lobbyFun = lobby ? buildLobbyFun(lobby.group, LOBBY_ORIGIN, lobby.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
@@ -340,7 +389,12 @@ net.on('pose', (m) => {
   r.seen = true;
 });
 // Voting: the host runs the vote; guests send pokes and show what the host sends.
-net.on('hf', (m) => { if (gameState === 'hub' && hubFun && remotes.get(m.f)?.state === 'hub') hubFun.onMessage(m); });
+net.on('hf', (m) => {
+  if (gameState !== 'hub' || remotes.get(m.f)?.state !== 'hub') return;
+  if (m.k === 'press') hazards?.press(false);
+  else if (m.k === 'die' && Array.isArray(m.p)) hubGore(m.how === 'burn' ? 'burn' : 'crush', new THREE.Vector3().fromArray(m.p));
+  else hubFun?.onMessage(m);
+});
 net.on('lf', (m) => { if (gameState === 'lobby' && lobbyFun && remotes.get(m.f)?.state === 'lobby') lobbyFun.onMessage(m); });
 net.on('vote', (m) => { if (net.isHost) vote.vote(m.f, m.i); });
 net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done, waiting: !!m.w }; });
@@ -1698,6 +1752,8 @@ function frame(time) {
     }
     hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
     updateVents(dt, t, headWorld);
+    updateHazards(dt, t, headWorld);
+    gore?.update(dt);
   }
 
   // Extreme Survival runs its own flow (station, train, item room, hospital).
@@ -1947,4 +2003,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

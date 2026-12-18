@@ -152,11 +152,13 @@ export function buildHub(scene, portalDefs) {
   for (const z of [-8, 0, 8]) box(-HW, HH - 0.7, z - 0.15, HW, HH - 0.3, z + 0.15, steel, false);
   for (const x of [-8, 0, 8]) box(x - 0.1, HH - 0.5, -HD, x + 0.1, HH - 0.3, HD, steel, false);
 
-  // Big hydraulic press (climbable).
+  // Big hydraulic press: the bed (climbable), four columns, the crosshead
+  // and the cylinder to the roof. The moving ram is in hazards.js.
   box(-15.5, 0, 3, -11, 1.4, 9, steel);
-  box(-15, 1.4, 4, -12, 4.5, 8, rust);
-  box(-14.2, 4.5, 5.2, -12.8, 8.7, 6.8, steel, false);           // piston to the roof
-  box(-11.2, 1.4, 4.5, -10.7, 2.2, 7.5, yellow);                 // control step
+  for (const x of [-15.45, -11.55]) for (const z of [3.05, 8.55]) box(x, 1.4, z, x + 0.4, 6.2, z + 0.4, darkSteel);
+  box(-15.5, 6.2, 3, -11.1, 6.9, 9, steel);                       // crosshead
+  cyl(0.75, 1.8, -13.5, 7.8, 6, rust, 16);                         // hydraulic cylinder to the roof
+  box(-11.2, 1.4, 4.5, -10.7, 2.2, 7.5, yellow);                 // control step (the red button is on it)
 
   // A long conveyor belt with rollers (the one by the computer was removed
   // so you can see the item shop).
@@ -185,11 +187,15 @@ export function buildHub(scene, portalDefs) {
 
   // Furnace with a glowing mouth and a chimney.
   const brickMat = new THREE.MeshLambertMaterial({ map: brick() });
-  box(-HW, 0, -8.5, -12.5, 4, -3.5, brickMat);
+  // Brick firebox with a big open mouth you can walk into (hazards.js burns you).
+  box(-HW, 0, -8.5, -12.5, 4, -7.2, brickMat);
+  box(-HW, 0, -4.8, -12.5, 4, -3.5, brickMat);
+  box(-HW, 2.3, -7.2, -12.5, 4, -4.8, brickMat);
+  box(-HW, 0, -7.2, -15.2, 2.3, -4.8, brickMat);
   box(-15, 4, -7, -13.5, HH, -5, brickMat);
   const fire = new THREE.MeshBasicMaterial({ color: 0xff6a10 });
-  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), fire);
-  mouth.position.set(-12.48, 1.0, -6); mouth.rotation.y = Math.PI / 2;
+  const mouth = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.3), fire);   // the fire at the back of the firebox
+  mouth.position.set(-15.19, 1.15, -6); mouth.rotation.y = Math.PI / 2;
   group.add(mouth);
   const fireLight = new THREE.PointLight(0xff6a20, 1.5, 9);
   fireLight.position.set(-11.5, 1.2, -6);

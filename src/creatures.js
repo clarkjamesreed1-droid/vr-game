@@ -364,13 +364,12 @@ export function makeMonkeyHand(scale = 1, ci = 0, side = 1) {
       r *= 0.92;
     });
   };
-  // Index (near the thumb), middle (longest), ring.
+  // Two thick fingers and a thick thumb (3 in all, cartoon-style).
   const FIST = [1.45, 1.6, 1.2];
-  digit(P(-0.002, -0.044, -0.025), V(0, -1, -0.1), [0.05, 0.038, 0.03], 0.0135, 0.18, FIST);
-  digit(P(-0.002, -0.048, 0.0), V(0, -1, 0), [0.054, 0.041, 0.032], 0.014, 0.18, FIST);
-  digit(P(-0.002, -0.044, 0.025), V(0, -1, 0.12), [0.048, 0.036, 0.028], 0.013, 0.18, FIST);
+  digit(P(-0.002, -0.046, -0.016), V(0, -1, -0.06), [0.05, 0.039, 0.03], 0.019, 0.18, FIST);
+  digit(P(-0.002, -0.046, 0.019), V(0, -1, 0.08), [0.048, 0.037, 0.029], 0.0185, 0.18, FIST);
   // Thumb: from the side of the palm, out and forward; it folds over the fingers.
-  digit(P(-0.006, -0.004, -0.036), P(-0.35, -0.7, -0.62), [0.038, 0.032], 0.0135, 0.12, [0.7, 0.8]);
+  digit(P(-0.006, -0.004, -0.036), P(-0.35, -0.7, -0.62), [0.038, 0.032], 0.019, 0.12, [0.7, 0.8]);
   // 0 = open hand, 1 = tight fist.
   g.curl = 0;
   g.setCurl = (v) => {

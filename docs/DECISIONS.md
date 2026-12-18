@@ -123,3 +123,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Shop items (the user picked costumes, glowing and funny hats; Christmas tree was their example).** Names, prices and the other designs chosen by Claude. Costumes are a 4th slot `suit` (network list is now 4 long; old 3-long lists still read fine). Shop room made bigger (11.2 x 12.5 m) to fit 32 items in one row per wall.
 - **Fist:** the trigger's analog value curls every knuckle (index/middle/ring ~1.2-1.6 rad per joint, thumb less), smoothed; sent as `fi` in the pose only when a hand is curled.
 - **+20% AI monster speed:** MONSTER_SPEED 2.2 -> 2.64 (used by every MonsterAI, including Extreme Survival's multipliers), Forest Stalker 2.4/5.2 -> 2.88/6.24.
+
+## Build 47
+- Press: new `src/hazards.js`. Pressing the button (a hand within 0.14 m) runs one cycle: 2.5 s warning, 0.22 s slam, 1.2 s hold, 2.6 s rise. The ram is a moving collider, so you can't walk through it. A crush only counts during the slam/hold, with your head inside the footprint, above the bed and touching the ram. A press is synced with `{t:'hf',k:'press'}`.
+- Furnace: the brick block was opened into a walk-in mouth. Your head inside the firebox kills you.
+- Death in the hub: frozen for 3 s, then respawn at the hall spawn. Gore stays (crush puddles are kept on the bed, so none hang off its edge). Synced with `{t:'hf',k:'die',how,p}`. The hazards don't kill you inside the vents.
+- Hands: `makeMonkeyHand` now has 2 thick fingers and a thick thumb (the user's choice), with the same fist curl.
