@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { Vector3 } from '../lib/three/three.module.js';
 import { forestLayout, forestGrid, LANDMARKS, CAMP, HUT, EXIT, N } from '../src/forest/forestmap.js';
-import { Forest, pickKeys, KEYS_NEEDED, HEAR_NEAR, HEAR_FAR, CHASE_SPEED, STALK_SPEED } from '../src/forest/forest.js';
+import { Forest, pickKeys, KEYS_NEEDED, CHASE_SPEED, STALK_SPEED, hearRange, BUMP, VOICE_MAX } from '../src/forest/forest.js';
+import { micLevel } from '../src/forest/mic.js';
 import { Walker } from '../src/ai.js';
 import backrooms1 from '../src/maps/backrooms1.js';
 import { Grid, gridFromDef } from '../src/ai.js';
@@ -56,27 +57,46 @@ test('the freed prisoner can walk out of the cage to the exit', () => {
   assert.ok(w.pos.distanceTo(exit) < 0.6, `ended at ${w.pos.toArray()}`);
 });
 
-test('the monster: hears you close or fast, not slow and far, not up a tree', () => {
+test('hearing range: silent and still = only a bump; steps and voice carry', () => {
+  assert.equal(hearRange(0, 0), BUMP);
+  assert.equal(hearRange(0.2, 0), BUMP);            // tiny shuffle: silent
+  assert.ok(hearRange(1, 0) > 4 && hearRange(1, 0) < 6);
+  assert.ok(hearRange(4, 0) > 18);                  // running
+  assert.ok(hearRange(0, 0.1) > 6 && hearRange(0, 0.1) < 12);   // a quiet word
+  assert.equal(hearRange(0, 1), VOICE_MAX);         // a scream
+  assert.equal(hearRange(5, 0, true), 0);           // climbing a tree is quiet...
+  assert.ok(hearRange(0, 0.5, true) > 15);          // ...but talking up there isn't
+});
+
+test('microphone loudness: room noise is silence, shouting is 1', () => {
+  assert.equal(micLevel(-70), 0);
+  assert.equal(micLevel(-50), 0);
+  assert.ok(micLevel(-35) > 0.3 && micLevel(-35) < 0.6);
+  assert.equal(micLevel(-5), 1);
+});
+
+test('the monster finds you only by sound', () => {
   const ctx = { keys: [], w: { cage: { outside: new Vector3(1, 0, 1) }, keySpots: [{ pos: new Vector3(5, 0, 5) }], spawns: [new Vector3(9, 0, 9)] }, h: { sound: {} } };
   const m = { ai: { pos: new Vector3(0, 0, 0) }, state: 'stalk', wander: null };
   const brain = (prey) => Forest.prototype.brain.call(ctx, m, 0.1, prey);
-  // Slow and far: it keeps stalking.
-  let r = brain([{ id: 'a', pos: new Vector3(12, 1.5, 0), spd: 1 }]);
+  const P = (x, spd, voice = 0, y = 1.5) => [{ id: 'a', pos: new Vector3(x, y, 0), spd, voice }];
+  // Standing still and silent 3 m away: it walks past.
+  let r = brain(P(3, 0));
   assert.equal(m.state, 'stalk'); assert.equal(r.speed, STALK_SPEED);
-  // Fast within 20 m: it charges.
-  r = brain([{ id: 'a', pos: new Vector3(HEAR_FAR - 2, 1.5, 0), spd: 3 }]);
-  assert.equal(m.state, 'chase'); assert.equal(r.speed, CHASE_SPEED);
-  // Lost you: it searches where it last heard you.
-  r = brain([{ id: 'a', pos: new Vector3(30, 1.5, 0), spd: 0 }]);
-  assert.equal(m.state, 'search'); assert.ok(r.target.x > 15);
-  // Close, even standing still: it hears you.
+  // Bumping into it: it notices.
+  brain(P(1, 0)); assert.equal(m.state, 'chase');
   m.state = 'stalk';
-  brain([{ id: 'a', pos: new Vector3(HEAR_NEAR - 1, 1.5, 0), spd: 0 }]);
-  assert.equal(m.state, 'chase');
-  // Up a tree (head 5 m up): safe.
+  // Walking slowly 12 m away: not heard. Running 12 m away: heard.
+  brain(P(12, 1)); assert.equal(m.state, 'stalk');
+  r = brain(P(12, 3.5)); assert.equal(m.state, 'chase'); assert.equal(r.speed, CHASE_SPEED);
+  // Gone quiet: it searches where it last heard you.
+  r = brain(P(12, 0)); assert.equal(m.state, 'search'); assert.ok(r.target.x > 10);
+  // Talking 20 m away, standing still: heard.
   m.state = 'stalk';
-  brain([{ id: 'a', pos: new Vector3(2, 5, 0), spd: 0 }]);
-  assert.equal(m.state, 'stalk');
+  brain(P(20, 0, 0.6)); assert.equal(m.state, 'chase');
+  // Up a tree, silent: safe.
+  m.state = 'stalk';
+  brain(P(2, 3, 0, 5)); assert.equal(m.state, 'stalk');
 });
 
 test('Backrooms: the top-left quarter is cut, everything left is connected', () => {

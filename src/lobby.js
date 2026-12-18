@@ -252,7 +252,7 @@ export function buildLobby(scene) {
     spawn: new THREE.Vector3(O.x, 0, O.z + 2),
 
     // Show the posters for a vote phase (1-3 options, centred).
-    showPhase(phase, counts, myVote, timeLeft) {
+    showPhase(phase, counts, myVote, timeLeft, waiting = false) {
       const n = phase.options.length;
       slots = n === 1 ? [-1, 0, -1] : n === 2 ? [0, -1, 1] : [0, 1, 2];
       posters.forEach((p, i) => {
@@ -265,7 +265,7 @@ export function buildLobby(scene) {
           if (p.userData.key !== key) { p.userData.key = key; p.draw(phase.options[opt], counts[opt], myVote === opt); }
         }
       });
-      drawHeader(phase.title, `Poke a poster to vote   ${Math.max(0, Math.ceil(timeLeft))}`);
+      drawHeader(phase.title, waiting ? 'Poke a poster to start the timer' : `Poke a poster to vote   ${Math.max(0, Math.ceil(timeLeft))}`);
     },
 
     showResult(result) {

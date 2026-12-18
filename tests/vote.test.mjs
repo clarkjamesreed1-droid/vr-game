@@ -6,13 +6,29 @@ let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('  ok -', name); }
 const run = (v, s, dt = 0.1) => { const ev = []; for (let t = 0; t < s; t += dt) ev.push(...v.update(dt)); return ev; };
 
-test('cycles map -> mode -> theme, 10 s each, then starts', () => {
+test('each timer waits for the first poke', () => {
   const v = new VoteCycle();
+  run(v, PHASE_SECONDS * 5);
   assert.equal(v.phase.key, 'map');
+  assert.equal(v.timeLeft, PHASE_SECONDS);
+  assert.equal(v.armed, false);
+  v.vote('a', 0);
   run(v, PHASE_SECONDS + 0.05);
   assert.equal(v.phase.key, 'mode');
+  run(v, PHASE_SECONDS * 3);              // nobody voted on the mode yet
+  assert.equal(v.phase.key, 'mode');
+});
+
+test('cycles map -> mode -> theme, 10 s each after a poke, then starts', () => {
+  const v = new VoteCycle();
+  assert.equal(v.phase.key, 'map');
+  v.vote('a', 1);
+  run(v, PHASE_SECONDS + 0.05);
+  assert.equal(v.phase.key, 'mode');
+  v.vote('a', 0);
   run(v, PHASE_SECONDS);
   assert.equal(v.phase.key, 'theme');
+  v.vote('a', 1);
   const ev = run(v, PHASE_SECONDS + START_DELAY + 0.2);
   const start = ev.find((e) => e.type === 'start');
   assert.ok(start, 'round starts');
@@ -24,6 +40,7 @@ test('cycles map -> mode -> theme, 10 s each, then starts', () => {
 
 test('majority wins', () => {
   const v = new VoteCycle();
+  v.vote('a', 0);
   run(v, PHASE_SECONDS + 0.05);          // map decided
   v.vote('a', 2); v.vote('b', 2); v.vote('c', 0);
   run(v, PHASE_SECONDS);
@@ -32,6 +49,7 @@ test('majority wins', () => {
 
 test('changing your vote replaces it', () => {
   const v = new VoteCycle();
+  v.vote('a', 0);
   run(v, PHASE_SECONDS + 0.05);
   v.vote('a', 0); v.vote('a', 1);
   assert.deepEqual(v.counts(), [0, 1, 0]);
@@ -39,6 +57,7 @@ test('changing your vote replaces it', () => {
 
 test('ties are broken at random among the leaders', () => {
   const v = new VoteCycle(() => 0.99);
+  v.vote('a', 0);
   run(v, PHASE_SECONDS + 0.05);
   v.vote('a', 0); v.vote('b', 1);
   run(v, PHASE_SECONDS);

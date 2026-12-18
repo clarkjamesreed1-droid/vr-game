@@ -20,6 +20,7 @@ import { Survival } from './survival/survival.js';
 import { buildForest } from './forest/forestmap.js';
 import { Forest } from './forest/forest.js';
 import { makeStalker } from './forest/stalker.js';
+import { Mic } from './forest/mic.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
 import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
@@ -41,7 +42,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Forest - build 42';
+export const BUILD = 'Forest hearing - build 43';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -119,6 +120,8 @@ loco.setSpawn(randomSpawn());
 
 const hud = new Hud(scene, camera);
 const sound = new Sound(camera, scene);
+// Microphone loudness (the Forest monster hears you talk).
+const mic = new Mic(sound.ctx);
 // MONSTER SELECT rooms, off the hub and off the Be the Monster lobby.
 const monsterRooms = TEST_ROOM ? [] : [
   { place: 'hub', room: buildMonsterRoom(hub.group, HUB_ORIGIN, hub.colliders, HUB_MONSTER_ROOM) },
@@ -273,7 +276,7 @@ net.on('pose', (m) => {
   const prev = r.head.clone();
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10);
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest') { r.dead = !!m.d; r.out = !!m.o; }
-  r.sp = m.sp; r.rid = m.rid;
+  r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
   r.skin = skinById(m.ms).id;
   r.ac = wearFromList(m.ac);
   const iv = !!m.iv && m.k === 'monster';
@@ -294,7 +297,7 @@ net.on('pose', (m) => {
 net.on('hf', (m) => { if (gameState === 'hub' && hubFun && remotes.get(m.f)?.state === 'hub') hubFun.onMessage(m); });
 net.on('lf', (m) => { if (gameState === 'lobby' && lobbyFun && remotes.get(m.f)?.state === 'lobby') lobbyFun.onMessage(m); });
 net.on('vote', (m) => { if (net.isHost) vote.vote(m.f, m.i); });
-net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done }; });
+net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done, waiting: !!m.w }; });
 net.on('vev', (m) => {
   if (m.type === 'phase') { myVote = -1; sound.beep(440, 0.15, 0.1); }
   if (m.type === 'result') { lobby.showResult(m.result); sound.chime(); }
@@ -748,6 +751,7 @@ function sendPose(dt, headWorld, yaw) {
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : undefined,
+    vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
   });
 }
 
@@ -1119,7 +1123,7 @@ for (const t of ['sv_form', 'sv_cancel', 'sv_join', 'sv_unjoin', 'sv_go', 'sv_st
 }
 // ---- The Forest ---------------------------------------------------------------------
 const forest = TEST_ROOM ? null : new Forest({
-  scene, camera, hud, sound, loco, pulse, pulseBoth, world: forestWorld,
+  scene, camera, hud, sound, loco, pulse, pulseBoth, world: forestWorld, mic,
   setFog,
   jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); },
   goHub: () => goHub(),
@@ -1131,7 +1135,7 @@ const forest = TEST_ROOM ? null : new Forest({
     id: () => net.id,
     send: (m) => net.send(m),
     name: (id) => remoteName(id),
-    players: () => [...remotes.values()].filter((r) => r.state === 'forest' && !r.dead).map((r) => ({ id: r.id, name: r.name, head: r.head })),
+    players: () => [...remotes.values()].filter((r) => r.state === 'forest' && !r.dead).map((r) => ({ id: r.id, name: r.name, head: r.head, voice: r.voice || 0 })),
   },
 });
 for (const t of ['fo_form', 'fo_cancel', 'fo_join', 'fo_unjoin', 'fo_go', 'fo_m', 'fo_key', 'fo_open', 'fo_dead', 'fo_end']) {
@@ -1669,7 +1673,7 @@ function frame(time) {
     handleVoteEvents(vote.update(dt));
     if (mpOn() && (voteSync -= dt) <= 0) {
       voteSync = 0.2;
-      net.send({ t: 'vstate', pi: vote.phaseIndex, c: vote.counts(), tl: vote.timeLeft, done: vote.done });
+      net.send({ t: 'vstate', pi: vote.phaseIndex, c: vote.counts(), tl: vote.timeLeft, done: vote.done, w: vote.armed ? 0 : 1 });
     }
   }
   const term = gameState === 'lobby' ? lobby.terminal : gameState === 'hub' ? hub.terminal : null;
@@ -1684,7 +1688,7 @@ function frame(time) {
     drawTerminal(term, dt);
     term.tick(dt, t);
   }
-  const vs = hostsVote ? { phase: vote.phase, counts: vote.counts(), timeLeft: vote.timeLeft, done: vote.done } : guestVote;
+  const vs = hostsVote ? { phase: vote.phase, counts: vote.counts(), timeLeft: vote.timeLeft, done: vote.done, waiting: !vote.armed } : guestVote;
   if (gameState === 'lobby' && vs) {
     if (!vs.done) {
       for (let i = 0; i < 2; i++) {
@@ -1700,7 +1704,7 @@ function frame(time) {
         }
         h.lastPoster = idx;
       }
-      lobby.showPhase(vs.phase, vs.counts, myVote, vs.timeLeft);
+      lobby.showPhase(vs.phase, vs.counts, myVote, vs.timeLeft, vs.waiting);
     }
   }
 
@@ -1866,6 +1870,12 @@ window.addEventListener('resize', () => {
 
 // Multiplayer buttons on the page (before ENTER VR).
 document.getElementById('myRoomBtn')?.addEventListener('click', () => backToMyRoom());
+// Microphone for the Forest (asked here, on the page, so the headset's
+// permission pop-up doesn't interrupt VR). Asked again automatically if it was allowed before.
+const micBtn = document.getElementById('micBtn');
+const micLabel = () => { if (micBtn) micBtn.textContent = { on: 'MIC ON', denied: 'MIC BLOCKED', none: 'NO MIC', asking: '...' }[mic.state] || 'ALLOW MIC'; };
+micBtn?.addEventListener('click', async () => { sound.resume(); micBtn.textContent = '...'; await mic.start(); micLabel(); });
+if (localStorage.getItem('hush.mic') === '1') mic.start().then(micLabel);
 if (!TEST_ROOM && !params.has('noroom')) net.host(); // open your private room right away
 document.getElementById('joinBtn')?.addEventListener('click', () => {
   const code = document.getElementById('codeIn').value.trim();
@@ -1874,4 +1884,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

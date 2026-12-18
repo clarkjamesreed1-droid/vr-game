@@ -1,5 +1,6 @@
 // HUSH: lobby vote cycle (no rendering, unit-tested).
 // Map (10 s) -> Game mode (10 s) -> Theme (10 s) -> start the round.
+// Each 10 s timer only starts when somebody pokes a poster in that vote.
 
 export const PHASE_SECONDS = 10;
 export const START_DELAY = 3; // show the result before teleporting
@@ -38,6 +39,7 @@ export class VoteCycle {
   reset() {
     this.phaseIndex = 0;
     this.timeLeft = PHASE_SECONDS;
+    this.armed = false;     // the timer runs once someone has voted
     this.votes = new Map(); // playerId -> option index (current phase)
     this.result = {};
     this.done = false;
@@ -49,6 +51,7 @@ export class VoteCycle {
   vote(playerId, optionIndex) {
     if (this.done || optionIndex < 0 || optionIndex >= this.phase.options.length) return false;
     this.votes.set(playerId, optionIndex);
+    this.armed = true;
     return true;
   }
 
@@ -73,6 +76,7 @@ export class VoteCycle {
       if (this.startIn <= 0 && !this.started) { this.started = true; ev.push({ type: 'start', result: this.result }); }
       return ev;
     }
+    if (!this.armed) return ev; // waiting for the first poke
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) {
       const w = this.winner();
@@ -82,6 +86,7 @@ export class VoteCycle {
       if (this.phaseIndex < PHASES.length - 1) {
         this.phaseIndex++;
         this.timeLeft = PHASE_SECONDS;
+        this.armed = false;
         ev.push({ type: 'phase', phase: this.phase });
       } else {
         this.done = true;

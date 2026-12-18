@@ -3,10 +3,13 @@
 // Flow:  camp (the hunt starts in 15 s; walk back through the red door to
 //        leave)  ->  hunt  ->  over (win or lose)  ->  back to camp.
 //
-// The hunt: one AI monster (the STALKER) roams the forest. It's blind but it
-// hears: anyone close, or anyone moving fast further away, and it charges on
-// all fours, really fast. Touch = dead (climb a tree: it can't reach you up
-// there). The campers find 3 keys (glowing, with a beam of light above each),
+// The hunt: one AI monster (the STALKER) roams the forest. It's blind: it
+// finds you only by SOUND, your voice (the headset microphone) and your steps.
+// The faster you move and the louder you talk, the further away it hears you;
+// freeze and stay silent and it walks right past. When it hears you it charges
+// on all fours, really fast. Touch = dead (climb a tree: it can't reach you up
+// there, but it still hears you talk). The campers find 3 keys (glowing, with
+// a beam of light above each),
 // unlock the cage in the RANGER JAIL, and the prisoner follows the nearest
 // camper. Get the prisoner out through the FOREST ROAD gate: everyone wins.
 // Lose if every camper is caught, or if it gets the prisoner.
@@ -26,9 +29,20 @@ export const KEYS_NEEDED = 3;
 const RELEASE_TIME = 8;           // the monster waits this long at the start
 export const STALK_SPEED = 2.4;   // m/s wandering
 export const CHASE_SPEED = 5.2;   // m/s charging (really fast)
-export const HEAR_NEAR = 6;       // always hears you this close
-export const HEAR_FAR = 20;       // hears you this far if you move fast
-export const LOUD_SPEED = 2;      // m/s: faster than this is loud
+// Hearing: it finds you ONLY by sound. Standing still and silent, it walks
+// right past you (unless it bumps into you).
+export const BUMP = 1.5;          // m: it notices you this close no matter what
+export const QUIET_SPEED = 0.35;  // m/s: slower than this makes no sound
+export const STEP_RANGE = 5;      // m of hearing per m/s you move (1 m/s -> 5 m)
+export const STEP_MAX = 22;       // m: running flat out
+export const VOICE_MIN = 6;       // m: a quiet word
+export const VOICE_MAX = 36;      // m: a scream
+// How far away it can hear someone (spd m/s, voice 0..1, up a tree?).
+export function hearRange(spd, voice = 0, up = false) {
+  const steps = up || spd < QUIET_SPEED ? 0 : Math.min(STEP_MAX, spd * STEP_RANGE);
+  const talk = voice > 0.02 ? VOICE_MIN + (VOICE_MAX - VOICE_MIN) * voice : 0;
+  return Math.max(steps, talk, up ? 0 : BUMP);
+}
 const TREE_SAFE = 2.6;            // your head this high above it: out of reach
 const SEARCH_TIME = 5;            // looks around where it lost you
 const PRISONER_SPEED = 3.3;
@@ -59,6 +73,10 @@ export class Forest {
     host.scene.add(this.torch, this.torch.target);
     // Beams of light over the keys / the jail / the gate (so you can find them).
     this.beams = [];
+    // How much noise you make: your voice (microphone) and your steps.
+    this.voice = 0;
+    this.mySpd = 0;
+    this.lastHead = null;
   }
 
   get active() { return this.phase !== 'off'; }
@@ -72,6 +90,10 @@ export class Forest {
   // ---- Phases -------------------------------------------------------------------
   enter() {
     this.w.group.visible = true;
+    const mic = this.h.mic;
+    if (mic && mic.state !== 'on') mic.start().then(() => {
+      if (mic.state !== 'on' && this.active) this.h.hud.announce(['NO MICROPHONE', 'It can only hear your footsteps', 'Allow the mic on the page before ENTER VR'], 4, '#ffb040');
+    });
     this.torch.visible = true;
     this.enterCamp(true);
   }
@@ -90,7 +112,7 @@ export class Forest {
     const f = this.forming && performance.now() - this.forming.at < 1500 ? this.forming : null;
     if (f && this.mp) this.follow(f);
     else if (this.mp) { this.mode = 'leader'; this.rid = `${this.myId}-${Date.now()}`; this.leader = this.myId; }
-    if (first) this.h.hud.announce(['THE FOREST', 'Find 3 keys · free the prisoner · bring them to the road', 'It is blind, but it HEARS you. Move slowly. Climb trees.'], 6, '#b8e0a0');
+    if (first) this.h.hud.announce(['THE FOREST', 'Find 3 keys · free the prisoner · bring them to the road', 'It is blind. It HEARS you: talking and walking. Hush.'], 6, '#b8e0a0');
   }
 
   follow(f) {
@@ -133,7 +155,7 @@ export class Forest {
     pm.addTo(this.h.scene);
     this.prisoner = { model: pm, ai: new Walker(this.w.grid, this.w.cage.prisonerPos, PRISONER_SPEED), goal: this.w.cage.prisonerPos.clone(), heading: new THREE.Vector3(0, 0, 1), state: 'caged', follow: null };
     this.prisoner.ai.heading.set(0, 0, 1);
-    this.h.hud.announce(['THE HUNT BEGINS', `Keys at: ${this.keys.map((k) => k.spot.name.replace('THE ', '')).join(', ')}`, 'Follow the golden beams. Quietly.'], 6, '#ffd060');
+    this.h.hud.announce(['THE HUNT BEGINS', `Keys at: ${this.keys.map((k) => k.spot.name.replace('THE ', '')).join(', ')}`, 'Follow the golden beams. Walk slowly. Whisper.'], 6, '#ffd060');
     this.h.sound.growl?.();
   }
 
@@ -325,9 +347,8 @@ export class Forest {
     let heard = null, best = Infinity;
     for (const p of prey) {
       const d = Math.hypot(p.pos.x - m.ai.pos.x, p.pos.z - m.ai.pos.z);
-      const up = p.pos.y - m.ai.pos.y > TREE_SAFE + 1.6;   // up a tree: quiet
-      const loud = p.spd > LOUD_SPEED && d < HEAR_FAR;
-      if (!up && (d < HEAR_NEAR || loud) && d < best) { best = d; heard = p; }
+      const up = p.pos.y - m.ai.pos.y > TREE_SAFE + 1.6;   // up a tree: only your voice gives you away
+      if (d < hearRange(p.spd, p.voice || 0, up) && d < best) { best = d; heard = p; }
     }
     if (heard) {
       if (m.state !== 'chase') { this.h.sound.screech?.(); m.growlT = 0; }
@@ -341,6 +362,7 @@ export class Forest {
       if (m.searchT > 0) return { target: m.lastSeen, speed: left < 1 ? 0 : CHASE_SPEED * 0.7 };
       m.state = 'stalk'; m.wander = null;
     }
+    m.state = 'stalk';
     // Stalk: walk from place to place (often near the keys, the jail and the camp).
     if (!m.wander || Math.hypot(m.wander.x - m.ai.pos.x, m.wander.z - m.ai.pos.z) < 1.5) {
       const spots = [...this.keys.filter((k) => !k.taken).map((k) => k.spot.pos), this.w.cage.outside, ...this.w.keySpots.map((s) => s.pos), ...this.w.spawns.slice(0, 1)];
@@ -353,6 +375,13 @@ export class Forest {
   // ctx: { dt, t, head, hands: [{ pos, trigger, grip, quat } | null] }
   update({ dt, t, head, hands }) {
     runTimers(this, dt);
+    this.voice = this.h.mic?.update(dt) || 0;
+    if (this.lastHead && dt > 0) {
+      const jump = Math.hypot(head.x - this.lastHead.x, head.z - this.lastHead.z);
+      const now = jump < 3 ? Math.min(12, jump / dt) : 0;
+      this.mySpd += (now - this.mySpd) * Math.min(1, dt * 6);
+    }
+    this.lastHead = head.clone();
     this.w.tick(t, dt);
     this.updateTorch(hands[1] || hands[0]);
     if (this.w.atHubDoor(head) && this.phase !== 'run') { this.h.goHub(); return null; }
@@ -377,6 +406,13 @@ export class Forest {
     return null;
   }
 
+  // Your noise on the wrist: NOISE |||.. (how far away it can hear you).
+  noiseMeter() {
+    const r = hearRange(this.mySpd, this.voice);
+    const n = Math.round(Math.min(1, (r - BUMP) / (VOICE_MAX - BUMP)) * 5);
+    return `NOISE ${'|'.repeat(n)}${'.'.repeat(5 - n)}`;
+  }
+
   updateTorch(hand) {
     const on = !!hand && this.phase !== 'off';
     this.torch.intensity = on ? 9 : 0;
@@ -395,22 +431,24 @@ export class Forest {
     const m = this.monster, pr = this.prisoner;
     if (live && this.release > 0) {
       this.release -= dt;
-      if (this.release <= 0) { this.h.hud.announce(['IT IS AWAKE', 'Do not run unless you have to'], 3, '#ff3030'); this.h.sound.growl?.(); }
+      if (this.release <= 0) { this.h.hud.announce(['IT IS AWAKE', 'Freeze and stay silent and it walks past'], 3, '#ff3030'); this.h.sound.growl?.(); }
     }
     const awake = live && this.release <= 0;
     // Who it can hear: living campers, and the prisoner once free.
     const prey = [];
     if (leads) {
-      const add = (id, pos) => {
+      const add = (id, pos, voice) => {
         const prev = this.preyPrev.get(id);
-        const now = prev && dt > 0 ? Math.hypot(pos.x - prev.pos.x, pos.z - prev.pos.z) / dt : 0;
+        const jump = prev ? Math.hypot(pos.x - prev.pos.x, pos.z - prev.pos.z) : 0;
+        const now = dt > 0 && jump < 3 ? jump / dt : 0;   // (a teleport isn't a sprint)
         const spd = prev ? prev.spd + (Math.min(now, 12) - prev.spd) * Math.min(1, dt * 6) : 0;
         this.preyPrev.set(id, { pos: pos.clone(), spd });
-        prey.push({ id, pos, spd });
+        prey.push({ id, pos, spd, voice });
       };
-      if (!this.dead) add(this.myId, head);
-      for (const p of this.mp ? this.mp.players() : []) if (this.crew.includes(p.id) && this.alive.get(p.id) && p.head) add(p.id, p.head);
-      if (pr && pr.state === 'free') add('prisoner', pr.ai.pos.clone().setY(1.3));
+      if (!this.dead) add(this.myId, head, this.voice);
+      for (const p of this.mp ? this.mp.players() : []) if (this.crew.includes(p.id) && this.alive.get(p.id) && p.head) add(p.id, p.head, p.voice || 0);
+      // The prisoner tiptoes (they make the noise of a slow walk).
+      if (pr && pr.state === 'free') { add('prisoner', pr.ai.pos.clone().setY(1.3), 0); prey[prey.length - 1].spd = Math.min(prey[prey.length - 1].spd, 1.2); }
     }
 
     // The monster.
@@ -517,7 +555,7 @@ export class Forest {
     const status = this.opened ? (pr?.state === 'free' ? 'GET THEM TO THE ROAD' : '') : `KEYS ${this.keyCount}/${KEYS_NEEDED}`;
     if (this.dead) return ['CAUGHT - WATCHING', status, '#ff6050'];
     const near = m && m.state === 'chase' && m.hunting === this.myId ? ' · IT HEARS YOU!' : '';
-    return [`${status}${near}`, this.release > 0 ? `IT WAKES IN ${Math.ceil(this.release)}` : fmt(this.time), near ? '#ff3030' : '#b8e0a0'];
+    return [`${status}${near}`, `${this.noiseMeter()} · ${this.release > 0 ? `WAKES IN ${Math.ceil(this.release)}` : fmt(this.time)}`, near ? '#ff3030' : '#b8e0a0'];
   }
 }
 
