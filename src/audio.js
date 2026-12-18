@@ -300,6 +300,49 @@ export class Sound {
     src.start(t); src.stop(t + 1);
   }
 
+  // A ghost's BOO: a low wavering moan from a point (positional).
+  moan(at = null) {
+    const ctx = this.ctx, t = ctx.currentTime, D = 1.8;
+    const out = at ? this.positional(at) : this.listener.getInput();
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.25);
+    g.gain.setValueAtTime(0.5, t + D - 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 3;
+    f.frequency.setValueAtTime(500, t);
+    f.frequency.linearRampToValueAtTime(900, t + 0.6);
+    f.frequency.linearRampToValueAtTime(400, t + D);
+    for (const [base, type] of [[180, 'sawtooth'], [271, 'triangle']]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(base, t);
+      o.frequency.linearRampToValueAtTime(base * 1.5, t + 0.7);
+      o.frequency.linearRampToValueAtTime(base * 0.8, t + D);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 6; lg.gain.value = base * 0.04;
+      lfo.connect(lg).connect(o.frequency);
+      o.connect(f);
+      o.start(t); o.stop(t + D); lfo.start(t); lfo.stop(t + D);
+    }
+    f.connect(g).connect(out);
+  }
+
+  // Lights buzzing and popping (a ghost's FLICKER).
+  buzz() {
+    const ctx = this.ctx, t = ctx.currentTime;
+    for (let i = 0; i < 5; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), s = t + i * 0.26 + Math.random() * 0.08;
+      o.type = 'square'; o.frequency.value = 100 + Math.random() * 20;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.12, s + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.15);
+      o.connect(g).connect(this.listener.getInput());
+      o.start(s); o.stop(s + 0.16);
+    }
+  }
+
   // The Screecher: a long, piercing, wavering high-pitched screech.
   highScreech(D = 2.4) {
     const ctx = this.ctx, t = ctx.currentTime;

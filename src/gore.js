@@ -141,6 +141,20 @@ export class Gore {
     return this.pieces[this.pieces.length - 1];
   }
 
+  // Something swept through: knock loose pieces near `at` flying (ghosts).
+  // Returns how many it hit.
+  knock(at, vel, radius = 0.35) {
+    let n = 0;
+    for (const p of this.pieces) {
+      if (p.obj.parent !== this.scene || p.obj.position.distanceTo(at) > radius) continue;
+      p.resting = false;
+      p.vel.copy(vel).multiplyScalar(0.9).y += 1.6;
+      p.spin.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+      n++;
+    }
+    return n;
+  }
+
   // Burst of blood droplets from a world point. dir: main direction (optional).
   splash(at, count = 18, speed = 2, dir = null, spread = 1) {
     for (let i = 0; i < count; i++) {

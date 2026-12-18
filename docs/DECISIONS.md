@@ -129,3 +129,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Furnace: the brick block was opened into a walk-in mouth. Your head inside the firebox kills you.
 - Death in the hub: frozen for 3 s, then respawn at the hall spawn. Gore stays (crush puddles are kept on the bed, so none hang off its edge). Synced with `{t:'hf',k:'die',how,p}`. The hazards don't kill you inside the vents.
 - Hands: `makeMonkeyHand` now has 2 thick fingers and a thick thumb (the user's choice), with the same fist curl.
+
+## Build 48
+- Ghost mode (`src/ghost.js`): `myDead` in a round = ghost. `loco.update` is swapped for `ghostFly`: trigger value drives you head->hand (+0.25 m up) at up to 3.2 m/s, with no gravity and no walls; only the height is clamped.
+- Poses carry `g:1`. Remotes with `ghost` are drawn (dead remotes used to be hidden) using a `ghostify`d survivor model: one MeshBasic material, opacity ~0.22-0.28 with a shimmer, no accessories or arm colours. They stay out of all prey/target lists because `r.dead` is still true.
+- Powers send `{t:'gh',k:'flicker'|'boo'|'knock',p,v}`. Flicker = a black sphere on the camera following a fixed 1.4 s strobe (half strength for ghosts; the Watcher is immune). BOO = positional `sound.moan`, plus a haptic and a "cold chill" note for living players within 2.5 m. Knock = `gore.knock(p, v, 0.35)` for hand speeds of 1.6-20 m/s. Each client's gore is only roughly in the same place, so it's approximate across players.
+
