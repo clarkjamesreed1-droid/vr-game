@@ -46,7 +46,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Ghost mode - build 48';
+export const BUILD = 'Infection - build 49';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -267,6 +267,11 @@ const vote = TEST_ROOM ? null : new VoteCycle();
 let gameState = 'idle'; // idle (not in VR) | hub | lobby | round
 let myVote = -1;
 let roundSetup = null;
+// INFECTION mode: a monster's touch turns a survivor into another monster.
+// Humans still alive when the round ends get a big coin prize.
+let infection = false;
+const INFECT_COINS = 40;
+const INFECT_FREEZE = 2.5; // seconds you're stuck while you turn
 let role = 'survivor';       // your role this round: 'survivor' | 'monster'
 let monsters = [];           // AI monsters: { ai, model, skitter }
 let bot = null;              // AI survivor: { ai, model }
@@ -1343,6 +1348,7 @@ function startRound(setup, mp = null, local = false) {
   loco.boxes = world.colliders;
   showPlace(null);
   roundSetup = setup;
+  infection = !!mp && setup.mode?.id === 'infection';
   const survivorCount = mp ? Object.values(mp.roles).filter((r) => r === 'survivor').length : 1;
   round.reset(survivorCount, setup.theme.id);
   gameState = 'round';
@@ -1362,12 +1368,14 @@ function startRound(setup, mp = null, local = false) {
     if (role === 'survivor') {
       loco.setSpawn(randomSpawn());
       const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : 'Survive for 2:30';
-      hud.announce(['YOU ARE A SURVIVOR', goal, `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
+      if (infection) hud.announce(['INFECTION!', `${names(monsterIds)} is infected`, 'One touch and you turn into a monster', `Last humans standing win ${INFECT_COINS} coins`], 6, '#8aff60');
+      else hud.announce(['YOU ARE A SURVIVOR', goal, `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
     } else {
       const k = monsterIds.indexOf(net.id);
       loco.setSpawn(world.monsterSpawn.clone().add(DROP).add(new THREE.Vector3(k * 1.2, 0, 0)));
       frozenAt = loco.rig.clone();
-      hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, 'Grab them, then rip them apart'], 6, '#ff5040');
+      if (infection) hud.announce(['YOU ARE PATIENT ZERO', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to infect`, 'Just TOUCH them with a hand'], 6, '#8aff60');
+      else hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, 'Grab them, then rip them apart'], 6, '#ff5040');
     }
     return;
   }
@@ -1487,6 +1495,31 @@ function handleVoteEvents(events) {
   }
 }
 
+function onInfected(id, by) {
+  if (!infection || gameState !== 'round' || roundPlayers?.get(id) !== 'survivor') return;
+  roundPlayers.set(id, 'monster');
+  const ev = round.killed().filter((e) => e.type !== 'died');
+  if (by === net.id) { earnCoins(COINS.kill, 'INFECTED'); sound.growl(); }
+  if (id === net.id) {
+    role = 'monster';
+    setPlayerLook('monster');
+    beingHeldBy = null;
+    frozenAt = loco.rig.clone(); stunT = INFECT_FREEZE;
+    deathFx.material.color.setHex(0x2f8a00); deathFade = 1;
+    sound.growl(); pulseBoth(1, 600);
+    if (!ev.length) hud.announce(['YOU WERE INFECTED!', "You're a monster now", 'TOUCH the survivors to infect them'], 5, '#8aff60');
+  } else {
+    const r = remotes.get(id);
+    if (r) r.heldBy = null;
+    if (!ev.length) {
+      const last = role === 'survivor' && !myOut && round.alive === 1;
+      hud.announce(last ? ['YOU ARE THE LAST HUMAN!', `${remoteName(id)} was infected`, 'Hide. Run. Survive.'] : [`${remoteName(id)} WAS INFECTED`, `${round.alive} human${round.alive === 1 ? '' : 's'} left`], 3, '#8aff60');
+    }
+  }
+  handleEvents(ev);
+}
+net.on('infect', (m) => { if (inMyRound(m)) onInfected(m.v, m.f); });
+
 function handleEvents(events) {
   for (const e of events) {
     switch (e.type) {
@@ -1499,8 +1532,9 @@ function handleEvents(events) {
         break;
       case 'survived':
         sound.sting(false);
-        if (role === 'monster') hud.announce(["TIME'S UP", 'The survivor lived. You lose.'], 6, '#ff5040');
+        if (role === 'monster') hud.announce(["TIME'S UP", infection ? `${round.alive} human${round.alive === 1 ? '' : 's'} survived` : 'The survivor lived. You lose.'], 6, '#ff5040');
         else hud.announce(['YOU SURVIVED!', 'Survivors win'], 6, '#60ff80');
+        if (infection && role === 'survivor' && !myDead) earnCoins(INFECT_COINS, 'NOT INFECTED');
         break;
       case 'scroll':
         sound.chime();
@@ -1519,6 +1553,7 @@ function handleEvents(events) {
         sound.sting(false);
         if (role === 'monster') { hud.announce([round.out > 1 ? `${round.out} SURVIVORS ESCAPED` : 'THE SURVIVOR ESCAPED', 'You lose'], 6, '#ff5040'); if (bot) { bot.model.removeFrom(scene); bot = null; } }
         else hud.announce([myOut ? 'YOU ESCAPED!' : 'A SURVIVOR ESCAPED', 'Survivors win'], 6, '#60ff80');
+        if (infection && role === 'survivor' && !myDead) earnCoins(INFECT_COINS, 'NOT INFECTED');
         break;
       case 'lost':
         sound.stopSiren();
@@ -1530,7 +1565,8 @@ function handleEvents(events) {
       case 'killed':
         sound.stopSiren();
         world.setMode('dark');
-        if (role === 'monster') hud.announce([round.survivors > 1 ? 'NOBODY LEFT ALIVE' : killHow === 'head' ? 'YOU TORE THEIR HEAD OFF' : killHow === 'half' ? 'YOU RIPPED THEM IN HALF' : 'YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
+        if (infection) hud.announce(['EVERYONE IS INFECTED', 'THE MONSTERS WIN'], 4, '#8aff60');
+        else if (role === 'monster') hud.announce([round.survivors > 1 ? 'NOBODY LEFT ALIVE' : killHow === 'head' ? 'YOU TORE THEIR HEAD OFF' : killHow === 'half' ? 'YOU RIPPED THEM IN HALF' : 'YOU CAUGHT THEM', 'THE MONSTER WINS'], 4, '#60ff80');
         else if (iJustDied) {
           const died = () => hud.announce(['YOU DIED', 'Back to the lobby...'], 3, '#ff3030');
           if (scare.t >= 0) scare.after = died; else died(); // after the jump scare
@@ -1571,6 +1607,20 @@ function updateGrab(dt, loose, headWorld) {
   if (!loose) return;
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
 
+  if (infection && grab.hold < 0) {
+    // Infection: a touch from either hand is enough (no grabbing, no ripping).
+    for (const r of remotes.values()) {
+      if (!r.model || r.dead || r.out || roundPlayers?.get(r.id) !== 'survivor' || !r.modelLook.startsWith('survivor')) continue;
+      const m = r.model;
+      const hit = [0, 1].some((i) => handLocals[i] && (hand(i).distanceTo(m.worldPoint('chest')) < 0.4 || hand(i).distanceTo(m.worldPoint('head')) < 0.28 || hand(i).distanceTo(m.worldPoint('hips')) < 0.32));
+      if (!hit) continue;
+      net.send({ t: 'infect', v: r.id });
+      onInfected(r.id, net.id);
+      pulseBoth(0.9, 150);
+      break;
+    }
+    return;
+  }
   if (grab.hold < 0) {
     // Who can be grabbed: the AI survivor, or survivor players (alive, inside,
     // not already in another monster's hands).
@@ -2074,4 +2124,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

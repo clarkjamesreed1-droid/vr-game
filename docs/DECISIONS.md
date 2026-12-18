@@ -135,3 +135,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Poses carry `g:1`. Remotes with `ghost` are drawn (dead remotes used to be hidden) using a `ghostify`d survivor model: one MeshBasic material, opacity ~0.22-0.28 with a shimmer, no accessories or arm colours. They stay out of all prey/target lists because `r.dead` is still true.
 - Powers send `{t:'gh',k:'flicker'|'boo'|'knock',p,v}`. Flicker = a black sphere on the camera following a fixed 1.4 s strobe (half strength for ghosts; the Watcher is immune). BOO = positional `sound.moan`, plus a haptic and a "cold chill" note for living players within 2.5 m. Knock = `gore.knock(p, v, 0.35)` for hand speeds of 1.6-20 m/s. Each client's gore is only roughly in the same place, so it's approximate across players.
 
+## Build 49
+- Infection is the existing INFECTION option in the mode vote, which used to play like ONE MONSTER. It's only active in multiplayer (`infection = !!mp && mode === 'infection'`); solo against the AI stays the normal game.
+- In infection the monster's grab code is skipped. Any hand within 0.4 m of chest / 0.28 m of head / 0.32 m of hips infects. The toucher sends `{t:'infect',v}` and every client runs `onInfected`: roundPlayers -> 'monster', `round.killed()` (alive--, without the 'died' event), and the victim switches role + look, frozen for 2.5 s. Poses carry the new look, so the model swaps everywhere.
+- Prize: 40 coins (`INFECT_COINS`) for any human still uninfected at 'survived' / 'won'.
+
