@@ -148,3 +148,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - AI monster: `aiTarget` sends it wandering between decoys while you're disguised and moving slower than 0.6 m/s.
 - Your own prop is drawn at your feet, squashed to stay 0.3 m below your eyes.
 
+## Build 51
+- `src/challenges.js`: a pool of 14 challenges, each tied to an event name. `picksFor(date)` hashes the local date (FNV-1a + shuffle), so everyone gets the same 3 per day with no server. `Daily` keeps `{date, progress, done, bonus}` in localStorage 'hush.daily' and reloads when the date changes.
+- Events go through `challenge(ev)` in main.js: round (startRound), escape, scroll, kill (monster kill or infect), win (survived/won as a living survivor), infectwin, squish/burn (hubDie), vents, boo/flicker (ghost powers), disguise (entering a disguise), infect, buy.
+- Payouts are spaced 4.2 s apart so the announcements don't overlap. The board is redrawn on progress and every minute (for the countdown to new challenges).
+

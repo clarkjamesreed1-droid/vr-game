@@ -39,6 +39,7 @@ import { buildShop } from './shop.js';
 import { buildZipline } from './zipline.js';
 import { buildHazards } from './hazards.js';
 import { PROPS, placeDecoys, makeProp, REVEAL_RANGE, REVEAL_STUN, DISGUISE_COOLDOWN, STILL_SPEED } from './disguise.js';
+import { Daily, makeBoard, untilMidnight, dateKey } from './challenges.js';
 import { GHOST, ghostFly, ghostify, ghostShimmer, makeGhostPowers, flickerDark } from './ghost.js';
 import { buildVents, VENT_COINS, ORBS_NEEDED, fmt as ventTime } from './vents.js';
 import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned } from './accessories.js';
@@ -47,7 +48,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Hide & seek - build 50';
+export const BUILD = 'Daily challenges - build 51';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -154,6 +155,25 @@ function earnCoins(n, why) {
   hud.toast(`+${n} COINS (${why})  ·  ${coins()} total`);
   sound.beep(1320, 0.08, 0.08); setTimeout(() => sound.beep(1760, 0.1, 0.08), 90);
 }
+// Daily challenges: the board on the hall's back wall; coins when you finish one.
+const daily = new Daily({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
+const dailyBoard = hub ? makeBoard() : null;
+if (dailyBoard) { dailyBoard.position.set(-10.2, 2.4, 13.93); dailyBoard.rotation.y = Math.PI; hub.group.add(dailyBoard); }
+function drawBoard() {
+  if (dateKey() !== daily.state.date) daily.load(); // midnight: new challenges
+  dailyBoard?.draw(daily.rows(), untilMidnight());
+}
+drawBoard();
+setInterval(drawBoard, 60000); // the countdown to new challenges
+function challenge(ev, n = 1) {
+  const done = daily.track(ev, n);
+  done.forEach((r, k) => setTimeout(() => {
+    earnCoins(r.coins, r.bonus ? 'ALL DAILY CHALLENGES' : 'DAILY CHALLENGE');
+    hud.announce(r.bonus ? ['ALL 3 DAILY CHALLENGES DONE!', `+${r.coins} bonus coins`, 'Come back tomorrow for new ones'] : ['CHALLENGE COMPLETE!', r.challenge.text, `+${r.coins} coins`], 4, '#ffd040');
+    sound.chime();
+  }, 1500 + k * 4200));
+  if (done.length || daily.list.some((c) => c.ev === ev)) drawBoard();
+}
 // The press and the furnace in the hall: you can kill yourself in them.
 // Blood and guts stay; you respawn at the hall spawn after 3 seconds.
 let hubDeath = null; // { t, rig }
@@ -176,6 +196,7 @@ function hubGore(how, at) {
 function hubDie(how, headWorld) {
   if (hubDeath) return;
   hubDeath = { t: 3, rig: loco.rig.clone() };
+  challenge(how === 'burn' ? 'burn' : 'squish');
   hubGore(how, headWorld.clone());
   sound.scream();
   pulseBoth(1, 500);
@@ -231,6 +252,7 @@ function updateVents(dt, t, headWorld) {
     sound.chime(); pulseBoth(0.6, 300);
     hud.announce(['YOU ESCAPED THE VENTS!', `Time ${ventTime(ev.time)}`, ev.newBest ? 'NEW BEST TIME!' : `Best: ${ventTime(ev.best)}`], 5, '#60ff80');
     earnCoins(VENT_COINS, 'vents');
+    challenge('vents');
   }
 }
 function updateShop(dt, t, headWorld) {
@@ -250,7 +272,7 @@ function updateShop(dt, t, headWorld) {
     hud.toast(on ? `WEARING: ${it.name}` : `TOOK OFF: ${it.name}`, 2, on ? '#60ff80' : '#c0c0c0');
   } else {
     const r = buy(it.id);
-    if (r === 'bought') { sound.chime(); sound.gong?.(0.3); pulse(ev.hand, 1, 200); hud.announce(['BOUGHT!', it.name, `${coins()} coins left`], 3, '#ffd040'); }
+    if (r === 'bought') { challenge('buy'); sound.chime(); sound.gong?.(0.3); pulse(ev.hand, 1, 200); hud.announce(['BOUGHT!', it.name, `${coins()} coins left`], 3, '#ffd040'); }
     else { sound.beep(140, 0.3, 0.2, 'sawtooth'); pulse(ev.hand, 0.3, 300); hud.toast(`NOT ENOUGH COINS: need ${it.price - coins()} more`, 2.5, '#ff6050'); }
   }
   shop.refresh();
@@ -917,6 +939,7 @@ function updateGhost(dt, headWorld) {
   for (const k of use) {
     if (k === 'flicker') startFlicker();
     else sound.moan(headWorld.clone());
+    challenge(k);
     pulseBoth(0.3, 80);
     if (mpOn()) net.send({ t: 'gh', k, p: _arr(headWorld) });
   }
@@ -1369,6 +1392,7 @@ function startRound(setup, mp = null, local = false) {
   roundSetup = setup;
   infection = !!mp && setup.mode?.id === 'infection';
   hideMode = setup.theme?.id === 'hide';
+  challenge('round');
   const survivorCount = mp ? Object.values(mp.roles).filter((r) => r === 'survivor').length : 1;
   round.reset(survivorCount, setup.theme.id);
   if (hideMode && grid) decoys = placeDecoys(scene, grid, setup.seed ?? Math.floor(Math.random() * 1e9));
@@ -1460,6 +1484,7 @@ function killSurvivor(how = 'touch', victim = null) {
   const ev = round.killed();
   if (!ev.length) return;
   earnCoins(COINS.kill, 'KILL');
+  challenge('kill');
   killHow = how;
   sound.screech();
   pulseBoth(1, 300);
@@ -1500,6 +1525,7 @@ function iEscaped() {
   // Count it: escapes unlock new monsters.
   const unlocked = addEscape();
   earnCoins(COINS.escape, 'ESCAPED');
+  challenge('escape');
   refreshMonsterRooms();
   if (unlocked.length) setTimeout(() => hud.announce(['NEW MONSTER UNLOCKED!', `LEVEL ${unlocked[0].level}: ${unlocked[0].name}`, unlocked[0].ability], 6, '#ff5040'), 5200);
   if (!ev.some((e) => e.type === 'won')) hud.announce(['YOU ESCAPED!', `Waiting for ${round.alive} more...`], 5, '#60ff80');
@@ -1526,6 +1552,7 @@ function updateDisguise(dt, live) {
     if (on && !disguiseLatch.on) {
       if (disguiseCool > 0) hud.announce([`DISGUISE IN ${Math.ceil(disguiseCool)}s`], 1, '#ff6050');
       else {
+        if (disguise < 0) challenge('disguise');
         disguise = disguise < 0 ? Math.floor(Math.random() * PROPS.length) : (disguise + 1) % PROPS.length;
         hud.announce([`YOU ARE A ${PROPS[disguise].name}`, 'Stand still! Moving gives you away', 'A/X: change · B/Y: turn back'], 3, '#f2e6b0');
         sound.whoosh(); pulseBoth(0.4, 80);
@@ -1591,7 +1618,7 @@ function onInfected(id, by) {
   if (!infection || gameState !== 'round' || roundPlayers?.get(id) !== 'survivor') return;
   roundPlayers.set(id, 'monster');
   const ev = round.killed().filter((e) => e.type !== 'died');
-  if (by === net.id) { earnCoins(COINS.kill, 'INFECTED'); sound.growl(); }
+  if (by === net.id) { earnCoins(COINS.kill, 'INFECTED'); sound.growl(); challenge('infect'); challenge('kill'); }
   if (id === net.id) {
     role = 'monster';
     setPlayerLook('monster');
@@ -1626,7 +1653,8 @@ function handleEvents(events) {
         sound.sting(false);
         if (role === 'monster') hud.announce(["TIME'S UP", infection ? `${round.alive} human${round.alive === 1 ? '' : 's'} survived` : 'The survivor lived. You lose.'], 6, '#ff5040');
         else hud.announce(['YOU SURVIVED!', 'Survivors win'], 6, '#60ff80');
-        if (infection && role === 'survivor' && !myDead) earnCoins(INFECT_COINS, 'NOT INFECTED');
+        if (infection && role === 'survivor' && !myDead) { earnCoins(INFECT_COINS, 'NOT INFECTED'); challenge('infectwin'); }
+        if (role === 'survivor' && !myDead) challenge('win');
         break;
       case 'scroll':
         sound.chime();
@@ -1645,7 +1673,8 @@ function handleEvents(events) {
         sound.sting(false);
         if (role === 'monster') { hud.announce([round.out > 1 ? `${round.out} SURVIVORS ESCAPED` : 'THE SURVIVOR ESCAPED', 'You lose'], 6, '#ff5040'); if (bot) { bot.model.removeFrom(scene); bot = null; } }
         else hud.announce([myOut ? 'YOU ESCAPED!' : 'A SURVIVOR ESCAPED', 'Survivors win'], 6, '#60ff80');
-        if (infection && role === 'survivor' && !myDead) earnCoins(INFECT_COINS, 'NOT INFECTED');
+        if (infection && role === 'survivor' && !myDead) { earnCoins(INFECT_COINS, 'NOT INFECTED'); challenge('infectwin'); }
+        if (role === 'survivor' && !myDead) challenge('win');
         break;
       case 'lost':
         sound.stopSiren();
@@ -2110,7 +2139,7 @@ function frame(time) {
     if (hideMode) updateDisguise(dt, live);
     scrolls.update(dt, playing ? hands : [null, null], {
       canCollect: round.state === 'collect',
-      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, ITEM().one); handleEvents(round.collectScroll()); },
+      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, ITEM().one); challenge('scroll'); handleEvents(round.collectScroll()); },
       haptic: pulse,
     });
     if (round.state === 'escape' && playing && world.gate.isPast(headWorld)) iEscaped();
@@ -2219,4 +2248,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
