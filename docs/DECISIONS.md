@@ -117,3 +117,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **"3x more realistic"** was scoped by the user to the players' bodies. The design they chose (round head, 2 big eyes, rounded body) is kept; only materials and face detail changed: PBR fur with a strand bump map, skin with pores/wrinkles, iris texture in the player's glow colour, lids, brows, ears, lips.
 - **Forest head torch:** a SpotLight on the camera (20 m, narrow cone) instead of the hand torch; fog 2.5-14 m in the hunt.
 - **Gun levels:** level = 1 + floor(kills / 2), damage = base x 1.5^(level-1).
+
+## Build 46
+- **Minigame = the user's idea:** a vent maze with 3 orbs and an exit. It lives in the hub (no new game state): the ducts are built in the hub's frame far behind the item shop and their walls join the hub's colliders, so friends in the hub can crawl in together (each collects their own orbs). Seeded maze (8 x 8 junctions, 1.6 m ducts, 1.9 m tall so you can stand), orbs on random far dead ends each run. Lit by emissive textures and roof grilles, no extra lights (Quest speed). Reward 5 coins, best time in localStorage `hush.ventsBest`. 2 s cooldown after leaving so you don't fall straight back in.
+- **Shop items (the user picked costumes, glowing and funny hats; Christmas tree was their example).** Names, prices and the other designs chosen by Claude. Costumes are a 4th slot `suit` (network list is now 4 long; old 3-long lists still read fine). Shop room made bigger (11.2 x 12.5 m) to fit 32 items in one row per wall.
+- **Fist:** the trigger's analog value curls every knuckle (index/middle/ring ~1.2-1.6 rad per joint, thumb less), smoothed; sent as `fi` in the pose only when a hand is curled.
+- **+20% AI monster speed:** MONSTER_SPEED 2.2 -> 2.64 (used by every MonsterAI, including Extreme Survival's multipliers), Forest Stalker 2.4/5.2 -> 2.88/6.24.

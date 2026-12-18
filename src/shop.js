@@ -9,7 +9,7 @@
 import * as THREE from '../lib/three/three.module.js';
 import { ITEMS, coins, isOwned, wearing, dressModel } from './accessories.js';
 
-const HW = 4.8, D = 7.5, H = 3.4, T = 0.2, DOOR = 1.8, DOOR_H = 3.0;
+const HW = 5.6, D = 12.5, H = 3.4, T = 0.2, DOOR = 1.8, DOOR_H = 3.0;
 const SHELF_Y = 1.0, SHELF_D = 0.45;
 const MIRROR_W = 1.7, MIRROR_Y0 = 0.1, MIRROR_Y1 = 2.75;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -74,8 +74,8 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   const behind = new THREE.PointLight(0xfff0e0, 6, 8, 1.2);
   behind.position.set(0, 2.6, D + 2);
   group.add(behind);
-  for (const z of [2, 5.2]) {
-    const l = new THREE.PointLight(0xffe8c0, 8, 10, 1.2);
+  for (const z of [3, 9]) {
+    const l = new THREE.PointLight(0xffe8c0, 10, 13, 1.2);
     l.position.set(0, H - 0.3, z);
     group.add(l);
     box(-0.8, H - 0.06, z - 0.1, 0.8, H, z + 0.1, new THREE.MeshBasicMaterial({ color: 0xfff4d0 }), false);
@@ -98,12 +98,16 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   group.add(head.m);
 
   // ---- Shelves -------------------------------------------------------------------
-  // Hats along one side wall, face stuff along the other, back stuff on the back wall.
+  // Hats along one side wall; face stuff and then the costumes along the
+  // other; back stuff on the back wall either side of the mirror.
   const spots = [];
-  const hats = ITEMS.filter((i) => i.slot === 'hat'), faces = ITEMS.filter((i) => i.slot === 'face'), backs = ITEMS.filter((i) => i.slot === 'back');
-  hats.forEach((it, k) => spots.push({ it, p: V(HW, 0, 1.5 + k * 0.95), n: V(-1, 0, 0) }));
-  faces.forEach((it, k) => spots.push({ it, p: V(-HW, 0, 1.5 + k * 0.95), n: V(1, 0, 0) }));
-  backs.forEach((it, k) => spots.push({ it, p: V(k < 3 ? 2.35 + k * 0.85 : -2.35 - (k - 3) * 0.85, 0, D), n: V(0, 0, -1) }));
+  const of = (slot) => ITEMS.filter((i) => i.slot === slot);
+  const hats = of('hat'), left = [...of('face'), ...of('suit')], backs = of('back');
+  const step = (n) => Math.min(0.95, (D - 1.6) / Math.max(1, n - 1)); // spread along the wall
+  hats.forEach((it, k) => spots.push({ it, p: V(HW, 0, 1.2 + k * step(hats.length)), n: V(-1, 0, 0) }));
+  left.forEach((it, k) => spots.push({ it, p: V(-HW, 0, 1.2 + k * step(left.length)), n: V(1, 0, 0) }));
+  const perSide = Math.ceil(backs.length / 2);
+  backs.forEach((it, k) => spots.push({ it, p: V(k < perSide ? 2.35 + k * 0.85 : -2.35 - (k - perSide) * 0.85, 0, D), n: V(0, 0, -1) }));
   const skinMat = L(0xb8b0a8), poleMat = L(0x404040);
   const displays = spots.map(({ it, p, n }) => {
     const side = V(-n.z, 0, n.x);                 // along the wall

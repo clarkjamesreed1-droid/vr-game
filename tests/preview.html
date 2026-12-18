@@ -30,7 +30,7 @@ const which = q.get('model') || 'crawler';
 function handsModel() {
   const root = new THREE.Group();
   const e = new THREE.Euler(+(q.get('rx') || 0), +(q.get('ry') || 0), +(q.get('rz') || 0));
-  [-1, 1].forEach((side) => { const h = makeMonkeyHand(1.25, +(q.get('c') || 0), side); h.position.set(side * 0.14, 0.6, 0); h.rotation.copy(e); root.add(h); });
+  [-1, 1].forEach((side) => { const h = makeMonkeyHand(1.25, +(q.get('c') || 0), side); h.position.set(side * 0.14, 0.6, 0); h.rotation.copy(e); h.setCurl?.(+(q.get('fist') || 0)); root.add(h); });
   return { addTo: (s) => s.add(root), update() {} };
 }
 // gore: a survivor torn apart (&part=lower|head), both pieces dropped on the floor.

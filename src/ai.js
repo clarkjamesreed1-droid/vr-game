@@ -227,7 +227,7 @@ export class Walker {
   }
 }
 
-export const MONSTER_SPEED = 2.2;   // m/s (slow chase; +10% during escape)
+export const MONSTER_SPEED = 2.64;  // m/s (was 2.2, +20% in build 46; +10% more during escape)
 export const SURVIVOR_SPEED = 2.6;  // m/s
 export const MONSTER_RELEASE_DELAY = 5; // s after the round starts
 

@@ -342,24 +342,43 @@ export function makeMonkeyHand(scale = 1, ci = 0, side = 1) {
   cuff.position.set(0, 0.062, 0);
   g.add(cuff);
 
-  // A finger: smooth grey segments that curl towards the palm.
-  const digit = (base, dir, lens, r0, bend) => {
-    let at = base.clone(), d = dir.clone().normalize(), r = r0;
+  // A finger: smooth grey segments that curl towards the palm. Every knuckle
+  // is a joint, so the hand can close into a fist (setCurl).
+  const joints = [];
+  const digit = (base, dir, lens, r0, bend, fist) => {
+    let parent = g, at = base.clone(), d = dir.clone().normalize(), r = r0;
     ball(r * 1.05, at);
-    lens.forEach((len) => {
+    lens.forEach((len, k) => {
       d.addScaledVector(palmOut, bend).normalize();
-      const to = at.clone().addScaledVector(d, len);
-      capsule(at, to, r);
+      const joint = new THREE.Group();
+      joint.position.copy(at);
+      parent.add(joint);
+      // Each knuckle bends the finger towards the palm.
+      joints.push({ joint, axis: d.clone().cross(palmOut).normalize(), max: fist[k] });
+      const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len), 4, 10), skin);
+      seg.position.copy(d).multiplyScalar(len / 2);
+      seg.quaternion.setFromUnitVectors(UP, d);
+      joint.add(seg);
+      parent = joint;
+      at = d.clone().multiplyScalar(len);   // next knuckle, in this joint's space
       r *= 0.92;
-      at = to;
     });
   };
   // Index (near the thumb), middle (longest), ring.
-  digit(P(-0.002, -0.044, -0.025), V(0, -1, -0.1), [0.05, 0.038, 0.03], 0.0135, 0.18);
-  digit(P(-0.002, -0.048, 0.0), V(0, -1, 0), [0.054, 0.041, 0.032], 0.014, 0.18);
-  digit(P(-0.002, -0.044, 0.025), V(0, -1, 0.12), [0.048, 0.036, 0.028], 0.013, 0.18);
-  // Thumb: from the side of the palm, out and forward.
-  digit(P(-0.006, -0.004, -0.036), P(-0.35, -0.7, -0.62), [0.038, 0.032], 0.0135, 0.12);
+  const FIST = [1.45, 1.6, 1.2];
+  digit(P(-0.002, -0.044, -0.025), V(0, -1, -0.1), [0.05, 0.038, 0.03], 0.0135, 0.18, FIST);
+  digit(P(-0.002, -0.048, 0.0), V(0, -1, 0), [0.054, 0.041, 0.032], 0.014, 0.18, FIST);
+  digit(P(-0.002, -0.044, 0.025), V(0, -1, 0.12), [0.048, 0.036, 0.028], 0.013, 0.18, FIST);
+  // Thumb: from the side of the palm, out and forward; it folds over the fingers.
+  digit(P(-0.006, -0.004, -0.036), P(-0.35, -0.7, -0.62), [0.038, 0.032], 0.0135, 0.12, [0.7, 0.8]);
+  // 0 = open hand, 1 = tight fist.
+  g.curl = 0;
+  g.setCurl = (v) => {
+    v = Math.max(0, Math.min(1, v));
+    if (Math.abs(v - g.curl) < 0.002) return;
+    g.curl = v;
+    for (const j of joints) j.joint.quaternion.setFromAxisAngle(j.axis, j.max * v);
+  };
 
   g.scale.setScalar(scale);
   return g;
@@ -862,6 +881,11 @@ export function makeSurvivor(ci = 0, size = 1) {
         A.hand.quaternion.copy(_tilt).multiply(A.turn);
       }
       aura.tick(dt);
+    },
+
+    // Close the hands into fists: [left, right], 0 = open, 1 = fist.
+    fist(vals) {
+      for (const A of arms) A.hand.setCurl?.(vals?.[A.side < 0 ? 0 : 1] || 0);
     },
 
     // Put the hands where a real player's hands are (world positions or null).

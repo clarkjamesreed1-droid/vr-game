@@ -27,8 +27,8 @@ export const CAMP_TIME = 15;      // countdown at camp before the hunt
 export const MAX_CREW = 6;
 export const KEYS_NEEDED = 3;
 const RELEASE_TIME = 8;           // the monster waits this long at the start
-export const STALK_SPEED = 2.4;   // m/s wandering
-export const CHASE_SPEED = 5.2;   // m/s charging (really fast)
+export const STALK_SPEED = 2.88;  // m/s wandering (+20% in build 46)
+export const CHASE_SPEED = 6.24;  // m/s charging (really fast; +20% in build 46)
 // Hearing: it finds you ONLY by sound. Standing still and silent, it walks
 // right past you (unless it bumps into you).
 export const BUMP = 1.5;          // m: it notices you this close no matter what

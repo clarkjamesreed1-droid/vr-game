@@ -37,13 +37,14 @@ import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM, SHOP_ROOM } from './hub.js';
 import { buildShop } from './shop.js';
 import { buildZipline } from './zipline.js';
+import { buildVents, VENT_COINS, ORBS_NEEDED, fmt as ventTime } from './vents.js';
 import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned } from './accessories.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Labyrinth - build 45';
+export const BUILD = 'Vents + costumes - build 46';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -150,6 +151,38 @@ function earnCoins(n, why) {
   hud.toast(`+${n} COINS (${why})  ·  ${coins()} total`);
   sound.beep(1320, 0.08, 0.08); setTimeout(() => sound.beep(1760, 0.1, 0.08), 90);
 }
+// The vents minigame: crawl in through a tiny grate in the hall.
+function ventJump(p) {
+  loco.setSpawn(new THREE.Vector3(p.x, SPAWN_DROP, p.z));
+  rig.position.copy(loco.rig);
+}
+function ventsBackToHall() {
+  ventJump(vents.hallSpot(vents.from));
+  loco.spawn.copy(hub.spawn).setY(SPAWN_DROP); // falling off things puts you back at the normal spawn
+}
+function updateVents(dt, t, headWorld) {
+  if (!vents) return;
+  const ev = vents.update(dt, headWorld, [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)), t);
+  if (!ev) return;
+  if (ev.type === 'enter') {
+    vents.enter(ev.i);
+    ventJump(vents.startSpot());
+    sound.chime(); pulseBoth(0.4, 150);
+    const b = vents.best();
+    hud.announce(['THE VENTS', `Find the ${ORBS_NEEDED} glowing orbs, then get out the EXIT vent`, b ? `Best time: ${ventTime(b)}` : 'Blue grate behind you: way back out'], 5, '#60e0ff');
+  } else if (ev.type === 'orb') {
+    sound.chime(); pulseBoth(0.5, 120);
+    hud.announce([`ORB ${ev.n}/${ORBS_NEEDED}`, ev.n >= ORBS_NEEDED ? 'The EXIT vent is open! (green light)' : 'Keep looking'], 2.5, '#60e0ff');
+  } else if (ev.type === 'out') {
+    ventsBackToHall();
+    hud.announce(['OUT OF THE VENTS', 'Come back any time'], 2.5);
+  } else if (ev.type === 'escaped') {
+    ventsBackToHall();
+    sound.chime(); pulseBoth(0.6, 300);
+    hud.announce(['YOU ESCAPED THE VENTS!', `Time ${ventTime(ev.time)}`, ev.newBest ? 'NEW BEST TIME!' : `Best: ${ventTime(ev.best)}`], 5, '#60ff80');
+    earnCoins(VENT_COINS, 'vents');
+  }
+}
 function updateShop(dt, t, headWorld) {
   if (!shop) return;
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
@@ -174,6 +207,7 @@ function updateShop(dt, t, headWorld) {
 }
 function refreshMonsterRooms() { for (const { room } of monsterRooms) room.refresh(escapes(), mySkin().id); }
 refreshMonsterRooms();
+const vents = hub && !TEST_ROOM ? buildVents(hub.group, HUB_ORIGIN, hub.colliders) : null;
 const hubFun = hub ? buildHubFun(hub.group, HUB_ORIGIN, hub.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const lobbyFun = lobby ? buildLobbyFun(lobby.group, LOBBY_ORIGIN, lobby.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const scrolls = TEST_ROOM ? null : new Scrolls(scene, allColliders());
@@ -290,6 +324,7 @@ net.on('pose', (m) => {
   r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
   r.skin = skinById(m.ms).id;
   r.ac = wearFromList(m.ac);
+  r.fist = Array.isArray(m.fi) ? m.fi.map((v) => Math.max(0, Math.min(1, +v || 0))) : null;
   const iv = !!m.iv && m.k === 'monster';
   if (iv !== !!r.iv && m.s === 'round' && gameState === 'round') sound.shadowFade(iv);
   r.iv = iv;
@@ -742,6 +777,7 @@ function updateRemote(remote, dt) {
     for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
   }
   remote.model.reach(hands);
+  remote.model.fist?.(remote.fist);
   dressModel(remote.model, remote.ac);
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
@@ -759,6 +795,7 @@ function sendPose(dt, headWorld, yaw) {
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0,
+    fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : undefined,
@@ -1001,6 +1038,13 @@ function pressed(slot, button) {
   return !!sources[slot]?.gamepad?.buttons?.[button]?.pressed;
 }
 const BTN = { trigger: 0, grip: 1, stick: 3, ax: 4, by: 5 };
+// How far a trigger is pulled (0..1): your fingers close into a fist with it.
+function triggerValue(slot) {
+  if (debugInput) return debugInput.buttons?.[slot]?.[BTN.trigger] ? 1 : 0;
+  const b = sources[slot]?.gamepad?.buttons?.[BTN.trigger];
+  return b ? Math.max(b.value || 0, b.pressed ? 1 : 0) : 0;
+}
+const fistCurl = [0, 0];
 
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
@@ -1079,6 +1123,7 @@ function setFog(near, far) { if (scene.fog) { scene.fog.near = near; scene.fog.f
 
 function goHub() {
   clearAI();
+  vents?.leave(0);
   if (survival?.active) survival.leave();
   if (forest?.active) forest.leave();
   showSurvivalPlaces(false);
@@ -1652,6 +1697,7 @@ function frame(time) {
       else if (z?.release) loco.velocity.copy(z.release);
     }
     hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
+    updateVents(dt, t, headWorld);
   }
 
   // Extreme Survival runs its own flow (station, train, item room, hospital).
@@ -1839,6 +1885,8 @@ function frame(time) {
     if (!visible) continue;
     handMeshes[i].position.copy(h.visual);
     handMeshes[i].quaternion.copy(handQuats[i]);
+    fistCurl[i] += (triggerValue(i) - fistCurl[i]) * Math.min(1, dt * 18);
+    handMeshes[i].setCurl?.(fistCurl[i]);
     clawHands[i].position.copy(h.visual);
     clawHands[i].quaternion.copy(handQuats[i]);
     const shoulder = myShoulder(i, headWorld, yaw);
@@ -1852,6 +1900,7 @@ function frame(time) {
 
   sendPose(dt, headWorld, yaw);
   net.tick(dt);
+  if (!wristLines && gameState === 'hub' && vents?.active) { wristLines = vents.wrist(); wristColor = '#60e0ff'; }
   if (!wristLines && (gameState === 'hub' || gameState === 'lobby') && net.code && (net.status === 'waiting' || net.status === 'connected')) wristLines = ['ROOM CODE', net.code];
 
   if (deathFade > 0 && (deathFade = Math.max(0, deathFade - dt * 0.35)) === 0) deathFx.material.color.setHex(0x8a0000);
@@ -1898,4 +1947,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

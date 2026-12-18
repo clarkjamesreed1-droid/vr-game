@@ -9,6 +9,7 @@
 // +z; back items for a survivor-sized body (neck at the origin, shoulders
 // 0.3 m to each side, back at z = -0.25) and scaled to fit.
 import * as THREE from '../lib/three/three.module.js';
+import { EXTRA_ITEMS, EXTRA_BUILD } from './costumes.js';
 
 export const ITEMS = [
   { id: 'party', slot: 'hat', name: 'PARTY HAT', price: 10 },
@@ -27,8 +28,10 @@ export const ITEMS = [
   { id: 'chain', slot: 'back', name: 'GOLD CHAIN', price: 40 },
   { id: 'cape', slot: 'back', name: 'CAPE', price: 50 },
   { id: 'wings', slot: 'back', name: 'ANGEL WINGS', price: 100 },
+  ...EXTRA_ITEMS,   // funny hats, glowing things and costumes (costumes.js)
 ];
-export const SLOTS = ['hat', 'face', 'back'];
+// 'suit' = a costume over your whole body (Christmas tree, snowman...).
+export const SLOTS = ['hat', 'face', 'back', 'suit'];
 export const COINS = { scroll: 3, escape: 5, kill: 5 };
 export const itemById = (id) => ITEMS.find((i) => i.id === id) || null;
 
@@ -70,7 +73,7 @@ export function toggleWear(id) {
   setWearing(w);
   return w[it.slot] === id;
 }
-// Compact form for the network: [hat, face, back] ids ('' for none).
+// Compact form for the network: [hat, face, back, suit] ids ('' for none).
 export const wearList = (w = wearing()) => SLOTS.map((s) => w[s] || '');
 export const wearFromList = (l) => {
   const out = {};
@@ -242,6 +245,7 @@ const BUILD = {
     return g;
   },
 };
+Object.assign(BUILD, EXTRA_BUILD);
 export const buildItem = (id) => (BUILD[id] ? BUILD[id]() : new THREE.Group());
 
 // Put a set of accessories on a model (no-op if it's already wearing them).
@@ -257,7 +261,7 @@ export function dressModel(model, wear) {
     const id = wear?.[s];
     if (!id) continue;
     const g = buildItem(id);
-    if (s === 'back') { g.position.copy(sl.neck); g.scale.setScalar(sl.sw / 0.3); sl.body.add(g); }
+    if (s === 'back' || s === 'suit') { g.position.copy(sl.neck); g.scale.setScalar(sl.sw / 0.3); sl.body.add(g); }
     else { g.position.copy(sl.hc); g.scale.setScalar(sl.hr); sl.head.add(g); }
     model._accObjs.push(g);
   }
