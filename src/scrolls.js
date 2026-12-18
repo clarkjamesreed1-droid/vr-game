@@ -20,6 +20,24 @@ function makeScrollMesh() {
   return g;
 }
 
+// The Labyrinth's keys: a big old iron-and-brass key (same API: userData.paper
+// is the part that glows brighter while you hold it).
+function makeKeyMesh() {
+  const g = new THREE.Group();
+  const brass = new THREE.MeshLambertMaterial({ color: 0xc8a040, emissive: 0x3a2a08 });
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 16), brass);
+  bow.rotation.x = Math.PI / 2; bow.position.x = -0.11;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 8), brass);
+  shaft.rotation.z = Math.PI / 2; shaft.position.x = 0.02;
+  const bit = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 0.045), brass);
+  bit.position.set(0.1, 0, 0.025);
+  const bit2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.012, 0.03), brass);
+  bit2.position.set(0.065, 0, 0.018);
+  g.add(bow, shaft, bit, bit2);
+  g.userData.paper = shaft;
+  return g;
+}
+
 export class Scrolls {
   constructor(scene, colliders) {
     this.scene = scene;
@@ -34,10 +52,11 @@ export class Scrolls {
     this.heldBy = [null, null];
   }
 
-  spawn(spots) {
+  // look: 'scroll' or 'key' (the Labyrinth).
+  spawn(spots, look = 'scroll') {
     this.clear();
     for (const spot of spots) {
-      const mesh = makeScrollMesh();
+      const mesh = look === 'key' ? makeKeyMesh() : makeScrollMesh();
       const p = spot.pos.clone();
       // Same small nudge on every headset (derived from the spot itself).
       const r = (k) => { const x = Math.sin(spot.pos.x * 12.9898 + spot.pos.z * 78.233 + k * 37.719) * 43758.5453; return x - Math.floor(x); };

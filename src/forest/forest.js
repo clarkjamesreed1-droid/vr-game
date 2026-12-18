@@ -67,10 +67,12 @@ export class Forest {
     this.prisoner = null;
     this.timers = [];
     this.preyPrev = new Map();
-    // The flashlight in your right hand (it's dark out there).
-    this.torch = new THREE.SpotLight(0xfff2d8, 0, 24, 0.42, 0.55, 1.3);
+    // A head torch: it shines wherever you look (it's dark out there).
+    this.torch = new THREE.SpotLight(0xfff2d8, 0, 20, 0.45, 0.6, 1.3);
     this.torch.visible = false;
-    host.scene.add(this.torch, this.torch.target);
+    this.torch.position.set(0, 0.06, -0.05);
+    this.torch.target.position.set(0, -0.6, -5);   // aimed a little down, at the path
+    host.camera.add(this.torch, this.torch.target);
     // Beams of light over the keys / the jail / the gate (so you can find them).
     this.beams = [];
     // How much noise you make: your voice (microphone) and your steps.
@@ -106,7 +108,7 @@ export class Forest {
     this.formT = 0;
     this.joiners = new Set([this.myId]);
     this.w.openCage(false); this.w.openGate(false); this.w.setKeysIn(0);
-    this.h.setFog(2, 26);
+    this.h.setFog(3, 16);   // you can barely see (like the Be the Monster maps)
     this.teleport(this.w.spawns[Math.floor(Math.random() * this.w.spawns.length)]);
     // Join a hunt that's about to start, or start the countdown for one.
     const f = this.forming && performance.now() - this.forming.at < 1500 ? this.forming : null;
@@ -133,7 +135,7 @@ export class Forest {
     this.opened = false;
     this.ended = false;
     this.lastTouch = [-1, -1];
-    this.h.setFog(2, 24);
+    this.h.setFog(2.5, 14);
     // Keys.
     // No beams: the keys only glow faintly. Search the forest.
     this.keys = keyCells.map((cell, i) => {
@@ -383,7 +385,7 @@ export class Forest {
     }
     this.lastHead = head.clone();
     this.w.tick(t, dt);
-    this.updateTorch(hands[1] || hands[0]);
+    this.torch.intensity = this.phase !== 'off' ? 10 : 0;
     if (this.w.atHubDoor(head) && this.phase !== 'run') { this.h.goHub(); return null; }
 
     if (this.phase === 'camp') {
@@ -411,16 +413,6 @@ export class Forest {
     const r = hearRange(this.mySpd, this.voice);
     const n = Math.round(Math.min(1, (r - BUMP) / (VOICE_MAX - BUMP)) * 5);
     return `NOISE ${'|'.repeat(n)}${'.'.repeat(5 - n)}`;
-  }
-
-  updateTorch(hand) {
-    const on = !!hand && this.phase !== 'off';
-    this.torch.intensity = on ? 9 : 0;
-    if (!on) return;
-    this.torch.position.copy(hand.pos);
-    const dir = new THREE.Vector3(0, 0, -1);
-    if (hand.quat) dir.applyQuaternion(hand.quat);
-    this.torch.target.position.copy(hand.pos).addScaledVector(dir, 5);
   }
 
   updateHunt(dt, t, head, hands) {

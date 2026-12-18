@@ -21,7 +21,7 @@ import { makeCrawler } from './crawler.js';
 import { makeGut, makeManyEyed, makeSwallower } from './beasts.js';
 import hospitalDef from '../maps/hospital.js';
 import { Throwables } from './throwables.js';
-import { Shotgun, shotgunHit, SHOTGUN_DAMAGE } from './shotgun.js';
+import { Shotgun, shotgunHit, gunDamage, gunLevel } from './shotgun.js';
 import { ITEMS } from './itemroom.js';
 
 export const BOARD_TIME = 10;
@@ -355,7 +355,9 @@ export class Survival {
     this.h.sound.screech();
     if (by === this.myId) this.h.pulseBoth(0.8, 200);
     const who = by === this.myId ? `KILL #${this.kills}!` : `${this.h.mp?.name?.(by) || 'A TEAMMATE'} GOT A KILL (#${this.kills})`;
-    this.h.hud.announce([who, 'It is coming back...', `...and ${levelStats(next).name} is coming too`], 4, '#60ff80');
+    const up = itemId(this.item) === 'shotgun' && this.kills % 2 === 0 ? `GUN LEVEL ${gunLevel(this.kills)}! ${Math.round(gunDamage(this.kills))} damage a shot` : null;
+    this.h.hud.announce([who, up || 'It is coming back...', `...and ${levelStats(next).name} is coming too`], 4, '#60ff80');
+    if (up) this.h.sound.chime();
   }
 
   // ---- Network messages (main.js passes them in) ----------------------------------
@@ -661,7 +663,7 @@ export class Survival {
       });
       if (shot) {
         const hit = shotgunHit(shot, targets, (a, b) => this.blocked(a, b));
-        if (hit) this.hurt(hit.ref, SHOTGUN_DAMAGE, shot.dir.clone().setY(0).normalize());
+        if (hit) this.hurt(hit.ref, gunDamage(this.kills), shot.dir.clone().setY(0).normalize());
       }
     } else this.shotgun.update(dt, null);
 
@@ -693,9 +695,10 @@ export class Survival {
     const n = this.monsters.filter((m) => m.dieT < 0).length;
     if (this.dead) return ['DEAD - WATCHING', `${formatTime(this.time)} · ${n} HUNTING`, '#ff6050'];
     if (gun && this.shotgun.needsPump) return ['PUMP! (GRIP)', `KILLS ${this.kills} · ${n} HUNTING`, '#ffb040'];
+    const gl = gun ? ` · GUN LV${gunLevel(this.kills)}` : '';
     const kit = itemId(this.item) === 'medkit' && !this.medkitUsed ? ' +KIT' : '';
     const nz = this.noiseItem ? (this.noiseUntil > this.time ? ' · BEEPING' : this.time < this.noiseReadyAt ? ' · NOISE...' : ' · NOISE OK') : '';
-    return [`ALIVE ${formatTime(this.time)} · FLOOR ${Math.max(0, this.floor) + 1}`, `KILLS ${this.kills} · ${n} HUNTING${kit}${nz}`, this.release > 0 ? '#f2e6b0' : '#ff6050'];
+    return [`ALIVE ${formatTime(this.time)} · FLOOR ${Math.max(0, this.floor) + 1}`, `KILLS ${this.kills} · ${n} HUNTING${kit}${nz}${gl}`, this.release > 0 ? '#f2e6b0' : '#ff6050'];
   }
 
   // Leader: where a monster goes and how fast (a multiple of its speed).

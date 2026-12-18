@@ -6,7 +6,7 @@ import { Throwables, DAMAGE } from '../src/survival/throwables.js';
 import { levelStats, LEVELS, formatTime, addScore, FLOOR_NAMES } from '../src/survival/survival.js';
 import hospital from '../src/maps/hospital.js';
 import { Grid, gridFromDef, STAIR_DIRS } from '../src/ai.js';
-import { Shotgun, shotgunHit, SHOTGUN_DAMAGE, SHOTGUN_RANGE } from '../src/survival/shotgun.js';
+import { Shotgun, shotgunHit, SHOTGUN_DAMAGE, SHOTGUN_RANGE, gunDamage, gunLevel } from '../src/survival/shotgun.js';
 import { Quaternion } from '../lib/three/three.module.js';
 
 let passed = 0;
@@ -167,6 +167,12 @@ test('noise maker: thrown, it reports landing once (and never hurts)', () => {
   assert.equal(landed, 1);
   assert.ok(!nz.flying);
   assert.ok(hits.every((h) => h.damage === 0));
+});
+
+test('the shotgun levels up every 2 kills: 1.5x damage each level', () => {
+  assert.equal(gunLevel(0), 1); assert.equal(gunLevel(1), 1); assert.equal(gunLevel(2), 2); assert.equal(gunLevel(5), 3);
+  assert.equal(gunDamage(0), 25); assert.equal(gunDamage(1), 25);
+  assert.equal(gunDamage(2), 37.5); assert.equal(gunDamage(4), 56.25); assert.equal(gunDamage(6), 84.375);
 });
 
 console.log(`${passed} tests passed`);

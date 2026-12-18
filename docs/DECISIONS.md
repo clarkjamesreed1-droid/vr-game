@@ -110,3 +110,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Accessories are worn always**, survivor and monster (the user's answer). Every model exposes `slots` (head group + centre + radius, body group + neck + shoulder width); hat/face items are built for a unit head, back items for a survivor-size body, and scaled to fit. Sent in the pose as `ac: [hat, face, back]`.
 - **Magic mirror** is a fake: a copy of your survivor stands in a dark room behind the glass, posed as your reflection (head and hands reflected across the mirror plane, left/right hands swapped). No render-to-texture, so it's cheap on the Quest.
 - Item list and prices chosen by Claude.
+
+## Build 45
+- **Labyrinth rules:** the collectibles are keys and the theme is forced to Locate (find the keys, escape) whatever theme was voted, so the map always plays the way the user described. Maze is a seeded depth-first maze (29 x 29 rooms, 9% of inner walls knocked out for loops), 2.4 m cells, centre chamber with 10 spawns, keys in dead ends. A unit test checks every spawn, key spot, the den and the gate are connected.
+- **Minotaur = the monster player** (the user's answer): on the Labyrinth every monster skin is drawn as the Minotaur at 2x size, but the skin's ability (Y button) stays. In solo play the AI monster is the Minotaur.
+- **"3x more realistic"** was scoped by the user to the players' bodies. The design they chose (round head, 2 big eyes, rounded body) is kept; only materials and face detail changed: PBR fur with a strand bump map, skin with pores/wrinkles, iris texture in the player's glow colour, lids, brows, ears, lips.
+- **Forest head torch:** a SpotLight on the camera (20 m, narrow cone) instead of the hand torch; fog 2.5-14 m in the hunt.
+- **Gun levels:** level = 1 + floor(kills / 2), damage = base x 1.5^(level-1).

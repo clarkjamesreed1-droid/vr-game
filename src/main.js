@@ -14,6 +14,7 @@ import { buildMap, makeLighting } from './map.js';
 import backrooms1 from './maps/backrooms1.js';
 import workshop from './maps/workshop.js';
 import hospital from './maps/hospital.js';
+import labyrinth from './maps/labyrinth.js';
 import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
@@ -42,7 +43,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Big forest - build 44';
+export const BUILD = 'Labyrinth - build 45';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -72,7 +73,7 @@ scene.add(rig);
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
-const MAPS = { backrooms1, workshop, hospital };
+const MAPS = { backrooms1, workshop, hospital, labyrinth };
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
@@ -82,6 +83,16 @@ function allColliders() {
   return [...Object.values(worlds).flatMap((w) => w.colliders), ...(lobby?.colliders || []), ...(hub?.colliders || []), ...(station?.colliders || []), ...(itemRoom?.colliders || [])];
 }
 // Switch to a map (or null: none shown, for the hub and lobby).
+// Map rules (the Labyrinth: keys instead of scrolls, always "find them, then
+// escape", and the monster is a giant Minotaur).
+const inRoundMap = () => (gameState === 'round' ? world.def || {} : {});
+const ITEM = () => (inRoundMap().keys ? { one: 'KEY', many: 'KEYS' } : { one: 'SCROLL', many: 'SCROLLS' });
+const monsterSize = () => inRoundMap().monsterSize || SIZE.monster;
+const monsterLookFor = (skin) => inRoundMap().monsterLook || skin || 'pale';
+function mapRules(setup) {
+  const def = MAPS[setup.map?.id];
+  return def?.keys ? { ...setup, theme: { id: 'locate', label: 'FIND THE KEYS', icon: 'scroll' } } : setup;
+}
 function useMap(id) {
   if (id) { world = worlds[id] || worlds.backrooms1; grid = grids[id] || grids.backrooms1; }
   for (const w of Object.values(worlds)) w.root.visible = !!id && w === world;
@@ -541,7 +552,7 @@ net.on('grabbed', (m) => {
   if (m.v === net.id) {
     if (role !== 'survivor' || myDead || myOut) return;
     beingHeldBy = m.f;
-    scareSkin = remotes.get(m.f)?.skin || 'pale';
+    scareSkin = monsterLookFor(remotes.get(m.f)?.skin);
     jumpScare();
   } else getRemote(m.v).heldBy = m.f;
 });
@@ -554,7 +565,7 @@ net.on('killed', (m) => {
   if (m.v === net.id) {
     if (role !== 'survivor') return;
     beingHeldBy = null;
-    scareSkin = remotes.get(m.f)?.skin || 'pale';
+    scareSkin = monsterLookFor(remotes.get(m.f)?.skin);
     killSurvivor(m.how);
     return;
   }
@@ -704,13 +715,13 @@ function updateRemote(remote, dt) {
   const sameForest = gameState !== 'forest' || (remote.sp === forest.place && (forest.place !== 'run' || (forest.rid && remote.rid === forest.rid)));
   const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && gameState !== 'idle' && !remote.dead;
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
-  const lookKey = remote.look === 'monster' ? `monster:${remote.skin || 'pale'}` : `survivor:${remote.color}`;
+  const lookKey = remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`;
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show && !remote.iv;
   if (!show) return;
   if (!remote.model) {
-    remote.model = remote.look === 'monster' ? makeMonsterModel(remote.skin || 'pale', SIZE.monster) : makeSurvivor(remote.color, SIZE.survivor);
+    remote.model = remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize()) : makeSurvivor(remote.color, SIZE.survivor);
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
@@ -722,7 +733,7 @@ function updateRemote(remote, dt) {
   remote.shownHead.lerp(remote.head, k);
   const hands = remote.hands.map((h, i) => (h ? remote.shownHands[i].lerp(h, k) : null));
   _fwd.set(-Math.sin(remote.yaw), 0, -Math.cos(remote.yaw));
-  const off = remote.look === 'monster' ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(SIZE.monster) : MONKEY_HEAD;
+  const off = remote.look === 'monster' ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(remote.model.size || SIZE.monster) : MONKEY_HEAD;
   _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
@@ -734,7 +745,7 @@ function updateRemote(remote, dt) {
   dressModel(remote.model, remote.ac);
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
-  remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * SIZE.monster : 0) : 0.35;
+  remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * (remote.model.size || SIZE.monster) : 0) + (remote.model.size > SIZE.monster ? 0.4 : 0) : 0.35;
 }
 
 const _arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
@@ -1033,7 +1044,7 @@ function setPlayerLook(r) {
     handMeshColor[0] = handMeshColor[1] = myColor;
   }
   // Body size.
-  const s = r === 'monster' ? SIZE.monster : SIZE.survivor;
+  const s = r === 'monster' ? monsterSize() : SIZE.survivor;
   playerSize = s;
   rig.scale.setScalar(s);
   loco.cfg.bodyLength = baseBodyLength * s;
@@ -1168,6 +1179,7 @@ function goSurvival() {
 // mp: { roles: {id: role}, spots } for a multiplayer round. local: play solo
 // even though you're connected (nobody else in the lobby).
 function startRound(setup, mp = null, local = false) {
+  setup = mapRules(setup);
   if (!mp && !local && mpOn() && net.isHost) return hostStartRound(setup);
   clearAI();
   world.setMode('normal');
@@ -1187,13 +1199,13 @@ function startRound(setup, mp = null, local = false) {
     roundPlayers = new Map(Object.entries(mp.roles));
     role = mp.roles[net.id];
     setPlayerLook(role);
-    if (round.theme === 'locate') scrolls.spawn(mp.spots.map((i) => world.scrollSpots[i]));
+    if (round.theme === 'locate') scrolls.spawn(mp.spots.map((i) => world.scrollSpots[i]), world.def.keys ? 'key' : 'scroll');
     else scrolls.clear();
     const monsterIds = [...roundPlayers].filter(([, r]) => r === 'monster').map(([id]) => id);
     const names = (ids) => ids.map((id) => (id === net.id ? 'YOU' : remoteName(id))).join(' + ');
     if (role === 'survivor') {
       loco.setSpawn(randomSpawn());
-      const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls, then escape` : 'Survive for 2:30';
+      const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : 'Survive for 2:30';
       hud.announce(['YOU ARE A SURVIVOR', goal, `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
     } else {
       const k = monsterIds.indexOf(net.id);
@@ -1212,13 +1224,14 @@ function startRound(setup, mp = null, local = false) {
     const count = setup.mode.id === 'two' ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const start = world.monsterSpawn.clone().add(new THREE.Vector3(i ? 0.8 : 0, 0, 0));
-      const model = makePaleMonster(SIZE.monster);
+      const model = world.def.monsterLook ? makeMonsterModel(world.def.monsterLook, monsterSize()) : makePaleMonster(SIZE.monster);
+      if (world.def.monsterLook) scareSkin = world.def.monsterLook;
       model.addTo(scene);
       monsters.push({ ai: new MonsterAI(grid, start), model, skitter: sound.attachSkitter(model.root) });
     }
-    if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed));
+    if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed), world.def.keys ? 'key' : 'scroll');
     else scrolls.clear();
-    const goal = round.theme === 'locate' ? `Find ${round.needed} scrolls, then escape` : 'Survive for 2:30';
+    const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : 'Survive for 2:30';
     hud.announce(['YOU ARE A SURVIVOR', goal, 'DO NOT let the monster touch you'], 5, '#f2e6b0');
   } else {
     // You are the monster: start at the monster spawn, held until released.
@@ -1228,7 +1241,7 @@ function startRound(setup, mp = null, local = false) {
     model.addTo(scene);
     bot = { ai: new SurvivorAI(grid, spawnPoint()), model, held: false, stun: 0 };
     // The AI can't climb, so its scrolls are on the floor.
-    if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots.filter((sp) => !sp.high), round.needed));
+    if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots.filter((sp) => !sp.high), round.needed), world.def.keys ? 'key' : 'scroll');
     else scrolls.clear();
     hud.announce(['YOU ARE THE MONSTER', 'Grab the survivor (trigger), pull off', 'its head or rip it in half with your other hand'], 6, '#ff5040');
   }
@@ -1325,7 +1338,7 @@ function handleEvents(events) {
       case 'start':
         sound.beep(880, 0.3, 0.15);
         if (role === 'monster') hud.announce(['THE SURVIVOR IS RUNNING', `You are released in ${Math.ceil(releaseIn)} seconds`], 3, '#ff5040');
-        else if (round.theme === 'locate') hud.announce([`FIND ${round.needed} SCROLLS`, 'Grab with trigger, hold for 3 seconds'], 4);
+        else if (round.theme === 'locate') hud.announce([`FIND ${round.needed} ${ITEM().many}`, 'Grab with trigger, hold for 3 seconds'], 4);
         else hud.announce(['SURVIVE!', 'Stay alive until the timer runs out'], 4);
         break;
       case 'survived':
@@ -1335,14 +1348,14 @@ function handleEvents(events) {
         break;
       case 'scroll':
         sound.chime();
-        hud.announce(role === 'monster' ? `THE SURVIVOR FOUND A SCROLL (${e.found} / ${e.needed})` : `SCROLL ${e.found} / ${e.needed}`, 2);
+        hud.announce(role === 'monster' ? `THE SURVIVOR FOUND A ${ITEM().one} (${e.found} / ${e.needed})` : `${ITEM().one} ${e.found} / ${e.needed}`, 2);
         break;
       case 'alarm':
         world.setMode('alarm');
         sound.startSiren(world.gate.pos);
         pulseBoth(1, 400);
         if (role === 'monster') hud.announce(['ALARM! THE GATE IS OPENING', 'The survivor is heading for the EXIT', 'STOP THEM'], 5, '#ff5040');
-        else hud.announce(['ALL SCROLLS FOUND!', 'THE BIG GATE IS OPENING', 'Follow the siren to the EXIT'], 5, '#ff5040');
+        else hud.announce([`ALL ${ITEM().many} FOUND!`, 'THE BIG GATE IS OPENING', 'Follow the siren to the EXIT'], 5, '#ff5040');
         break;
       case 'won':
         sound.stopSiren();
@@ -1355,7 +1368,7 @@ function handleEvents(events) {
         sound.stopSiren();
         world.setMode('dark');
         sound.sting(true);
-        if (role === 'monster') hud.announce(["TIME'S UP", 'THE MONSTER WINS', 'They never found the scrolls'], 6, '#60ff80');
+        if (role === 'monster') hud.announce(["TIME'S UP", 'THE MONSTER WINS', `They never found the ${ITEM().many.toLowerCase()}`], 6, '#60ff80');
         else hud.announce(["TIME'S UP", 'THE MONSTER WINS'], 6, '#ff5040');
         break;
       case 'killed':
@@ -1525,7 +1538,7 @@ function updateBlackout(t, live) {
   const targets = [];
   if (dark) {
     if (role === 'survivor') {
-      for (const m of monsters) targets.push(_mk.copy(m.ai.pos).setY(m.ai.pos.y + 1.0 * SIZE.monster).clone());
+      for (const m of monsters) targets.push(_mk.copy(m.ai.pos).setY(m.ai.pos.y + 1.0 * m.model.size).clone());
       for (const r of remotes.values()) if (r.model && r.look === 'monster' && !r.dead && !r.iv) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
     } else {
       if (bot) targets.push(bot.model.worldPoint('head').add(new THREE.Vector3(0, 0.25, 0)));
@@ -1740,8 +1753,9 @@ function frame(time) {
       m.model.update(dt, m.ai.pos, m.ai.heading, m.ai.moving);
       if (m.skitter) m.skitter.setVolume(Math.min(1, m.ai.moving / 2) * 0.9);
       if (loose) {
-        const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && Math.abs(p.y - (m.ai.pos.y + 0.8)) < 1.6;
-        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, m.ai.pos.y + 0.65 * SIZE.monster, m.ai.pos.z)) < 0.55 * SIZE.monster);
+        const big = m.model.size / SIZE.monster;   // the Minotaur is a giant
+        const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && Math.abs(p.y - (m.ai.pos.y + 0.8 * big)) < 1.6 * big;
+        const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, m.ai.pos.y + 0.65 * m.model.size, m.ai.pos.z)) < 0.55 * m.model.size);
         if (!myDead && (touch(headWorld) || handTouch)) killSurvivor('touch');
       }
     }
@@ -1783,7 +1797,7 @@ function frame(time) {
     const playing = role === 'survivor' && !myDead && !myOut;
     scrolls.update(dt, playing ? hands : [null, null], {
       canCollect: round.state === 'collect',
-      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, 'SCROLL'); handleEvents(round.collectScroll()); },
+      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, ITEM().one); handleEvents(round.collectScroll()); },
       haptic: pulse,
     });
     if (round.state === 'escape' && playing && world.gate.isPast(headWorld)) iEscaped();
@@ -1796,7 +1810,7 @@ function frame(time) {
     }
     else if (myDead && live) { wristLines = ['DEAD - WATCHING', `${round.alive} alive · ${formatTime(round.timeLeft)}`]; wristColor = '#ff6050'; }
     else if (myOut && live) { wristLines = ['ESCAPED!', `${round.alive} still inside`]; wristColor = '#60ff80'; }
-    else if (round.state === 'collect') wristLines = [`SCROLLS ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
+    else if (round.state === 'collect') wristLines = [`${ITEM().many} ${round.found}/${round.needed}`, formatTime(round.timeLeft)];
     else if (round.state === 'escape') { wristLines = ['ESCAPE!', formatTime(round.timeLeft)]; wristColor = '#ff6050'; }
     else if (round.state === 'survive') wristLines = ['SURVIVE', formatTime(round.timeLeft)];
 

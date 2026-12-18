@@ -11,6 +11,7 @@ export const PHASES = [
     options: [
       { id: 'backrooms1', label: 'BACKROOMS', icon: 'hall' },
       { id: 'workshop', label: "SANTA'S WORKSHOP", icon: 'workshop' },
+      { id: 'labyrinth', label: 'THE LABYRINTH', icon: 'labyrinth' },
     ],
   },
   {

@@ -5,6 +5,10 @@
 import * as THREE from '../../lib/three/three.module.js';
 
 export const SHOTGUN_DAMAGE = 25;
+// The gun levels up every 2 kills (your team's): each level hits 1.5x harder.
+// Level 1: 25, level 2: 37.5, level 3: 56, level 4: 84...
+export const gunLevel = (kills) => 1 + Math.floor(kills / 2);
+export const gunDamage = (kills) => SHOTGUN_DAMAGE * 1.5 ** (gunLevel(kills) - 1);
 export const SHOTGUN_RANGE = 22;     // metres
 const SPREAD = 0.11;                 // how far off-centre still hits (radians, roughly)
 

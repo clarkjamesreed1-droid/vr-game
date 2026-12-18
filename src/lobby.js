@@ -104,6 +104,19 @@ const ICONS = {
     g.fillStyle = '#ffe060'; g.beginPath(); g.arc(cx + 95, cy - 62, 9, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#ffffff'; for (let i = 0; i < 18; i++) g.fillRect(cx - 120 + ((i * 53) % 240), cy - 110 + ((i * 37) % 200), 4, 4); // snow
   },
+  labyrinth(g, cx, cy) {
+    // A round stone maze seen from above, with a bull's head in the middle.
+    g.fillStyle = '#2a2620'; g.fillRect(cx - 120, cy - 110, 240, 220);
+    g.strokeStyle = '#a89a80'; g.lineWidth = 9; g.lineCap = 'butt';
+    for (let r = 100, k = 0; r > 25; r -= 22, k++) {
+      const gap = 0.5 + k * 1.7;
+      g.beginPath(); g.arc(cx, cy, r, gap, gap + Math.PI * 1.75); g.stroke();
+    }
+    g.fillStyle = '#5a3a22'; g.beginPath(); g.ellipse(cx, cy + 4, 14, 17, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#e8dcc0'; g.lineWidth = 4;
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 9, cy - 8); g.quadraticCurveTo(cx + s * 30, cy - 10, cx + s * 26, cy - 30); g.stroke(); }
+    g.fillStyle = '#ff3010'; for (const s of [-1, 1]) g.fillRect(cx + s * 6 - 2, cy - 2, 4, 4);
+  },
   one(g, cx, cy) { paleFace(g, cx, cy, 1.3); },
   two(g, cx, cy) { paleFace(g, cx - 75, cy, 0.85); paleFace(g, cx + 75, cy, 0.85); },
   survival(g, cx, cy) {

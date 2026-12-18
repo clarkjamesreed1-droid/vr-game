@@ -4,7 +4,7 @@
 <style>body{margin:0;background:#222}</style></head>
 <body>
 <!-- Dev tool: look at a monster model outside VR.
-     preview.html?model=crawler|pale|hag|watcher|hollow|shade|screecher|lurker|weaver|survivor|hands|gore|gut|manyeyed|swallower|stalker&yaw=0.6&dist=2.2&y=0.6&walk=1
+     preview.html?model=crawler|pale|hag|watcher|hollow|shade|screecher|lurker|weaver|survivor|hands|gore|gut|manyeyed|swallower|stalker|minotaur&yaw=0.6&dist=2.2&y=0.6&walk=1
      &wear=tophat,shades,cape puts accessories on (any model).
      hands: &rx=&ry=&rz= turns both hands (radians) from the controller grip pose. -->
 <script type="module">
@@ -12,6 +12,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { makeCrawler } from '../src/survival/crawler.js';
 import { makeGut, makeManyEyed, makeSwallower } from '../src/survival/beasts.js';
 import { makeStalker } from '../src/forest/stalker.js';
+import { makeMinotaur } from '../src/minotaur.js';
 import { makePaleMonster, makeSurvivor, makeMonkeyHand, makeMonsterModel } from '../src/creatures.js';
 import { Gore } from '../src/gore.js';
 import { dressModel, itemById } from '../src/accessories.js';
@@ -52,7 +53,7 @@ function goreModel() {
     gore.update(dt);
   } };
 }
-const model = which === 'gore' ? goreModel() : ['pale', 'hag', 'watcher', 'hollow', 'shade', 'screecher', 'lurker', 'weaver'].includes(which) ? makeMonsterModel(which, 1) : which === 'survivor' ? makeSurvivor(+(q.get('c') || 0), 1) : which === 'hands' ? handsModel() : which === 'gut' ? makeGut(1) : which === 'manyeyed' ? makeManyEyed(1) : which === 'swallower' ? makeSwallower(1) : which === 'stalker' ? makeStalker(1) : makeCrawler(1);
+const model = which === 'gore' ? goreModel() : ['pale', 'hag', 'watcher', 'hollow', 'shade', 'screecher', 'lurker', 'weaver'].includes(which) ? makeMonsterModel(which, 1) : which === 'survivor' ? makeSurvivor(+(q.get('c') || 0), 1) : which === 'hands' ? handsModel() : which === 'gut' ? makeGut(1) : which === 'manyeyed' ? makeManyEyed(1) : which === 'swallower' ? makeSwallower(1) : which === 'stalker' ? makeStalker(1) : which === 'minotaur' ? makeMinotaur(1) : makeCrawler(1);
 if (q.get('alert')) model.setAlert?.(+q.get('alert'));
 if (q.get('lash')) model.lash?.(+q.get('lash'));
 if (q.get('wear')) { const w = {}; for (const id of q.get('wear').split(',')) { const it = itemById(id); if (it) w[it.slot] = id; } dressModel(model, w); }

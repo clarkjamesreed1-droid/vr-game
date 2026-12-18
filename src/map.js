@@ -67,7 +67,83 @@ const STYLES = {
     crate: 0xb02020, ledge: 0x6a4420, slab: 0x5a3a1a,
     light: 0xffe2b0, ambient: 0xffd8a8, fog: 0x120a06, panel: 0xffd890,
   },
+  labyrinth: {
+    wall: () => stoneBlocks(),
+    floor: () => flagstones(),
+    ceiling: () => nightSky(),
+    crate: 0x6a6258, ledge: 0x5a5248, slab: 0x5a5248,
+    light: 0xd8b890, ambient: 0x7a8494, fog: 0x06070a, panel: 0x000000, noPanels: true,
+  },
 };
+
+// Labyrinth stone: big rough blocks, dark mortar, moss low down, damp
+// streaks running down, a few cracks. One texture covers one 2.4 x 6 m wall.
+function stoneBlocks() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 320;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2a2620'; g.fillRect(0, 0, 128, 320);
+  const rows = 10, bh = 320 / rows;
+  for (let r = 0; r < rows; r++) {
+    const off = r % 2 ? -22 : 0;
+    for (let x = off; x < 128; x += 44) {
+      const v = 70 + Math.random() * 30;
+      g.fillStyle = `rgb(${v + 8},${v + 2},${v - 8})`;
+      g.fillRect(x + 2, r * bh + 2, 40, bh - 4);
+      for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '160,150,130'},${Math.random() * 0.18})`; g.fillRect(x + 2 + Math.random() * 38, r * bh + 2 + Math.random() * (bh - 6), 2 + Math.random() * 4, 2); }
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 2, r * bh + bh - 6, 40, 4);      // shadowed lower edge
+      g.fillStyle = 'rgba(255,240,210,0.08)'; g.fillRect(x + 2, r * bh + 2, 40, 3);  // lit upper edge
+    }
+  }
+  for (let i = 0; i < 14; i++) { // damp streaks
+    const x = Math.random() * 128, y = Math.random() * 120;
+    const gr = g.createLinearGradient(0, y, 0, y + 160);
+    gr.addColorStop(0, 'rgba(10,12,8,0.35)'); gr.addColorStop(1, 'rgba(10,12,8,0)');
+    g.fillStyle = gr; g.fillRect(x, y, 3 + Math.random() * 5, 160);
+  }
+  for (let i = 0; i < 260; i++) { // moss, thickest near the floor
+    const y = 320 - Math.pow(Math.random(), 2.2) * 200;
+    g.fillStyle = `rgba(${40 + Math.random() * 30},${70 + Math.random() * 40},${20 + Math.random() * 20},${0.25 + Math.random() * 0.35})`;
+    g.beginPath(); g.arc(Math.random() * 128, y, 1 + Math.random() * 3, 0, 6.3); g.fill();
+  }
+  g.strokeStyle = 'rgba(10,8,6,0.7)'; g.lineWidth = 1;
+  for (let i = 0; i < 4; i++) { let x = Math.random() * 128, y = Math.random() * 320; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 16; y += Math.random() * 14; g.lineTo(x, y); } g.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Worn flagstones with sand and dirt in the cracks.
+function flagstones() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3a3026'; g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 64) for (let x = (y / 64) % 2 ? -32 : 0; x < 256; x += 64) {
+    const v = 75 + Math.random() * 25;
+    g.fillStyle = `rgb(${v},${v - 6},${v - 16})`;
+    g.beginPath(); g.moveTo(x + 4 + Math.random() * 3, y + 3); g.lineTo(x + 60, y + 4 + Math.random() * 3); g.lineTo(x + 61 - Math.random() * 3, y + 60); g.lineTo(x + 3, y + 61 - Math.random() * 3); g.fill();
+    for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '170,155,120'},${Math.random() * 0.15})`; g.fillRect(x + 4 + Math.random() * 56, y + 4 + Math.random() * 56, 2, 2); }
+  }
+  for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(150,125,85,${Math.random() * 0.35})`; g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1); } // sand
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Above the maze: a black night sky with a few stars.
+function nightSky() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#030408'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 10; i++) { g.fillStyle = `rgba(220,225,255,${0.3 + Math.random() * 0.6})`; g.fillRect(Math.random() * 128, Math.random() * 128, 1, 1); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
 
 // Grimy hospital tiles: square tiles, cracks, dirt, rust and old blood.
 function tiles(base, grout, wall) {
@@ -308,6 +384,7 @@ export function buildMap(scene, def, lighting) {
   }
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
+  const deco = def.style === 'labyrinth' ? decorateLabyrinth(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
 
   // Ceiling light panels on a grid over open floor, on every floor.
@@ -321,6 +398,7 @@ export function buildMap(scene, def, lighting) {
       }
     }
   });
+  if (style.noPanels) panelSpots.length = 0;
   const panels = new THREE.InstancedMesh(unit, panelMat, panelSpots.length);
   panelSpots.forEach(([px, py, pz], i) => {
     m4.compose(new THREE.Vector3(px, py, pz), new THREE.Quaternion(), new THREE.Vector3(1.2, 0.03, 0.6));
@@ -368,6 +446,7 @@ export function buildMap(scene, def, lighting) {
     }
     scene.background.copy(scene.fog.color);
     gate.tick(t, mode);
+    deco?.tick(t, k * (mode === 'dark' ? 0.15 : 1) * (blackout ? 0 : 1));
   }
 
   return {
@@ -631,6 +710,72 @@ function decorateWorkshop(root, boxes, def) {
     hat.position.set(cx + 0.25, y1 + 0.35, cz + 0.3);
     root.add(ball, block, soldier, hat);
   });
+}
+
+// Labyrinth: torches in iron brackets on the walls (flickering), bones and
+// skulls on the floor, chains hanging from the walls, fallen stones. Placed
+// with a seeded random so everyone sees the same maze.
+function decorateLabyrinth(root, rows, { cellX, cellZ, cs, WH }) {
+  let seed = 99;
+  const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const h = rows.length, w = rows[0].length;
+  const open = (x, y) => rows[y]?.[x] && rows[y][x] !== '#';
+  const iron = new THREE.MeshLambertMaterial({ color: 0x2a2826 });
+  const boneMat = new THREE.MeshLambertMaterial({ color: 0xcfc4a4 });
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x5a544a });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8a30 });
+  const glowC = document.createElement('canvas'); glowC.width = glowC.height = 64;
+  const gg = glowC.getContext('2d'); const gr = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,190,110,0.9)'); gr.addColorStop(0.35, 'rgba(255,140,60,0.3)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+  gg.fillStyle = gr; gg.fillRect(0, 0, 64, 64);
+  const glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(glowC), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const parts = { iron: [], bone: [], stone: [], flame: [] };
+  const put = (list, geo, x, y, z, rx = 0, ry = 0, rz = 0) => { geo.rotateX(rx); geo.rotateZ(rz); geo.rotateY(ry); geo.translate(x, y, z); list.push(geo.index ? geo.toNonIndexed() : geo); };
+  const glows = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    if (!open(x, y)) continue;
+    const px = cellX(x), pz = cellZ(y);
+    const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => !open(x + dx, y + dy));
+    // Torch on a wall (about one cell in 7 that has a wall).
+    if (walls.length && R() < 0.14) {
+      const [dx, dy] = walls[Math.floor(R() * walls.length)];
+      const wx = px + dx * (cs / 2 - 0.12), wz = pz + dy * (cs / 2 - 0.12), ty = 2.2;
+      put(parts.iron, new THREE.BoxGeometry(0.06, 0.06, 0.25), wx - dx * 0.08, ty - 0.1, wz - dy * 0.08, 0, Math.atan2(dx, dy), 0);
+      put(parts.iron, new THREE.CylinderGeometry(0.05, 0.03, 0.12, 6), wx - dx * 0.2, ty, wz - dy * 0.2);
+      put(parts.flame, new THREE.ConeGeometry(0.06, 0.2, 6), wx - dx * 0.2, ty + 0.15, wz - dy * 0.2);
+      const glow = new THREE.Sprite(glowMat);
+      glow.position.set(wx - dx * 0.2, ty + 0.15, wz - dy * 0.2);
+      glow.scale.setScalar(1.3);
+      root.add(glow); glows.push(glow);
+    }
+    // Hanging chains.
+    if (walls.length && R() < 0.04) {
+      const [dx, dy] = walls[0];
+      const wx = px + dx * (cs / 2 - 0.05), wz = pz + dy * (cs / 2 - 0.05);
+      for (let k = 0; k < 10; k++) put(parts.iron, new THREE.TorusGeometry(0.035, 0.01, 4, 8), wx, 3.2 - k * 0.07, wz, 0, k % 2 ? Math.PI / 2 : 0, 0);
+    }
+    // Bones and skulls (earlier victims).
+    if (R() < 0.08) {
+      const bx = px + (R() - 0.5) * cs * 0.7, bz = pz + (R() - 0.5) * cs * 0.7;
+      if (R() < 0.4) {
+        const sk = new THREE.SphereGeometry(0.1, 10, 8); sk.scale(1, 0.85, 1.15);
+        put(parts.bone, sk, bx, 0.08, bz, 0, R() * 6, 0.3);
+        put(parts.bone, new THREE.BoxGeometry(0.1, 0.04, 0.08), bx, 0.03, bz + 0.09, 0, 0, 0);
+      }
+      for (let i = 0; i < 3; i++) put(parts.bone, new THREE.CylinderGeometry(0.018, 0.018, 0.35 + R() * 0.15, 6), bx + (R() - 0.5) * 0.4, 0.02, bz + (R() - 0.5) * 0.4, Math.PI / 2, R() * 6, 0);
+    }
+    // Fallen stones.
+    if (R() < 0.05) for (let i = 0; i < 3; i++) put(parts.stone, new THREE.DodecahedronGeometry(0.1 + R() * 0.15, 0), px + (R() - 0.5) * cs * 0.6, 0.06, pz + (R() - 0.5) * cs * 0.6, R(), R(), R());
+  }
+  const mats = { iron, bone: boneMat, stone: stoneMat, flame: flameMat };
+  for (const k of Object.keys(parts)) if (parts[k].length) root.add(new THREE.Mesh(mergeGeometries(parts[k]), mats[k]));
+  return {
+    tick(t, k) {
+      const f = 0.8 + 0.2 * Math.sin(t * 13) * Math.sin(t * 7.1);
+      flameMat.color.setRGB(1 * k, 0.54 * f * k, 0.19 * f * k);
+      glowMat.opacity = 0.75 * f * k;
+    },
+  };
 }
 
 // ---- Escape gate ---------------------------------------------------------------

@@ -7,6 +7,7 @@
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil, crossSectionMat } from './organs.js';
+import { makeMinotaur } from './minotaur.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _xAxis = new THREE.Vector3(1, 0, 0);
@@ -109,6 +110,60 @@ export const MONKEY_COLORS = [
 export const colorIndex = (i) => ((Number(i) % MONKEY_COLORS.length) + MONKEY_COLORS.length) % MONKEY_COLORS.length || 0;
 
 const _monkeyMats = new Map();
+// Pale face skin: soft blotchy tone, tiny pores and fine wrinkles (colour +
+// bump map), slightly glossy like real skin.
+let _skin = null;
+function skinMaterial() {
+  if (_skin) return _skin;
+  const S = 256;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const b = document.createElement('canvas'); b.width = b.height = S;
+  const h = b.getContext('2d');
+  g.fillStyle = '#bdb5bd'; g.fillRect(0, 0, S, S);
+  h.fillStyle = '#808080'; h.fillRect(0, 0, S, S);
+  for (let i = 0; i < 60; i++) { // blotches (warmer and cooler patches)
+    const x = Math.random() * S, y = Math.random() * S, r = 10 + Math.random() * 30;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, Math.random() < 0.5 ? 'rgba(200,150,160,0.18)' : 'rgba(140,140,170,0.14)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 2600; i++) { // pores
+    const x = Math.random() * S, y = Math.random() * S;
+    g.fillStyle = `rgba(80,60,70,${0.05 + Math.random() * 0.12})`; g.fillRect(x, y, 1, 1);
+    h.fillStyle = 'rgba(0,0,0,0.5)'; h.fillRect(x, y, 1, 1);
+  }
+  h.strokeStyle = 'rgba(0,0,0,0.25)'; h.lineWidth = 0.7;
+  for (let i = 0; i < 90; i++) { // fine wrinkles
+    const x = Math.random() * S, y = Math.random() * S;
+    h.beginPath(); h.moveTo(x, y); h.quadraticCurveTo(x + 6, y + (Math.random() - 0.5) * 4, x + 10 + Math.random() * 10, y + (Math.random() - 0.5) * 3); h.stroke();
+  }
+  const t = (cv, srgb) => { const x = new THREE.CanvasTexture(cv); if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
+  _skin = new THREE.MeshStandardMaterial({ map: t(c, true), bumpMap: t(b), bumpScale: 1.2, roughness: 0.55, metalness: 0 });
+  return _skin;
+}
+
+// An eye's iris: radial fibres in the player's glow colour, darker rim.
+function irisMaterial(hex) {
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  const col = new THREE.Color(hex);
+  const rgb = (k) => `rgb(${(col.r * 255 * k) | 0},${(col.g * 255 * k) | 0},${(col.b * 255 * k) | 0})`;
+  const gr = g.createRadialGradient(S / 2, S / 2, 8, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, rgb(1)); gr.addColorStop(0.7, rgb(0.6)); gr.addColorStop(0.92, rgb(0.25)); gr.addColorStop(1, '#000');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 160; i++) {
+    const a = Math.random() * Math.PI * 2, r0 = 12 + Math.random() * 10, r1 = 36 + Math.random() * 26;
+    g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.3)';
+    g.lineWidth = 0.6 + Math.random();
+    g.beginPath(); g.moveTo(S / 2 + Math.cos(a) * r0, S / 2 + Math.sin(a) * r0);
+    g.lineTo(S / 2 + Math.cos(a) * r1, S / 2 + Math.sin(a) * r1); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.1, fog: false });
+}
+
 export function monkeyMaterials(ci = 0) {
   ci = colorIndex(ci);
   if (_monkeyMats.has(ci)) return _monkeyMats.get(ci);
@@ -117,9 +172,23 @@ export function monkeyMaterials(ci = 0) {
   c.width = c.height = 256;
   const g = c.getContext('2d');
   g.fillStyle = col.fur; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) { // subtle fur grain
-    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.12})`;
-    g.fillRect(Math.random() * 256, Math.random() * 256, 1, 3 + Math.random() * 5);
+  // Fur: thousands of short, slightly curved strands in lighter and darker
+  // tones, mostly running downwards, plus a matching height map for bumps.
+  const bc = document.createElement('canvas');
+  bc.width = bc.height = 256;
+  const bg = bc.getContext('2d');
+  bg.fillStyle = '#808080'; bg.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5200; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256, len = 4 + Math.random() * 9;
+    const a = Math.PI / 2 + (Math.random() - 0.5) * 0.7, bend = (Math.random() - 0.5) * 3;
+    const light = Math.random() < 0.45;
+    const ex = x + Math.cos(a) * len + bend, ey = y + Math.sin(a) * len;
+    g.strokeStyle = `rgba(${light ? '255,255,255' : '0,0,0'},${0.04 + Math.random() * 0.14})`;
+    g.lineWidth = 0.6 + Math.random() * 0.8;
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + bend, y + len / 2, ex, ey); g.stroke();
+    bg.strokeStyle = light ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)';
+    bg.lineWidth = 0.8;
+    bg.beginPath(); bg.moveTo(x, y); bg.quadraticCurveTo(x + bend, y + len / 2, ex, ey); bg.stroke();
   }
   // Glowing cracks: jagged branching lines, drawn on both the colour map and
   // the emissive map (so only the cracks glow).
@@ -153,10 +222,15 @@ export function monkeyMaterials(ci = 0) {
   }
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   const mats = {
-    fur: new THREE.MeshLambertMaterial({ map: tex(c), emissive: 0xffffff, emissiveMap: tex(ec), emissiveIntensity: 1.2, flatShading: true }),
-    mask: new THREE.MeshLambertMaterial({ color: MONKEY.mask, flatShading: true }),
+    fur: new THREE.MeshStandardMaterial({ map: tex(c), bumpMap: tex(bc), bumpScale: 2.2, roughness: 0.92, metalness: 0,
+      emissive: 0xffffff, emissiveMap: tex(ec), emissiveIntensity: 1.2 }),
+    mask: skinMaterial(),
     socket: new THREE.MeshBasicMaterial({ color: MONKEY.socket }),
-    eye: new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
+    eye: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0x8a8680, roughness: 0.08, metalness: 0, fog: false }),
+    iris: irisMaterial(col.crack),
+    lip: new THREE.MeshStandardMaterial({ color: 0x4a2a30, roughness: 0.35 }),
+    earIn: new THREE.MeshStandardMaterial({ color: 0x9a7080, roughness: 0.6 }),
+    shine: new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
     crack: new THREE.Color(col.crack),
   };
   _monkeyMats.set(ci, mats);
@@ -616,7 +690,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const BODY_C = V(0, 0.76, 0), BODY_R = V(0.21, 0.28, 0.175);
   const SH_X = 0.235; // shoulder joints, just outside the body
   const split = Math.acos((0.71 - BODY_C.y) / BODY_R.y);
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, split), fur);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 22, 0, Math.PI * 2, 0, split), fur);
   chest.scale.copy(BODY_R); chest.position.copy(BODY_C);
   upper.add(chest);
   // Pale oval chest patch.
@@ -625,19 +699,19 @@ export function makeSurvivor(ci = 0, size = 1) {
   patch.position.set(0, 0.84, 0.15);
   patch.rotation.x = -0.25;
   upper.add(patch);
-  const neck = limb(fur, 0.09, 0.08, 6);
+  const neck = limb(fur, 0.09, 0.08, 16);
   upper.add(neck);
   const aura = makeAura(40, 0.34, 1.0, 0.35, M.crack);
   upper.add(aura);
 
   // No legs: the round body just ends (it floats on its arms).
-  const bottom = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, split, Math.PI - split), fur);
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, split, Math.PI - split), fur);
   bottom.scale.copy(BODY_R); bottom.position.copy(BODY_C);
   lower.add(bottom);
 
   // Head: a round ball with a pale round face plate and two big eyes.
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 24, 18), fur);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), pale);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 40, 28), fur);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 24), pale);
   face.scale.set(0.14, 0.13, 0.07);
   face.position.set(0, -0.01, 0.125);
   const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
@@ -645,30 +719,55 @@ export function makeSurvivor(ci = 0, size = 1) {
   muzzle.position.set(0, -0.065, 0.17);
   head.add(skull, face, muzzle);
   for (const x of [-1, 1]) {
-    // Two big round glowing eyes with dark pupils.
-    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), M.socket);
+    // Two big eyes: a dark socket, a wet white eyeball, a coloured iris with
+    // fibres, a black pupil, a bright wet highlight and a heavy upper lid.
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), M.socket);
     hole.scale.set(0.05, 0.056, 0.02);
     hole.position.set(x * 0.058, 0.03, 0.18);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), M.eye);
-    eye.scale.set(0.042, 0.048, 0.016);
-    eye.position.set(x * 0.058, 0.03, 0.186);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), M.socket);
-    pupil.scale.set(0.018, 0.022, 0.008);
-    pupil.position.set(x * 0.054, 0.028, 0.199);
-    head.add(pupil);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.eye);
+    eye.scale.set(0.042, 0.048, 0.02);
+    eye.position.set(x * 0.058, 0.03, 0.184);
+    const iris = new THREE.Mesh(new THREE.CircleGeometry(1, 24), M.iris);
+    iris.scale.set(0.026, 0.028, 1);
+    iris.position.set(x * 0.055, 0.028, 0.2045);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(1, 16), M.socket);
+    pupil.scale.set(0.011, 0.012, 1);
+    pupil.position.set(x * 0.055, 0.028, 0.2055);
+    const shine = new THREE.Mesh(new THREE.CircleGeometry(1, 10), M.shine);
+    shine.scale.setScalar(0.0055);
+    shine.position.set(x * 0.055 + 0.009, 0.04, 0.2065);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), pale);
+    lid.scale.set(0.046, 0.053, 0.023);
+    lid.position.set(x * 0.058, 0.036, 0.183);
+    lid.rotation.x = 0.2;
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), M.fur);
+    brow.rotation.z = Math.PI / 2 + x * 0.22;
+    brow.position.set(x * 0.06, 0.088, 0.178);
+    head.add(iris, pupil, shine, lid, brow);
     // Nostrils.
-    const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), M.socket);
-    nostril.scale.set(0.007, 0.01, 0.006);
+    const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), M.socket);
+    nostril.scale.set(0.008, 0.011, 0.006);
     nostril.position.set(x * 0.018, -0.05, 0.218);
-    // Pale round ear discs.
-    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 8), pale);
-    ear.rotation.z = Math.PI / 2;
-    ear.position.set(x * 0.185, 0.02, 0);
-    head.add(hole, eye, nostril, ear);
+    nostril.rotation.z = x * 0.4;
+    // Cupped ears: pale outside, pink inside.
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI), pale);
+    ear.scale.set(0.062, 0.066, 0.028);
+    ear.rotation.y = x * Math.PI / 2;
+    ear.position.set(x * 0.172, 0.02, 0);
+    const earIn = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI), M.earIn);
+    earIn.scale.set(0.045, 0.048, 0.016);
+    earIn.rotation.y = x * Math.PI / 2;
+    earIn.position.set(x * 0.178, 0.02, 0);
+    head.add(hole, eye, nostril, ear, earIn);
   }
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.007, 0.01), M.socket);
-  mouth.position.set(0, -0.09, 0.212);
-  head.add(mouth);
+  // Lips: a soft curved upper and lower lip with a dark line between.
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.0035, 6, 20, Math.PI * 0.7), M.socket);
+  mouth.rotation.z = Math.PI + Math.PI * 0.15;
+  mouth.position.set(0, -0.058, 0.21);
+  const lowerLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.04, 4, 10), M.lip);
+  lowerLip.rotation.z = Math.PI / 2;
+  lowerLip.position.set(0, -0.1, 0.205);
+  head.add(mouth, lowerLip);
   head.position.copy(HEAD);
 
   // Hands are built in the grip frame (fingers along -Y, palm sideways);
@@ -676,7 +775,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const handTurn = (side) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
     V(0, side, 0), V(0, 0, -1), V(-side, 0, 0)));
   const arms = [-1, 1].map((side) => {
-    const a = limb(fur, 0.075, 0.055, 6);
+    const a = limb(fur, 0.075, 0.055, 16);
     const hand = makeMonkeyHand(1.8, ci, side);
     upper.add(a, hand);
     // Bloody shoulder stump, shown when the arm is ripped off.
@@ -692,7 +791,8 @@ export function makeSurvivor(ci = 0, size = 1) {
   // Gore stumps, shown once a part is torn off.
   const furHex = new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex();
   const neckStump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 20), crossSectionMat('neck', furHex));
-  neckStump.rotation.set(-Math.PI / 2, 0, Math.PI); // front of the neck at the top of the picture neckStump.position.copy(NECK).add(V(0, 0.02, 0)); neckStump.visible = false;
+  neckStump.rotation.set(-Math.PI / 2, 0, Math.PI); // front of the neck at the top of the picture
+  neckStump.position.copy(NECK).add(V(0, 0.02, 0)); neckStump.visible = false;
   upper.add(neckStump);
   const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), crossSectionMat('neck', furHex));
   headStump.rotation.x = Math.PI / 2; headStump.position.set(0, -0.15, 0); headStump.visible = false;
@@ -1326,6 +1426,7 @@ export function makeMonsterModel(id, size = 1) {
   if (id === 'screecher') return makeScreecher(size);
   if (id === 'lurker') return makeLurker(size);
   if (id === 'weaver') return makeWeaver(size);
+  if (id === 'minotaur') return makeMinotaur(size);
   return makePaleMonster(size);
 }
 

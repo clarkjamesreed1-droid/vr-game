@@ -32,7 +32,7 @@ test('cycles map -> mode -> theme, 10 s each after a poke, then starts', () => {
   const ev = run(v, PHASE_SECONDS + START_DELAY + 0.2);
   const start = ev.find((e) => e.type === 'start');
   assert.ok(start, 'round starts');
-  assert.ok(['backrooms1', 'workshop'].includes(start.result.map.id));
+  assert.ok(['backrooms1', 'workshop', 'labyrinth'].includes(start.result.map.id));
   assert.ok(['infection', 'one', 'two'].includes(start.result.mode.id));
   assert.ok(['survival', 'locate'].includes(start.result.theme.id));
   assert.equal(ev.filter((e) => e.type === 'start').length, 1);
@@ -67,7 +67,7 @@ test('ties are broken at random among the leaders', () => {
 test('invalid poster index is ignored', () => {
   const v = new VoteCycle();
   assert.equal(v.vote('a', 5), false);
-  assert.equal(PHASES[0].options.length, 2); // Backrooms + Santa's Workshop
+  assert.equal(PHASES[0].options.length, 3); // Backrooms + Santa's Workshop + Labyrinth
 });
 
 console.log(`${passed} tests passed`);
