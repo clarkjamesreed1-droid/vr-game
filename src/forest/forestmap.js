@@ -1,11 +1,11 @@
-// HUSH Forest: the map. A dark pine forest at night, 88 x 88 m.
+// HUSH Forest: the map. A dark pine forest at night, 176 x 176 m.
 //   - The CAMP (bottom-left): campfire, tents, where the campers start, and
 //     the trail back to the factory.
 //   - The JAIL HUT (top-right): a log hut with an iron cage inside; the AI
 //     prisoner is locked in it. The padlock needs 3 keys.
-//   - 9 LANDMARKS around the forest (cabin ruin, old car, rock circle, well,
-//     log pile, shed, giant stump, torn tent, watchtower). Each run hides the
-//     3 keys at 3 of them.
+//   - 16 LANDMARKS around the forest (cabins, wrecks, rocks, wells, towers...)
+//     to find your way by. The 3 keys are hidden on random spots anywhere in
+//     the forest (new spots every hunt), with no beams: just a faint glow.
 //   - The EXIT GATE (bottom-right, "FOREST ROAD"): opens when the cell does.
 //     Bring the prisoner through it to win.
 // The layout is a text grid (same characters as the other maps: # wall,
@@ -16,32 +16,81 @@ import { mergeGeometries } from '../../lib/three/BufferGeometryUtils.js';
 import { Grid } from '../ai.js';
 
 export const FOREST_ORIGIN = new THREE.Vector3(600, 0, 600);
-export const N = 44;          // cells per side
+export const N = 88;          // cells per side
 export const CS = 2;          // metres per cell
 const TREE_DENSITY = 0.24;
 
-export const CAMP = [6, 37];
-export const HUT = { x0: 32, y0: 2, x1: 40, y1: 8, door: [36, 8], cage: [36, 4] };
-export const EXIT = [38, 42];                 // inside the gate in the bottom border
+export const CAMP = [12, 74];
+export const HUT = { x0: 66, y0: 4, x1: 74, y1: 10, door: [70, 10], cage: [70, 6] };
+export const EXIT = [76, 86];                 // inside the gate in the bottom border
+export const HUB_DOOR = [4, 82];
 export const LANDMARKS = [
-  { name: 'THE OLD CABIN', at: [19, 6], kind: 'cabin' },
-  { name: 'THE CAR WRECK', at: [7, 13], kind: 'car' },
-  { name: 'THE ROCK CIRCLE', at: [27, 18], kind: 'rocks' },
-  { name: 'THE WELL', at: [15, 24], kind: 'well' },
-  { name: 'THE LOG PILE', at: [37, 24], kind: 'logs' },
-  { name: 'THE SHED', at: [22, 33], kind: 'shed' },
-  { name: 'THE GIANT STUMP', at: [30, 37], kind: 'stump' },
-  { name: 'THE TORN TENT', at: [6, 27], kind: 'tent' },
-  { name: 'THE WATCHTOWER', at: [40, 15], kind: 'tower' },
+  { name: 'THE OLD CABIN', at: [38, 12], kind: 'cabin' },
+  { name: 'THE CAR WRECK', at: [14, 26], kind: 'car' },
+  { name: 'THE ROCK CIRCLE', at: [54, 36], kind: 'rocks' },
+  { name: 'THE WELL', at: [30, 48], kind: 'well' },
+  { name: 'THE LOG PILE', at: [74, 48], kind: 'logs' },
+  { name: 'THE SHED', at: [44, 66], kind: 'shed' },
+  { name: 'THE GIANT STUMP', at: [60, 74], kind: 'stump' },
+  { name: 'THE TORN TENT', at: [12, 54], kind: 'tent' },
+  { name: 'THE WATCHTOWER', at: [80, 30], kind: 'tower' },
+  { name: 'THE HUNTING LODGE', at: [80, 64], kind: 'cabin' },
+  { name: 'THE OLD TRUCK', at: [52, 8], kind: 'car' },
+  { name: 'THE BOULDERS', at: [8, 40], kind: 'rocks' },
+  { name: 'THE FIRE TOWER', at: [28, 30], kind: 'tower' },
+  { name: 'THE PUMP HOUSE', at: [60, 56], kind: 'shed' },
+  { name: 'THE LOST CAMP', at: [64, 24], kind: 'tent' },
+  { name: 'THE DEAD OAK', at: [36, 84], kind: 'stump' },
 ];
 // Trails (2 cells wide, no trees) joining the places, so there's a way through.
 const TRAILS = [
-  [CAMP, [15, 24], [22, 14], [36, 9]],
-  [[36, 9], [38, 24], [38, 41]],
-  [CAMP, [22, 33], [30, 37], [38, 41]],
-  [[15, 24], [7, 13], [19, 6]],
-  [[22, 14], [27, 18], [40, 15]],
+  [CAMP, [30, 48], [44, 28], [70, 12]],
+  [[70, 12], [76, 48], [76, 84]],
+  [CAMP, [44, 66], [60, 74], [76, 84]],
+  [[30, 48], [14, 26], [38, 12], [52, 8]],
+  [[44, 28], [54, 36], [80, 30]],
+  [[30, 48], [60, 56], [76, 48], [80, 64]],
+  [[12, 54], [8, 40], [14, 26]],
+  [[28, 30], [44, 28], [64, 24]],
+  [CAMP, [36, 84], [60, 74]],
 ];
+// Every trail cell (as "x,y").
+export function trailCells() {
+  const out = new Set();
+  for (const trail of TRAILS) {
+    for (let i = 0; i < trail.length - 1; i++) {
+      const [ax, ay] = trail[i], [bx, by] = trail[i + 1];
+      const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2;
+      for (let k = 0; k <= n; k++) {
+        const x = Math.round(ax + (bx - ax) * k / n), y = Math.round(ay + (by - ay) * k / n);
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) out.add(`${x + dx},${y + dy}`);
+      }
+    }
+  }
+  return out;
+}
+
+// Where the 3 keys go this hunt: random open cells anywhere, not near the
+// camp, the jail or the gate, and far apart from each other.
+export function pickKeyCells(rows, random = Math.random, count = 3) {
+  const open = [];
+  rows.forEach((r, y) => [...r].forEach((ch, x) => {
+    if (ch !== '.') return;
+    if (Math.hypot(x - CAMP[0], y - CAMP[1]) < 12) return;
+    if (x >= HUT.x0 - 2 && x <= HUT.x1 + 2 && y >= HUT.y0 - 2 && y <= HUT.y1 + 3) return;
+    if (Math.hypot(x - EXIT[0], y - EXIT[1]) < 6) return;
+    open.push([x, y]);
+  }));
+  for (let minGap = 26; minGap >= 0; minGap -= 4) {
+    const out = [];
+    for (let tries = 0; tries < 400 && out.length < count; tries++) {
+      const c = open[Math.floor(random() * open.length)];
+      if (out.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) >= minGap)) out.push(c);
+    }
+    if (out.length === count) return out;
+  }
+  return open.slice(0, count);
+}
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -60,20 +109,11 @@ export function forestLayout(seed = 1337) {
   const g = Array.from({ length: N }, (_, y) => Array.from({ length: N }, (_, x) => (x === 0 || y === 0 || x === N - 1 || y === N - 1 ? '#' : '.')));
   const clear = new Set();
   const keep = (x, y, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + 1) clear.add(`${x + dx},${y + dy}`); };
-  keep(CAMP[0], CAMP[1], 4);
+  keep(CAMP[0], CAMP[1], 5);
   for (const l of LANDMARKS) keep(l.at[0], l.at[1], 2);
   keep(EXIT[0], EXIT[1] - 1, 2);
   for (let y = HUT.y0 - 1; y <= HUT.y1 + 2; y++) for (let x = HUT.x0 - 1; x <= HUT.x1 + 1; x++) clear.add(`${x},${y}`);
-  for (const trail of TRAILS) {
-    for (let i = 0; i < trail.length - 1; i++) {
-      const [ax, ay] = trail[i], [bx, by] = trail[i + 1];
-      const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2;
-      for (let k = 0; k <= n; k++) {
-        const x = Math.round(ax + (bx - ax) * k / n), y = Math.round(ay + (by - ay) * k / n);
-        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) clear.add(`${x + dx},${y + dy}`);
-      }
-    }
-  }
+  for (const k of trailCells()) clear.add(k);
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
     if (!clear.has(`${x},${y}`) && R() < TREE_DENSITY) g[y][x] = 'T';
   }
@@ -184,7 +224,8 @@ export function buildForest(scene, seed = 1337) {
   };
 
   // Materials.
-  const grass = canvasTex(256, (g, S) => { g.fillStyle = '#1e2a16'; g.fillRect(0, 0, S, S); speckle(g, S, 900, ['#2a3a1c', '#162010', '#3a3220', '#24301a'], 1, 4); for (let i = 0; i < 300; i++) { g.strokeStyle = 'rgba(80,100,50,0.4)'; g.beginPath(); const x = Math.random() * S, y = Math.random() * S; g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 6); g.stroke(); } }, 22);
+  const trails = trailCells();
+  const grass = canvasTex(256, (g, S) => { g.fillStyle = '#1e2a16'; g.fillRect(0, 0, S, S); speckle(g, S, 900, ['#2a3a1c', '#162010', '#3a3220', '#24301a'], 1, 4); for (let i = 0; i < 300; i++) { g.strokeStyle = 'rgba(80,100,50,0.4)'; g.beginPath(); const x = Math.random() * S, y = Math.random() * S; g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 6); g.stroke(); } }, 44);
   const dirtT = canvasTex(128, (g, S) => { g.fillStyle = '#3a2e20'; g.fillRect(0, 0, S, S); speckle(g, S, 300, ['#4a3a28', '#2a2016', '#55483a'], 1, 3); });
   const barkT = canvasTex(128, (g, S) => { g.fillStyle = '#2e241c'; g.fillRect(0, 0, S, S); for (let i = 0; i < 50; i++) { g.strokeStyle = `rgba(10,6,4,${0.4 + Math.random() * 0.4})`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const x = Math.random() * S; g.moveTo(x, 0); g.lineTo(x + (Math.random() - 0.5) * 8, S); g.stroke(); } });
   const woodT = canvasTex(128, (g, S) => { g.fillStyle = '#4a3420'; g.fillRect(0, 0, S, S); for (let y = 0; y < S; y += 16) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y, S, 2); } speckle(g, S, 100, ['rgba(20,10,0,0.3)', 'rgba(110,80,50,0.25)'], 1, 3); }, 2);
@@ -206,7 +247,7 @@ export function buildForest(scene, seed = 1337) {
   box(FOREST_ORIGIN.x - W / 2 - 4, -1, FOREST_ORIGIN.z - W / 2 - 4, FOREST_ORIGIN.x + W / 2 + 4, 0, FOREST_ORIGIN.z + W / 2 + 4, groundMat);
   rows.forEach((r, y) => [...r].forEach((ch, x) => {
     // trails: cells with no tree on a straight run between places get a dirt patch
-    if (ch === '.' && TRAILS.some((tr) => tr.some((p, i) => i < tr.length - 1 && onSeg([x, y], p, tr[i + 1])))) {
+    if (ch === '.' && trails.has(`${x},${y}`)) {
       const p = new THREE.CircleGeometry(1.25 + R() * 0.3, 8);
       place(p, dirtMat, cellX(x) + (R() - 0.5) * 0.4, 0.01 + R() * 0.004, cellZ(y) + (R() - 0.5) * 0.4, -Math.PI / 2);
     }
@@ -220,7 +261,7 @@ export function buildForest(scene, seed = 1337) {
     }
   }));
   // Extra trees just outside the border (a wall of forest).
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 320; i++) {
     const side = i % 4, k = R() * W - W / 2, out = W / 2 + 1 + R() * 6;
     const [x, z] = side === 0 ? [k, -out] : side === 1 ? [k, out] : side === 2 ? [-out, k] : [out, k];
     if (side === 1 && Math.abs(FOREST_ORIGIN.x + x - cellX(EXIT[0])) < 3) continue; // keep the road clear
@@ -289,7 +330,7 @@ export function buildForest(scene, seed = 1337) {
   const spawns = [];
   for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.3; spawns.push(new THREE.Vector3(campC.x + Math.cos(a) * 2.2, 0, campC.z + Math.sin(a) * 2.2)); }
   // Trail back to the factory: a glowing doorway at the edge of the camp.
-  const hubDoor = cellPos([2, 41]);
+  const hubDoor = cellPos(HUB_DOOR);
   box(hubDoor.x - 1.1, 0, hubDoor.z - 0.15, hubDoor.x - 0.9, 2.6, hubDoor.z + 0.15, woodMat, false);
   box(hubDoor.x + 0.9, 0, hubDoor.z - 0.15, hubDoor.x + 1.1, 2.6, hubDoor.z + 0.15, woodMat, false);
   box(hubDoor.x - 1.1, 2.6, hubDoor.z - 0.15, hubDoor.x + 1.1, 2.8, hubDoor.z + 0.15, woodMat, false);
@@ -374,17 +415,11 @@ export function buildForest(scene, seed = 1337) {
   let gateOpen = 0, gateTarget = 0;
 
   // ---- Landmarks --------------------------------------------------------------------
-  const keySpots = LANDMARKS.map((l) => {
+  // (Landmarks are just for finding your way, and places it wanders to.)
+  const spots = LANDMARKS.map((l) => {
     const c = cellPos(l.at);
-    const k = R() * 6;
-    landmark(l.kind, c, k);
-    // The key lies on the ground next to the prop (on the trail side).
-    const off = new THREE.Vector3(Math.cos(k), 0, Math.sin(k)).multiplyScalar(1.7);
-    const spot = c.clone().add(off);
-    const cell = grid.cellOf(spot);
-    if (!grid.walkable(cell[0], cell[1], 0)) spot.copy(c).add(new THREE.Vector3(0, 0, 1.7));
-    spot.y = 0.55;
-    return { name: l.name, pos: spot };
+    landmark(l.kind, c, R() * 6);
+    return { name: l.name, pos: grid.center(...grid.nearestWalkable(c.clone().add(new THREE.Vector3(0, 0, CS)))) };
   });
   function landmark(kind, c, k) {
     const X = c.x, Z = c.z;
@@ -437,8 +472,10 @@ export function buildForest(scene, seed = 1337) {
   return {
     group, colliders, grid, rows,
     spawns,
-    monsterSpawn: cellPos([30, 12]),
-    keySpots,
+    monsterSpawn: grid.center(...grid.nearestWalkable(cellPos([58, 28]))),
+    spots,
+    // A key's spot: the middle of its cell, just off the ground.
+    keyPos: ([x, y]) => new THREE.Vector3(cellX(x), 0.55, cellZ(y)),
     hubDoor,
     exitPos: ex,
     cage: { pos: cc, prisonerPos: cc.clone(), outside: cellPos([HUT.door[0], HUT.door[1] + 1]) },
@@ -460,13 +497,4 @@ export function buildForest(scene, seed = 1337) {
       for (const l of leaves) l.g.rotation.y = l.sd * gateOpen * 1.6;
     },
   };
-}
-
-function onSeg([x, y], [ax, ay], [bx, by]) {
-  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 2;
-  for (let k = 0; k <= n; k++) {
-    const px = Math.round(ax + (bx - ax) * k / n), py = Math.round(ay + (by - ay) * k / n);
-    if ((x === px || x === px + 1) && (y === py || y === py + 1)) return true;
-  }
-  return false;
 }

@@ -3,8 +3,8 @@
 // exit can be reached, and the monster hears quiet/loud campers correctly.
 import assert from 'node:assert/strict';
 import { Vector3 } from '../lib/three/three.module.js';
-import { forestLayout, forestGrid, LANDMARKS, CAMP, HUT, EXIT, N } from '../src/forest/forestmap.js';
-import { Forest, pickKeys, KEYS_NEEDED, CHASE_SPEED, STALK_SPEED, hearRange, BUMP, VOICE_MAX } from '../src/forest/forest.js';
+import { forestLayout, forestGrid, LANDMARKS, CAMP, HUT, EXIT, N, pickKeyCells, rng } from '../src/forest/forestmap.js';
+import { Forest, KEYS_NEEDED, CHASE_SPEED, STALK_SPEED, hearRange, BUMP, VOICE_MAX } from '../src/forest/forest.js';
 import { micLevel } from '../src/forest/mic.js';
 import { Walker } from '../src/ai.js';
 import backrooms1 from '../src/maps/backrooms1.js';
@@ -19,7 +19,7 @@ const start = [CAMP[0] + 2, CAMP[1]];
 const field = g.field(start);
 const reach = (x, y) => Number.isFinite(field[g.idx(x, y)]) && field[g.idx(x, y)] >= 0;
 
-test('forest is the same for everyone (fixed seed) and 44 x 44', () => {
+test('forest is the same for everyone (fixed seed) and 88 x 88 (176 m)', () => {
   assert.deepEqual(forestLayout(), rows);
   assert.equal(rows.length, N);
   assert.ok(rows.every((r) => r.length === N));
@@ -29,7 +29,7 @@ test('every open cell can be reached from camp', () => {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (g.walkable(x, y)) assert.ok(reach(x, y), `cell ${x},${y}`);
 });
 
-test('a key spot next to every landmark, the cage and the exit are reachable', () => {
+test('every landmark, the cage and the exit are reachable', () => {
   for (const l of LANDMARKS) assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => reach(l.at[0] + dx, l.at[1] + dy)), l.name);
   assert.ok(reach(...HUT.cage), 'cage');
   assert.ok(reach(...HUT.door), 'hut door');
@@ -38,16 +38,24 @@ test('a key spot next to every landmark, the cage and the exit are reachable', (
 
 test('lots of trees', () => {
   const trees = rows.join('').split('T').length - 1;
-  assert.ok(trees > 200, `${trees} trees`);
+  assert.ok(trees > 900, `${trees} trees`);
 });
 
-test('pickKeys picks 3 different landmarks', () => {
-  for (let i = 0; i < 50; i++) {
-    const k = pickKeys(LANDMARKS.length);
+test('keys go on random open spots, far apart, away from camp, jail and gate', () => {
+  const seen = new Set();
+  for (let i = 0; i < 60; i++) {
+    const k = pickKeyCells(rows, rng(i + 1));
     assert.equal(k.length, KEYS_NEEDED);
-    assert.equal(new Set(k).size, KEYS_NEEDED);
-    assert.ok(k.every((x) => x >= 0 && x < LANDMARKS.length));
+    for (const [x, y] of k) {
+      assert.equal(rows[y][x], '.');
+      assert.ok(reach(x, y), `key ${x},${y} reachable`);
+      assert.ok(Math.hypot(x - CAMP[0], y - CAMP[1]) >= 12, 'not at camp');
+      assert.ok(!(x >= HUT.x0 - 2 && x <= HUT.x1 + 2 && y >= HUT.y0 - 2 && y <= HUT.y1 + 3), 'not at the jail');
+      seen.add(`${x},${y}`);
+    }
+    for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) assert.ok(Math.hypot(k[a][0] - k[b][0], k[a][1] - k[b][1]) >= 14, 'far apart');
   }
+  assert.ok(seen.size > 120, `different spots every hunt (${seen.size})`);
 });
 
 test('the freed prisoner can walk out of the cage to the exit', () => {
@@ -76,7 +84,7 @@ test('microphone loudness: room noise is silence, shouting is 1', () => {
 });
 
 test('the monster finds you only by sound', () => {
-  const ctx = { keys: [], w: { cage: { outside: new Vector3(1, 0, 1) }, keySpots: [{ pos: new Vector3(5, 0, 5) }], spawns: [new Vector3(9, 0, 9)] }, h: { sound: {} } };
+  const ctx = { keys: [], w: { cage: { outside: new Vector3(1, 0, 1) }, spots: [{ pos: new Vector3(5, 0, 5) }], spawns: [new Vector3(9, 0, 9)] }, h: { sound: {} } };
   const m = { ai: { pos: new Vector3(0, 0, 0) }, state: 'stalk', wander: null };
   const brain = (prey) => Forest.prototype.brain.call(ctx, m, 0.1, prey);
   const P = (x, spd, voice = 0, y = 1.5) => [{ id: 'a', pos: new Vector3(x, y, 0), spd, voice }];

@@ -21,7 +21,7 @@
 import * as THREE from '../../lib/three/three.module.js';
 import { Walker } from '../ai.js';
 import { makeStalker } from './stalker.js';
-import { makeKey } from './forestmap.js';
+import { makeKey, pickKeyCells } from './forestmap.js';
 
 export const CAMP_TIME = 15;      // countdown at camp before the hunt
 export const MAX_CREW = 6;
@@ -62,7 +62,7 @@ export class Forest {
     this.crew = [];
     this.dead = false;
     this.wins = parseInt(localStorage.getItem('hush.forestWins'), 10) || 0;
-    this.keys = [];               // [{ spot, mesh, taken }]
+    this.keys = [];               // [{ i, pos, mesh, taken }]
     this.monster = null;
     this.prisoner = null;
     this.timers = [];
@@ -120,8 +120,8 @@ export class Forest {
     this.send({ t: 'fo_join' });
   }
 
-  // keyIdx: which 3 landmarks hide the keys (the leader picks).
-  startHunt(keyIdx) {
+  // keyCells: where the 3 keys are, [[x, y], ...] grid cells (the leader picks).
+  startHunt(keyCells) {
     this.phase = 'run';
     this.time = 0;
     this.dead = false;
@@ -135,12 +135,13 @@ export class Forest {
     this.lastTouch = [-1, -1];
     this.h.setFog(2, 24);
     // Keys.
-    this.keys = keyIdx.map((i) => {
-      const spot = this.w.keySpots[i];
+    // No beams: the keys only glow faintly. Search the forest.
+    this.keys = keyCells.map((cell, i) => {
+      const pos = this.w.keyPos(cell);
       const mesh = makeKey();
-      mesh.position.copy(spot.pos);
+      mesh.position.copy(pos);
       this.h.scene.add(mesh);
-      return { i, spot, mesh, taken: false, beam: this.addBeam(spot.pos, 0xffd060) };
+      return { i, pos, mesh, taken: false };
     });
     // The monster (everyone draws it; the leader moves it).
     const model = makeStalker(1);
@@ -155,7 +156,7 @@ export class Forest {
     pm.addTo(this.h.scene);
     this.prisoner = { model: pm, ai: new Walker(this.w.grid, this.w.cage.prisonerPos, PRISONER_SPEED), goal: this.w.cage.prisonerPos.clone(), heading: new THREE.Vector3(0, 0, 1), state: 'caged', follow: null };
     this.prisoner.ai.heading.set(0, 0, 1);
-    this.h.hud.announce(['THE HUNT BEGINS', `Keys at: ${this.keys.map((k) => k.spot.name.replace('THE ', '')).join(', ')}`, 'Follow the golden beams. Walk slowly. Whisper.'], 6, '#ffd060');
+    this.h.hud.announce(['THE HUNT BEGINS', '3 keys are hidden somewhere in the forest', 'Look for a faint golden glow. Walk slowly. Whisper.'], 6, '#ffd060');
     this.h.sound.growl?.();
   }
 
@@ -315,12 +316,11 @@ export class Forest {
     const k = this.keys[i];
     k.taken = true;
     this.h.scene.remove(k.mesh);
-    this.removeBeam(k.beam);
     const n = this.keyCount;
     this.w.setKeysIn(n);
     const who = by === this.myId ? 'YOU FOUND A KEY' : `${(by && this.h.mp?.name?.(by)) || 'A TEAMMATE'} FOUND A KEY`;
     this.h.sound.chime();
-    this.h.hud.announce([who, `${n} of ${KEYS_NEEDED}`, n >= KEYS_NEEDED ? 'Go to the RANGER JAIL (red beam) and touch the lock' : `At ${k.spot.name}`], 3.5, '#ffd060');
+    this.h.hud.announce([who, `${n} of ${KEYS_NEEDED}`, n >= KEYS_NEEDED ? 'Go to the RANGER JAIL (red beam) and touch the lock' : `${KEYS_NEEDED - n} more to find`], 3.5, '#ffd060');
     if (n >= KEYS_NEEDED && !this.jailBeam) this.jailBeam = this.addBeam(this.w.cage.pos, 0xff4030);
   }
 
@@ -365,7 +365,7 @@ export class Forest {
     m.state = 'stalk';
     // Stalk: walk from place to place (often near the keys, the jail and the camp).
     if (!m.wander || Math.hypot(m.wander.x - m.ai.pos.x, m.wander.z - m.ai.pos.z) < 1.5) {
-      const spots = [...this.keys.filter((k) => !k.taken).map((k) => k.spot.pos), this.w.cage.outside, ...this.w.keySpots.map((s) => s.pos), ...this.w.spawns.slice(0, 1)];
+      const spots = [...this.keys.filter((k) => !k.taken).map((k) => k.pos), this.w.cage.outside, ...this.w.spots.map((s) => s.pos), ...this.w.spawns.slice(0, 1)];
       m.wander = spots[Math.floor(Math.random() * spots.length)].clone();
     }
     return { target: m.wander, speed: STALK_SPEED };
@@ -394,7 +394,7 @@ export class Forest {
       if (Math.ceil(this.campT) !== before && this.campT > 0 && this.campT < 5.5) this.h.sound.beep(this.campT < 3.5 ? 990 : 660, 0.1, 0.12);
       if (this.campT <= 0 && this.mode !== 'follower') {
         this.crew = this.mode === 'leader' ? [...this.joiners].slice(0, MAX_CREW) : [this.myId];
-        const keys = pickKeys(this.w.keySpots.length);
+        const keys = pickKeyCells(this.w.rows);
         this.send({ t: 'fo_go', crew: this.crew, keys });
         this.startHunt(keys);
         return null;
@@ -512,7 +512,7 @@ export class Forest {
     for (const k of this.keys) {
       if (k.taken) continue;
       k.mesh.rotation.y += dt * 1.5;
-      k.mesh.position.y = k.spot.pos.y + Math.sin(t * 2 + k.i) * 0.08;
+      k.mesh.position.y = k.pos.y + Math.sin(t * 2 + k.i) * 0.08;
       if (!playing) continue;
       const r = this.h.handRadius() + 0.14;
       const touched = hands.some((hd) => hd && hd.pos.distanceTo(k.mesh.position) < r) || Math.hypot(head.x - k.mesh.position.x, head.z - k.mesh.position.z) < 0.45;
@@ -559,11 +559,6 @@ export class Forest {
   }
 }
 
-export function pickKeys(n, random = Math.random) {
-  const idx = [...Array(n).keys()];
-  for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-  return idx.slice(0, KEYS_NEEDED);
-}
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function setTimer(self, delay, fn) { (self.timers ||= []).push({ t: delay, fn }); }
 function runTimers(self, dt) {
