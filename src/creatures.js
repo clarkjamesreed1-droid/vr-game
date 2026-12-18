@@ -580,51 +580,54 @@ export function makeSurvivor(ci = 0, size = 1) {
   const head = new THREE.Group();
   root.add(upper, lower, head);
 
-  const chest = new THREE.Mesh(blob(), fur);
-  chest.scale.set(0.3, 0.26, 0.25);
-  chest.position.copy(CHEST);
+  // One round body (no separate bottom), split at the waist so it can still
+  // be torn in half: the top cap is part of `upper`, the bottom cap of `lower`.
+  const BODY_C = V(0, 0.76, 0), BODY_R = V(0.29, 0.27, 0.25);
+  const split = Math.acos((0.71 - BODY_C.y) / BODY_R.y);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, split), fur);
+  chest.scale.copy(BODY_R); chest.position.copy(BODY_C);
   upper.add(chest);
-  // Pale shield-shaped chest patch: wide top tapering to a point.
-  const patch = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.03, 0.26, 6, 1), pale);
-  patch.scale.set(1, 1, 0.35);
-  patch.position.set(0, 0.82, 0.215);
-  patch.rotation.x = -0.12;
+  // Pale oval chest patch.
+  const patch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
+  patch.scale.set(0.14, 0.12, 0.05);
+  patch.position.set(0, 0.84, 0.2);
+  patch.rotation.x = -0.25;
   upper.add(patch);
   const neck = limb(fur, 0.09, 0.08, 6);
   upper.add(neck);
   const aura = makeAura(40, 0.42, 1.0, 0.35, M.crack);
   upper.add(aura);
 
-  // No legs: the body just ends in a rounded bottom (it floats on its arms).
-  const bottom = new THREE.Mesh(blob(), fur);
-  bottom.scale.set(0.25, 0.17, 0.22);
-  bottom.position.copy(HIPS);
+  // No legs: the round body just ends (it floats on its arms).
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, split, Math.PI - split), fur);
+  bottom.scale.copy(BODY_R); bottom.position.copy(BODY_C);
   lower.add(bottom);
 
-  // Head: faceted black skull with a pale skull-like face plate.
-  const skull = new THREE.Mesh(blob(), fur);
-  skull.scale.set(0.18, 0.165, 0.17);
-  const maskTop = new THREE.Mesh(blob(1), pale); // wide brow/cheek part
-  maskTop.scale.set(0.15, 0.085, 0.06);
-  maskTop.position.set(0, 0.02, 0.13);
-  const maskJaw = new THREE.Mesh(blob(1), pale); // narrower snout/jaw
-  maskJaw.scale.set(0.09, 0.07, 0.06);
-  maskJaw.position.set(0, -0.065, 0.145);
-  head.add(skull, maskTop, maskJaw);
+  // Head: a round ball with a pale round face plate and two big eyes.
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 24, 18), fur);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), pale);
+  face.scale.set(0.14, 0.13, 0.07);
+  face.position.set(0, -0.01, 0.125);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
+  muzzle.scale.set(0.085, 0.06, 0.05);
+  muzzle.position.set(0, -0.065, 0.17);
+  head.add(skull, face, muzzle);
   for (const x of [-1, 1]) {
-    // Big slanted eye holes (outer corners raised) with glowing eyes inside.
-    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), M.socket);
-    hole.scale.set(0.045, 0.03, 0.02);
-    hole.position.set(x * 0.058, 0.03, 0.182);
-    hole.rotation.set(0, x * 0.35, x * 0.45);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), M.eye);
-    eye.scale.set(0.026, 0.014, 0.01);
-    eye.position.set(x * 0.06, 0.03, 0.195);
-    eye.rotation.copy(hole.rotation);
-    // Nostril slits.
+    // Two big round glowing eyes with dark pupils.
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), M.socket);
+    hole.scale.set(0.05, 0.056, 0.02);
+    hole.position.set(x * 0.058, 0.03, 0.18);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), M.eye);
+    eye.scale.set(0.042, 0.048, 0.016);
+    eye.position.set(x * 0.058, 0.03, 0.186);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), M.socket);
+    pupil.scale.set(0.018, 0.022, 0.008);
+    pupil.position.set(x * 0.054, 0.028, 0.199);
+    head.add(pupil);
+    // Nostrils.
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), M.socket);
-    nostril.scale.set(0.006, 0.012, 0.006);
-    nostril.position.set(x * 0.018, -0.045, 0.2);
+    nostril.scale.set(0.007, 0.01, 0.006);
+    nostril.position.set(x * 0.018, -0.05, 0.218);
     // Pale round ear discs.
     const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 8), pale);
     ear.rotation.z = Math.PI / 2;
@@ -632,7 +635,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     head.add(hole, eye, nostril, ear);
   }
   const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.007, 0.01), M.socket);
-  mouth.position.set(0, -0.095, 0.2);
+  mouth.position.set(0, -0.09, 0.212);
   head.add(mouth);
   head.position.copy(HEAD);
 
@@ -661,10 +664,10 @@ export function makeSurvivor(ci = 0, size = 1) {
   const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), gore);
   headStump.rotation.x = Math.PI / 2; headStump.position.set(0, -0.15, 0); headStump.visible = false;
   head.add(headStump);
-  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), gore);
+  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), gore);
   waistTop.rotation.x = Math.PI / 2; waistTop.position.set(0, 0.71, 0); waistTop.visible = false;
   upper.add(waistTop);
-  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(0.22, 14), gore);
+  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), gore);
   waistBottom.rotation.x = -Math.PI / 2; waistBottom.position.set(0, 0.71, 0); waistBottom.visible = false;
   lower.add(waistBottom);
 
@@ -682,7 +685,7 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   const self = {
     root,
-    slots: { head, hc: V(0, 0, 0), hr: 0.17, body: upper, neck: V(0, 1.0, 0.0), sw: 0.3 },
+    slots: { head, hc: V(0, 0, 0), hr: 0.18, body: upper, neck: V(0, 1.0, 0.0), sw: 0.3 },
     radius: 0.35 * size,
     size,
     torn,
