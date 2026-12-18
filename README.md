@@ -84,3 +84,5 @@ Build 36: **ITEM SHOP** (`src/shop.js`, `src/accessories.js`). A new room off th
 Build 37: **Zipline + bigger doors.** The conveyor belt in front of the computer is gone (you can see the item shop from the hall). The doorways to the item shop and both Monster Select rooms are much wider and taller (3.6 m wide). New ZIPLINE (`src/zipline.js`) from the catwalk, next to the Monster Select door, down across the hall: grab the red bar (trigger or grip) and hold on; let go to drop (you keep your speed). The bar rolls back up by itself.
 
 Build 38: **Rounder monkeys.** Survivors have a round head with a round pale face, two big round eyes with pupils, and one round body (the separate bottom piece is gone; the body still tears in half at the waist). Colours, glowing cracks and sparkles are unchanged.
+
+Build 39: **Grey fingers.** Hands have thick, smooth, rounded grey fingers and a grey palm with a few dried blood smears. The back of the hand and the wrist stay your fur colour. Used for your own hands and for every survivor.

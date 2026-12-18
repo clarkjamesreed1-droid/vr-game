@@ -212,49 +212,80 @@ export function makeAura(count = 36, radius = 0.4, height = 1.0, base = 0.3, col
 // along +Y, open fingers point along -Y, the thumb is on the -Z side and the
 // palm faces the other hand (side = 1: right hand, palm towards -X;
 // side = -1: left hand, palm towards +X).
+// Grey skin for fingers and palms, smudged with dried blood.
+let _handSkin;
+function handSkin() {
+  if (_handSkin) return _handSkin;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#9a979d'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '60,55,60' : '220,218,224'},${Math.random() * 0.1})`; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 4, 0, Math.PI * 2); g.fill(); }
+  // A few soft, dark blood smears.
+  for (let i = 0; i < 3; i++) {
+    const x = Math.random() * 128, y = Math.random() * 128, r = 10 + Math.random() * 10;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(110,8,10,0.85)'); grad.addColorStop(0.6, 'rgba(120,12,14,0.5)'); grad.addColorStop(1, 'rgba(120,12,14,0)');
+    g.fillStyle = grad;
+    g.save(); g.translate(x, y); g.rotate(Math.random() * 3); g.scale(1, 0.45); g.translate(-x, -y);
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  _handSkin = new THREE.MeshLambertMaterial({ map: t });
+  return _handSkin;
+}
+
 export function makeMonkeyHand(scale = 1, ci = 0, side = 1) {
-  const { fur, mask: pad } = monkeyMaterials(ci);
+  const { fur } = monkeyMaterials(ci);
+  const skin = handSkin();
   const g = new THREE.Group();
   const P = (x, y, z) => V(x * side, y, z);   // mirror across the palm for the left hand
   const palmOut = P(-1, 0, 0);                 // direction the palm faces
-  const ball = (r, at, mat = fur) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat); m.position.copy(at); g.add(m); return m; };
+  const ball = (r, at, mat = skin) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), mat); m.position.copy(at); g.add(m); return m; };
+  // A smooth rounded segment between two points.
+  const capsule = (a, b, r, mat = skin) => {
+    const d = b.clone().sub(a), len = d.length();
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len), 4, 10), mat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(UP, d.divideScalar(len || 1));
+    g.add(m);
+    return m;
+  };
 
-  // Palm: a rounded slab, with a pale pad on the palm side.
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), fur);
-  palm.scale.set(0.019, 0.048, 0.04);
+  // Palm: a rounded slab, fur on the back, grey skin on the palm side.
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), fur);
+  palm.scale.set(0.02, 0.05, 0.042);
   g.add(palm);
-  const palmPad = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), pad);
-  palmPad.scale.set(0.008, 0.034, 0.029);
-  palmPad.position.copy(P(-0.013, -0.004, 0.002));
+  const palmPad = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), skin);
+  palmPad.scale.set(0.012, 0.046, 0.039);
+  palmPad.position.copy(P(-0.01, -0.003, 0.001));
   g.add(palmPad);
   // Fur cuff at the wrist.
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.027, 0.04, 9), fur);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.045, 12), fur);
   cuff.scale.set(0.75, 1, 1.1);
   cuff.position.set(0, 0.062, 0);
   g.add(cuff);
 
-  // A finger: segments that bend towards the palm at each joint.
+  // A finger: smooth grey segments that curl towards the palm.
   const digit = (base, dir, lens, r0, bend) => {
     let at = base.clone(), d = dir.clone().normalize(), r = r0;
-    ball(r * 1.02, at); // knuckle
-    lens.forEach((len, k) => {
-      d.addScaledVector(palmOut, bend).normalize();      // curl in a little
+    ball(r * 1.05, at);
+    lens.forEach((len) => {
+      d.addScaledVector(palmOut, bend).normalize();
       const to = at.clone().addScaledVector(d, len);
-      const seg = limb(fur, r, r * 0.86, 7);
-      seg.span(at, to);
-      g.add(seg);
-      r *= 0.86;
-      if (k < lens.length - 1) ball(r * 1.06, to);       // joint
-      else { ball(r * 1.05, to); ball(r * 0.85, to.clone().addScaledVector(palmOut, r * 0.5), pad); } // tip + pad
+      capsule(at, to, r);
+      r *= 0.92;
       at = to;
     });
   };
   // Index (near the thumb), middle (longest), ring.
-  digit(P(-0.002, -0.044, -0.024), V(0, -1, -0.1), [0.054, 0.041, 0.032], 0.0115, 0.18);
-  digit(P(-0.002, -0.048, 0.0), V(0, -1, 0), [0.058, 0.044, 0.034], 0.012, 0.18);
-  digit(P(-0.002, -0.044, 0.024), V(0, -1, 0.12), [0.051, 0.039, 0.03], 0.011, 0.18);
+  digit(P(-0.002, -0.044, -0.025), V(0, -1, -0.1), [0.05, 0.038, 0.03], 0.0135, 0.18);
+  digit(P(-0.002, -0.048, 0.0), V(0, -1, 0), [0.054, 0.041, 0.032], 0.014, 0.18);
+  digit(P(-0.002, -0.044, 0.025), V(0, -1, 0.12), [0.048, 0.036, 0.028], 0.013, 0.18);
   // Thumb: from the side of the palm, out and forward.
-  digit(P(-0.006, -0.004, -0.035), P(-0.35, -0.7, -0.62), [0.04, 0.034], 0.012, 0.12);
+  digit(P(-0.006, -0.004, -0.036), P(-0.35, -0.7, -0.62), [0.038, 0.032], 0.0135, 0.12);
 
   g.scale.setScalar(scale);
   return g;
