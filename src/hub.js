@@ -15,6 +15,7 @@ import { buildTerminal } from './terminal.js';
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
 export const MONSTER_ROOM = { at: new THREE.Vector3(16.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
+export const PLAY_DOOR_Z = -9;     // doorway in the right wall (the play warehouse)
 export const SHOP_DOOR_X = -5.5;   // doorway in the front wall of the hall
 export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, 14.4), rotY: 0 };
 const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
@@ -140,7 +141,10 @@ export function buildHub(scene, portalDefs) {
   box(SHOP_DOOR_X - 1.8, 3.0, HD, SHOP_DOOR_X + 1.8, HH, HD + T, wallMat);
   box(-HW - T, 0, -HD, -HW, HH, HD, wallMat);                   // left
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
-  box(HW, 0, -HD, HW + T, HH, MONSTER_DOOR_Z - 1.8, wallMat);
+  // (with a doorway to the PLAY WAREHOUSE under the catwalk, see playground.js)
+  box(HW, 0, -HD, HW + T, HH, PLAY_DOOR_Z - 1.6, wallMat);
+  box(HW, 0, PLAY_DOOR_Z + 1.6, HW + T, HH, MONSTER_DOOR_Z - 1.8, wallMat);
+  box(HW, 3.0, PLAY_DOOR_Z - 1.6, HW + T, HH, PLAY_DOOR_Z + 1.6, wallMat);
   box(HW, 0, MONSTER_DOOR_Z + 1.8, HW + T, HH, HD, wallMat);
   box(HW, 3.3, MONSTER_DOOR_Z - 1.8, HW + T, HH, MONSTER_DOOR_Z + 1.8, wallMat);
   box(-HW - T, 0, -HD - T, -TW, HH, -HD, wallMat);              // back, left of tunnel
@@ -253,6 +257,7 @@ export function buildHub(scene, portalDefs) {
   // Signs.
   plane(7, 1.75, signTex('H U S H', { bg: 'rgba(0,0,0,0)', fg: '#c03020', border: null, w: 1024, h: 256 }), 0, 6.5, HD - 0.05, Math.PI, { transparent: true });
   plane(4.5, 1.2, signTex('GAME MODES  >>>', { fg: '#ffd040' }), 0, TH + 0.9, -HD + 0.02);
+  plane(2.6, 0.38, signTex('PLAY WAREHOUSE', { bg: '#102a40', fg: '#ffe070', border: '#ffe070' }), HW - 0.02, 3.2, PLAY_DOOR_Z, -Math.PI / 2);
   plane(2.2, 0.9, signTex('DANGER\nHIGH VOLTAGE', { bg: '#d8b018', fg: '#111', border: '#111' }), HW - 0.02, 2.2, -2, -Math.PI / 2);
   plane(2.2, 0.9, signTex('SHIFT 3\nNEVER ENDED', { bg: '#2a2a2a', fg: '#c0b090' }), -HW + 0.02, 3, 6, Math.PI / 2);
   plane(2.6, 0.8, signTex('COMPUTER: FRIENDS · NAME · COLOR', { fg: '#60ff80', border: '#204020' }), 3, 2.4, HD - 0.03, Math.PI);
