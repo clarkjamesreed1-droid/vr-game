@@ -58,6 +58,7 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
   box(HW, 0, 0, HW + T, H, DEPTH, wall);
   box(-HW - T, 0, 0, -DOOR, H, 0.2, wall);                  // front, beside the door
   box(DOOR, 0, 0, HW + T, H, 0.2, wall);
+  const SHELL = group.children.length;   // walls/floor/ceiling so far; the rest is 'content'
   box(-DOOR, DOOR_H, 0, DOOR, H, 0.2, wall);
   box(-HW, 0, DEPTH - 0.02, HW, 0.15, DEPTH, trim, false);  // skirting
   // A red light and two warm lamps (few lights: cheap on the headset).
@@ -191,17 +192,28 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
   const _l = new THREE.Vector3();
   const inv = new THREE.Matrix4();
   const _heading = new THREE.Vector3(0, 0, -1);
+  // Everything but the shell goes in one group that is hidden when you're far
+  // from the room (you can only see in through the door anyway; build 58).
+  const content = new THREE.Group();
+  for (const c of group.children.slice(SHELL)) content.add(c);
+  group.add(content);
   return {
-    group, slots,
+    group, slots, content,
     // Redraw signs for this many escapes / this selected monster.
     refresh(esc, selectedId) {
       drawHeader(esc);
       for (const s of slots) drawSign(s, esc, s.skin.id === selectedId);
     },
     // hands: world positions (or null). Returns the skin a hand just pressed.
-    update(dt, hands, t) {
+    // head (world, optional): the monsters are only drawn when you are in the
+    // room or near its door (they cost a lot of draw calls; build 58).
+    update(dt, hands, t, head = null) {
       let pressed = null;
       inv.copy(toWorld).invert();
+      let near = true;
+      if (head) { _l.copy(head).applyMatrix4(inv); near = _l.z > -9 && _l.z < DEPTH + 1 && Math.abs(_l.x) < HW + 8; }
+      this.near = near;
+      content.visible = near;
       for (let i = 0; i < 2; i++) {
         const h = hands[i];
         let on = null;
@@ -213,6 +225,8 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
         lastOn[i] = !!on;
       }
       for (const s of slots) {
+        s.turn.visible = near;
+        if (!near) continue;
         s.turn.rotation.y = t * 0.4 + s.x;
         s.model.update(dt * 0.6, new THREE.Vector3(), _heading, 0);
         s.btn.position.y = BTN_Y - (lastOn.some(Boolean) && Math.abs(_l.x - s.x) < 0.2 ? 0.02 : 0);

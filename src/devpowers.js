@@ -3,12 +3,13 @@
 // your wrist. Poke its buttons with your RIGHT hand:
 //  - FLY: no gravity. Hold a GRIP button and you fly the way that hand
 //    points (both grips: faster). Let go and you hover. Walls still stop you.
-//  - PARTY (hub only, build 56): disco lights, mirror ball, music, confetti
-//    and balloons in the hall for everyone in the hub (party.js).
-//  - MONSTER (hub only): a monster appears in the hall and chases whoever is
-//    closest. If it catches you it throws you across the room (nobody dies).
-//    Everyone in the hub sees it (the maker's game runs it and sends where
-//    it is). Poke again to make it go away.
+//  - PARTY (build 56; anywhere since build 58): disco lights, mirror ball,
+//    music, confetti and balloons around you, for everyone in the same place
+//    (party.js).
+//  - MONSTER (anywhere since build 58): a monster appears in front of you and
+//    chases whoever is closest. If it catches you it throws you across the
+//    room (nobody dies). Everyone in the same place sees it (the maker's game
+//    runs it and sends where it is). Poke again to make it go away.
 import * as THREE from '../lib/three/three.module.js';
 
 export const FLY_SPEED = 7;
@@ -42,6 +43,38 @@ export function flyWant(headLocal, handLocals, grips, out = new THREE.Vector3())
   return out;
 }
 
+// Anywhere else: is a monster standing at (x, y, z) clear of the walls?
+export function clearAt(x, y, z, boxes, r = 0.35) {
+  for (const c of boxes) {
+    if (c.max.y <= y + 0.45 || c.min.y >= y + 1.6) continue;   // under its knees (floors, steps) or over its head
+    if (x > c.min.x - r && x < c.max.x + r && z > c.min.z - r && z < c.max.z + r) return false;
+  }
+  return true;
+}
+// The ground under (x, z), up to a knee-high step above y.
+export function groundAt(x, y, z, boxes) {
+  let top = -Infinity;
+  for (const c of boxes) if (x >= c.min.x && x <= c.max.x && z >= c.min.z && z <= c.max.z && c.max.y <= y + 0.45) top = Math.max(top, c.max.y);
+  return top === -Infinity ? y : top;
+}
+// One step of the chasing monster anywhere (world coords): straight at you,
+// sliding along walls. phase: walk through walls (when it has been stuck).
+export function wanderStep(pos, target, dt, boxes, phase = false, speed = MONSTER_SPEED) {
+  const d = new THREE.Vector3(target.x - pos.x, 0, target.z - pos.z);
+  const len = d.length();
+  if (len < 1e-3) return pos.clone();
+  d.multiplyScalar(Math.min(len, speed * dt) / len);
+  const tries = phase ? [[d.x, d.z]] : [[d.x, d.z], [d.x, 0], [0, d.z]];
+  for (const [dx, dz] of tries) {
+    if (Math.abs(dx) + Math.abs(dz) < 1e-6) continue;
+    const x = pos.x + dx, z = pos.z + dz;
+    if (!phase && !clearAt(x, pos.y, z, boxes)) continue;
+    const y = groundAt(x, phase ? Math.max(pos.y, target.y) : pos.y, z, boxes);
+    return new THREE.Vector3(x, y, z);
+  }
+  return pos.clone();
+}
+
 // One step of the chasing monster (hub-local x/z). Returns the new position.
 export function chaseStep(pos, target, dt, speed = MONSTER_SPEED) {
   let goal = target;
@@ -64,20 +97,20 @@ function menuMesh() {
   tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.11), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
   m.renderOrder = 20;
-  m.draw = (fly, monster, party, hubOk) => {
+  m.draw = (fly, monster, party) => {
     const g = c.getContext('2d');
     g.clearRect(0, 0, 768, 256);
     g.fillStyle = 'rgba(30,20,0,0.85)'; g.beginPath(); g.roundRect(4, 4, 760, 248, 30); g.fill();
     g.strokeStyle = '#ffc830'; g.lineWidth = 8; g.stroke();
     g.fillStyle = '#ffc830'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('\u2605 DEVELOPER \u2605', 384, 38);
-    const btn = (x, label, on, ok = true) => {
-      g.fillStyle = !ok ? '#333' : on ? '#30c050' : '#602020';
+    const btn = (x, label, on) => {
+      g.fillStyle = on ? '#30c050' : '#602020';
       g.beginPath(); g.roundRect(x - 110, 80, 220, 150, 24); g.fill();
-      g.fillStyle = ok ? '#fff' : '#777'; g.font = 'bold 44px sans-serif'; g.fillText(label, x, 135);
-      g.font = 'bold 30px sans-serif'; g.fillText(!ok ? 'hub only' : on ? 'ON' : 'OFF', x, 190);
+      g.fillStyle = '#fff'; g.font = 'bold 44px sans-serif'; g.fillText(label, x, 135);
+      g.font = 'bold 30px sans-serif'; g.fillText(on ? 'ON' : 'OFF', x, 190);
     };
-    btn(128, 'FLY', fly); btn(384, 'MONSTER', monster, hubOk); btn(640, 'PARTY', party, hubOk);
+    btn(128, 'FLY', fly); btn(384, 'MONSTER', monster); btn(640, 'PARTY', party);
     tex.needsUpdate = true;
   };
   return m;
@@ -93,21 +126,28 @@ export function buildDevPowers(opts) {
   const btnL = new THREE.Vector3(-0.11, -0.01, 0), btnR = new THREE.Vector3(0, -0.01, 0), btnP = new THREE.Vector3(0.11, -0.01, 0);
   const _c = new THREE.Vector3();
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
-  // The monster (ours, or one another player's game sends).
-  let mon = null; // { model, pos (hub-local), shown (world), yaw, target, pause, sendT, lastMsg, mine }
+  // The monster (ours, or one another player's game sends). pos is in world
+  // coords; place is the game state it lives in ('hub', 'hotel', 'round' ...).
+  let mon = null; // { model, pos, shown, yaw, pause, sendT, lastMsg, mine, moving, place, stuck, phase }
 
   function removeMonster(send = true) {
     if (!mon) return;
     mon.model.removeFrom(scene);
-    if (mon.mine && send) opts.send?.({ t: 'hf', k: 'dm', off: 1 });
+    if (mon.mine && send) opts.send?.({ t: 'dm', off: 1 });
     mon = null;
     state.monster = false;
   }
-  function spawnMonster(at) {
-    removeMonster(false);
-    mon = { model: opts.makeMonster(), pos: at.clone(), shown: new THREE.Vector3(O.x + at.x, O.y, O.z + at.z), yaw: 0, target: null, pause: 1.5, sendT: 0, lastMsg: 0, mine: true, moving: false };
-    mon.model.addTo(scene);
+  function makeMon(at, place, mine) {
+    const m = { model: opts.makeMonster(), pos: at.clone(), shown: at.clone(), yaw: 0, pause: mine ? 1.5 : 0, sendT: 0, lastMsg: 0, mine, moving: false, place, stuck: 0, phase: 0 };
+    m.model.addTo(scene);
     sound.growl();
+    return m;
+  }
+  // at: world point on the ground (hub-local x/z also accepted for old callers when place is 'hub' and at.y is 0)
+  function spawnMonster(at, place = 'hub') {
+    removeMonster(false);
+    const w = place === 'hub' && Math.abs(at.x) < 60 && Math.abs(at.z) < 60 ? new THREE.Vector3(O.x + at.x, O.y, O.z + at.z) : at.clone();
+    mon = makeMon(w, place, true);
     state.monster = true;
   }
 
@@ -116,21 +156,25 @@ export function buildDevPowers(opts) {
     get monster() { return mon; },
     removeMonster, spawnMonster,
 
-    // s: { dt, t, isDev, inHub, left, right (world hand pos | null), head (world), myId,
-    //      players: [{ id, head (world) }] (everyone in the hub, you included) }
-    // Returns { toggled: 'fly' | 'monster' | null }.
+    // s: { dt, t, isDev, place (game state), boxes (colliders here), left, right (world hand pos | null), head (world),
+    //      players: [{ id, head (world) }] (everyone in the same place, you included) }
+    // Returns { toggled: 'fly' | 'monster' | 'party' | null, caught }.
     update(s) {
       const out = { toggled: null };
+      const place = s.place ?? (s.inHub ? 'hub' : 'other');
+      const boxes = s.boxes || [];
       state.cool = Math.max(0, state.cool - s.dt);
-      if (!s.inHub && mon) removeMonster();
+      if (mon && mon.place !== place) removeMonster();
       // The wrist menu.
-      const show = s.isDev && s.left && s.head && s.left.distanceTo(s.head) < 0.65 && s.left.y > s.head.y - 0.45;
+      const k = s.scale || 1;   // bigger body (monster): longer reach
+      const show = s.isDev && s.left && s.head && s.left.distanceTo(s.head) < 0.65 * k && s.left.y > s.head.y - 0.45 * k;
       menu.visible = !!show;
       if (show) {
-        menu.position.copy(s.left).add(_a.set(0, 0.13, 0));
+        // above the wrist display (timers etc. sit right on the wrist)
+        menu.position.copy(s.left).add(_a.set(0, 0.24, 0));
         menu.lookAt(s.head);
-        const key = `${state.fly}|${state.monster}|${s.party}|${s.inHub}`;
-        if (key !== state.drawn) { state.drawn = key; menu.draw(state.fly, state.monster, !!s.party, s.inHub); }
+        const key = `${state.fly}|${state.monster}|${s.party}`;
+        if (key !== state.drawn) { state.drawn = key; menu.draw(state.fly, state.monster, !!s.party); }
         if (s.right) {
           menu.updateMatrixWorld();
           const dL = s.right.distanceTo(_a.copy(btnL).applyMatrix4(menu.matrixWorld));
@@ -139,18 +183,23 @@ export function buildDevPowers(opts) {
           if (Math.min(dL, dR, dP) > 0.07) state.armed = true;
           if (state.armed && state.cool <= 0) {
             if (dL < 0.05) { state.fly = !state.fly; out.toggled = 'fly'; }
-            else if (dR < 0.05 && s.inHub) {
+            else if (dR < 0.05) {
               if (state.monster) removeMonster();
               else {
-                // Appear a few metres in front of you (inside the hub).
-                const l = new THREE.Vector3(s.head.x - O.x, 0, s.head.z - O.z);
+                // Appear a few metres in front of you (if there's room; else right here).
                 const f = new THREE.Vector3(s.head.x - s.left.x, 0, s.head.z - s.left.z).normalize().multiplyScalar(-4);
-                const at = l.clone().add(f);
-                spawnMonster(inAreas(at.x, at.z) ? at : l);
+                const feet = new THREE.Vector3(s.head.x, groundAt(s.head.x, s.head.y - 0.4, s.head.z, boxes), s.head.z);
+                let at = feet.clone().add(f);
+                if (place === 'hub') { if (!inAreas(at.x - O.x, at.z - O.z)) at = feet; }
+                else if (!clearAt(at.x, feet.y, at.z, boxes)) at = feet;
+                at.y = groundAt(at.x, feet.y, at.z, boxes);
+                removeMonster(false);
+                mon = makeMon(at, place, true);
+                state.monster = true;
               }
               out.toggled = 'monster';
             }
-            else if (dP < 0.05 && s.inHub) out.toggled = 'party';
+            else if (dP < 0.05) out.toggled = 'party';
             if (out.toggled) { state.cool = 0.6; state.armed = false; state.drawn = ''; sound.beep(out.toggled === 'fly' ? 880 : out.toggled === 'party' ? 660 : 440, 0.1, 0.1, 'triangle'); }
           }
         }
@@ -160,48 +209,54 @@ export function buildDevPowers(opts) {
         mon.pause = Math.max(0, mon.pause - s.dt);
         let best = null, bd = 1e9;
         for (const p of s.players) {
-          const lx = p.head.x - O.x, lz = p.head.z - O.z;
-          if (!inAreas(lx, lz)) continue;
-          const d = Math.hypot(lx - mon.pos.x, lz - mon.pos.z);
-          if (d < bd) { bd = d; best = { id: p.id, x: lx, z: lz, y: p.head.y - O.y }; }
+          if (place === 'hub' && !inAreas(p.head.x - O.x, p.head.z - O.z)) continue;
+          const d = Math.hypot(p.head.x - mon.pos.x, p.head.z - mon.pos.z);
+          if (d < bd) { bd = d; best = p.head; }
         }
         mon.moving = false;
         if (best && mon.pause <= 0) {
-          if (bd < CATCH_DIST && best.y < 3.2) { mon.pause = 2.5; sound.growl(); }
+          if (bd < CATCH_DIST && best.y - mon.pos.y < 3.2) { mon.pause = 2.5; sound.growl(); }
           else {
-            const next = chaseStep(mon.pos, new THREE.Vector3(best.x, 0, best.z), s.dt);
+            let next;
+            if (place === 'hub') {
+              const l = chaseStep(new THREE.Vector3(mon.pos.x - O.x, 0, mon.pos.z - O.z), new THREE.Vector3(best.x - O.x, 0, best.z - O.z), s.dt);
+              next = new THREE.Vector3(O.x + l.x, O.y, O.z + l.z);
+            } else {
+              const tgt = new THREE.Vector3(best.x, best.y - 0.8, best.z);
+              next = wanderStep(mon.pos, tgt, s.dt, boxes, mon.phase > 0);
+              // Stuck behind a wall for a while: it walks through walls for a moment.
+              const moved = Math.hypot(next.x - mon.pos.x, next.z - mon.pos.z);
+              mon.phase = Math.max(0, mon.phase - s.dt);
+              if (moved < MONSTER_SPEED * s.dt * 0.3) { mon.stuck += s.dt; if (mon.stuck > 1.5) { mon.phase = 1.2; mon.stuck = 0; } } else mon.stuck = 0;
+            }
             if (next.distanceToSquared(mon.pos) > 1e-8) mon.yaw = Math.atan2(next.x - mon.pos.x, next.z - mon.pos.z);
-            mon.moving = next.distanceTo(mon.pos) > 1e-4;
+            mon.moving = Math.hypot(next.x - mon.pos.x, next.z - mon.pos.z) > 1e-4;
             mon.pos.copy(next);
           }
         }
         mon.sendT -= s.dt;
-        if (mon.sendT <= 0) { mon.sendT = 0.1; opts.send?.({ t: 'hf', k: 'dm', p: [+mon.pos.x.toFixed(2), +mon.pos.z.toFixed(2)], y: +mon.yaw.toFixed(2), m: mon.moving ? 1 : 0 }); }
+        if (mon.sendT <= 0) { mon.sendT = 0.1; opts.send?.({ t: 'dm', pl: place, p: [+mon.pos.x.toFixed(2), +mon.pos.y.toFixed(2), +mon.pos.z.toFixed(2)], y: +mon.yaw.toFixed(2), m: mon.moving ? 1 : 0 }); }
       } else if (mon && s.t - mon.lastMsg > 3) removeMonster(false); // the maker's monster stopped coming
       // Draw it (smoothed) and see if it got you.
       let caught = false;
       if (mon) {
-        const target = _a.set(O.x + mon.pos.x, O.y, O.z + mon.pos.z);
-        mon.shown.lerp(target, 1 - Math.exp(-s.dt * 12));
+        mon.shown.lerp(mon.pos, 1 - Math.exp(-s.dt * 12));
         const fwd = _b.set(Math.sin(mon.yaw), 0, Math.cos(mon.yaw));
-        mon.model.update(s.dt, mon.shown, fwd, mon.moving);
-        if (s.head && Math.hypot(s.head.x - mon.shown.x, s.head.z - mon.shown.z) < CATCH_DIST && s.head.y - O.y < 3.2) caught = true;
+        mon.model.update(s.dt, mon.shown, fwd, mon.moving ? MONSTER_SPEED : 0);
+        if (s.head && Math.hypot(s.head.x - mon.shown.x, s.head.z - mon.shown.z) < CATCH_DIST && s.head.y - mon.shown.y < 3.2 && s.head.y - mon.shown.y > -1) caught = true;
       }
       out.caught = caught;
       return out;
     },
 
-    // Another player's game sent where its monster is.
-    onMessage(m, t) {
+    // Another player's game sent where its monster is ({ t:'dm', pl, p:[x,y,z], y, m } or { off }).
+    onMessage(m, t, place) {
       if (m.off) { if (mon && !mon.mine) removeMonster(false); return; }
-      if (!Array.isArray(m.p)) return;
+      if (!Array.isArray(m.p) || m.p.length < 3 || m.pl !== place) return;
       if (mon?.mine) return; // ours wins
-      if (!mon) {
-        mon = { model: opts.makeMonster(), pos: new THREE.Vector3(m.p[0], 0, m.p[1]), shown: new THREE.Vector3(O.x + m.p[0], O.y, O.z + m.p[1]), yaw: 0, mine: false, lastMsg: t, moving: false };
-        mon.model.addTo(scene);
-        sound.growl();
-      }
-      mon.pos.set(+m.p[0] || 0, 0, +m.p[1] || 0); mon.yaw = +m.y || 0; mon.moving = !!m.m; mon.lastMsg = t;
+      const at = new THREE.Vector3(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0);
+      if (!mon) mon = makeMon(at, place, false);
+      mon.pos.copy(at); mon.yaw = +m.y || 0; mon.moving = !!m.m; mon.lastMsg = t;
     },
   };
 }

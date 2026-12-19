@@ -4,6 +4,7 @@
 // Glossy Phong materials with painted canvas textures (veins, fibres,
 // mottling) and lumpy, uneven shapes so they look like real wet tissue.
 import * as THREE from '../lib/three/three.module.js';
+import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -346,6 +347,10 @@ export function ribsAndSpine(radius = 0.2) {
 // Since build 54 it is a chain of vertebrae, each hung from the one above,
 // so it curls back a little and swings like a tail. The last link is in
 // userData.tip (blood drips from there).
+// The spine's one material (colours come from each part's vertex colours).
+const BONE_C = new THREE.Color(0xd8ccb0), DISC_C = new THREE.Color(0xc8ccc4), CORD_C = new THREE.Color(0x8a1a1a);
+let SPINE_M = null;
+const spineMat = () => (SPINE_M ||= new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x444444, shininess: 40 }));
 export function hangingSpine(n = 20, size = 1) {
   const m = organMats();
   const g = new THREE.Group();
@@ -357,21 +362,27 @@ export function hangingSpine(n = 20, size = 1) {
     seg.position.y = k ? -STEP : 0;
     parent.add(seg); segs.push(seg); parent = seg;
     const w0 = 1 - k / (n * 1.6); // vertebrae get a bit smaller towards the end
-    const v = new THREE.Mesh(new THREE.CylinderGeometry(0.019 * w0, 0.02 * w0, 0.024, 9), m.bone);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.016 * w0, 0.016 * w0, 0.008, 9), m.cartilage);
-    disc.position.y = -0.017;
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.03 * w0), m.bone);
-    fin.position.z = -0.025 * w0;
-    for (const s of [-1, 1]) { // little side wings of each vertebra
-      const w = new THREE.Mesh(new THREE.BoxGeometry(0.02 * w0, 0.008, 0.01), m.bone);
-      w.position.set(s * 0.022 * w0, 0, -0.008); seg.add(w);
-    }
-    // a piece of spinal cord down the back of each one
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, STEP, 6), m.flesh);
-    cord.position.set(0, -STEP / 2, -0.012);
+    // One mesh per vertebra (bone, the disc under it, side wings, back fin and
+    // a piece of spinal cord, coloured per part): far fewer draw calls (build 58).
+    const parts = [
+      [new THREE.CylinderGeometry(0.019 * w0, 0.02 * w0, 0.024, 9), BONE_C, 0, 0, 0],
+      [new THREE.CylinderGeometry(0.016 * w0, 0.016 * w0, 0.008, 9), DISC_C, 0, -0.017, 0],
+      [new THREE.BoxGeometry(0.008, 0.016, 0.03 * w0), BONE_C, 0, 0, -0.025 * w0],
+      [new THREE.BoxGeometry(0.02 * w0, 0.008, 0.01), BONE_C, -0.022 * w0, 0, -0.008],
+      [new THREE.BoxGeometry(0.02 * w0, 0.008, 0.01), BONE_C, 0.022 * w0, 0, -0.008],
+      [new THREE.CylinderGeometry(0.006, 0.006, STEP, 6), CORD_C, 0, -STEP / 2, -0.012],
+    ].map(([geo, c, x, y, z]) => {
+      geo = geo.toNonIndexed(); geo.translate(x, y, z);
+      const n3 = geo.attributes.position.count, col = new Float32Array(n3 * 3);
+      for (let i = 0; i < n3; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return geo;
+    });
+    const v = new THREE.Mesh(mergeGeometries(parts), spineMat());
+    parts.forEach((g2) => g2.dispose());
     // bloody bits stuck on here and there
     if (k % 4 === 2) { const b = lumpy(m.flesh, 0.012, 0.02, 0.012, 0.3); b.position.set((Math.random() - 0.5) * 0.03, 0, 0.012); seg.add(b); }
-    seg.add(v, disc, fin, cord);
+    seg.add(v);
   }
   // a torn, frayed end with the cord hanging out
   const tip = new THREE.Group(); tip.position.y = -STEP; parent.add(tip);

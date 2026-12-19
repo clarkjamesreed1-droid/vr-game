@@ -142,6 +142,7 @@ export function buildHubFun(group, O, colliders, { sound, pulse, scene, send = n
   // ---- Furnace burst ---------------------------------------------------------------------
   const burst = new THREE.PointLight(0xff7020, 0, 14, 1.5);
   burst.position.set(FURNACE.x + 0.8, FURNACE.y + 0.3, FURNACE.z);
+  burst.visible = false; // only while the fire bursts (build 58: an off light still costs)
   group.add(burst);
   const flames = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
   flames.rotation.z = -Math.PI / 2;
@@ -318,9 +319,10 @@ export function buildHubFun(group, O, colliders, { sound, pulse, scene, send = n
         burstT += dt;
         const k = Math.max(0, 1 - burstT / 1.2);
         burst.intensity = 25 * k * (0.7 + Math.random() * 0.3);
+        burst.visible = true;
         flames.material.opacity = 0.85 * k;
         flames.scale.set(1 + burstT, 1 + burstT * 1.5, 1 + burstT);
-        if (burstT > 1.2) burstT = -1;
+        if (burstT > 1.2) { burstT = -1; burst.visible = false; burst.intensity = 0; }
       }
     },
   };

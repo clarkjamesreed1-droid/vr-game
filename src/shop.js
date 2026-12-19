@@ -56,6 +56,7 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   box(-HW - T, 0, 0, -DOOR, H, 0.2, wall);
   box(DOOR, 0, 0, HW + T, H, 0.2, wall);
   box(-DOOR, DOOR_H, 0, DOOR, H, 0.2, wall);
+  const SHELL = group.children.length;   // walls/floor/ceiling so far; the rest is 'content'
   // Gold frame around the mirror; invisible glass you can't walk through.
   box(-MIRROR_W - 0.12, MIRROR_Y0 - 0.1, D - 0.06, -MIRROR_W, MIRROR_Y1 + 0.12, D, trim, false);
   box(MIRROR_W, MIRROR_Y0 - 0.1, D - 0.06, MIRROR_W + 0.12, MIRROR_Y1 + 0.12, D, trim, false);
@@ -189,8 +190,13 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   const toLocal = (w, out) => out.copy(w).applyMatrix4(inv);
   const reflect = (v) => v.set(v.x, v.y, 2 * D - v.z);
 
+  // Everything but the shell goes in one group that is hidden when you're far
+  // from the shop (you can only see in through the door anyway; build 58).
+  const content = new THREE.Group();
+  for (const c of group.children.slice(SHELL)) content.add(c);
+  group.add(content);
   return {
-    group,
+    group, content,
     refresh() {
       drawHeader();
       const w = wearing();
@@ -205,7 +211,12 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
       inv.copy(toWorld).invert();
       let ev = null;
       const inside = this.contains(me.head);
-      for (const d of displays) d.down = false;
+      // Mannequins are only drawn when you are in the shop or near its door (build 58).
+      toLocal(me.head, _l);
+      const near = inside || (_l.z > -9 && Math.abs(_l.x) < HW + 8);
+      this.near = near;
+      content.visible = near;
+      for (const d of displays) { d.down = false; d.man.visible = near; }
       for (let i = 0; i < 2; i++) {
         const h = me.hands[i];
         let on = null, touch = null;

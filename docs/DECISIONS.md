@@ -203,3 +203,15 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Falling below y -4 in the lab (should never happen) puts you back in the office.
 - Score: `GAMES.lab` (low is better, m:ss). The board now has 5 columns (headings 25 px). The online rules need `hush_lab` (and `hush_cannon`) in their list.
 
+## Build 58
+
+- Free cannon (`src/hubcannon.js`): pivot hub-local (8, 1.3, -0.5), pad (8, 2.0) r 0.7, in the open middle of the hall. `freeAim`: yaw = any (atan2 of the look), pitch 0.05..1.25; 14 m/s. Reuses `barrelDir` and the same seat/hold/launch flow as the monkey cannon (main runs both in one loop). No target or score; a flight ends on landing or after 6 s. Idle, the barrel slowly turns round.
+- Hub lag: measured with renderer.info (exposed on `__hush.renderer`). Before: 19 lights, up to 1369 draw calls (looking toward the warehouse). After: 5-9 lights, ~150 draw calls there. How:
+  - `hangingSpine`: one merged mesh per vertebra (bone, disc, wings, fin, cord with vertex colours, one shared Phong material) instead of 6.
+  - Monster room and shop: everything but the walls/floor/ceiling is moved into a `content` group, shown only within ~9 m in front of the door or inside (`room.near`); models aren't animated while hidden.
+  - `updateZoneLights`: warehouse + cannon hall lights (hub-local x > 16.3) only on while the head is at x > 11; shop / monster room lights only when near. Warehouse heads are hidden from the hall (x < 11) unless held or out in the hall.
+  - Lights that are off are hidden too (scare light, furnace burst, range gun flash): three.js counts every visible light in every lit shader, even at intensity 0.
+- Hotel movement: on entering, loco.cfg gets moveBoost 0.8, jumpMultiplier 1.0, maxJumpSpeed 5.5 (restored on leaving).
+- Dev powers anywhere: devpowers monster is now in world coords with a `place` (the game state). Hub: the old area-based `chaseStep`. Elsewhere: `wanderStep` (straight at the closest player in the same place, slides along walls via `clearAt` against loco.boxes, steps up knee-high ledges via `groundAt`, and walks through walls for 1.2 s after being stuck 1.5 s). Messages `{t:'dm', pl, p:[x,y,z], y, m}` / `{t:'dm', off}`, only taken from players in the same state. Catch knockback outside the hub is mostly upward (so it can't throw you out of an exit). The wrist check scales with body size (monster rounds) and the menu sits 0.24 m above the wrist (above the wrist HUD).
+- Party anywhere: party root is in the scene at an anchor. Hub: the hall as before. Elsewhere: a 16 m square around the maker's feet, with the ceiling measured above them (`ceilingAbove`, capped 2.4..8.6); the ball hangs below it (`ballHeights`). Messages `{t:'party', on, pl, a, top}`; switching place turns it off.
+

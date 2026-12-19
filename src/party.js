@@ -1,5 +1,7 @@
 // HUSH: PARTY MODE (build 56), a developer power. The maker pokes PARTY on
-// the wrist menu and the hub's hall becomes a disco for everyone in the hub:
+// the wrist menu and the hub's hall becomes a disco for everyone in the hub
+// (since build 58 it works anywhere: in other places the disco is set up
+// around the maker, under the ceiling there, for everyone in that place):
 // coloured lights sweep around, a spinning mirror ball comes down from the
 // ceiling with beams of light, party music plays (made in the game, see
 // audio.js), confetti rains down and balloons float around (punch them!).
@@ -9,14 +11,22 @@ import * as THREE from '../lib/three/three.module.js';
 
 const CONFETTI = 360, BALLOONS = 10;
 const HALL = { x0: -15.5, x1: 15.5, z0: -13.5, z1: 13.5, top: 8.6 };
-const BALL_UP = 8.4, BALL_DOWN = 6.2;
+// Where the party is: the hub hall, or a 16 m square around a point elsewhere.
+export function partyArea(place, top) {
+  if (place === 'hub') return { ...HALL };
+  const t = Math.max(2.4, Math.min(8.6, top || 8.6));
+  return { x0: -8, x1: 8, z0: -8, z1: 8, top: t };
+}
+export const ballHeights = (top) => ({ up: top - 0.2, down: Math.max(Math.min(top - 0.2, 2.3), top - 2.4) });
 const COLORS = [0xff3060, 0x30d0ff, 0xffe040, 0x70ff60, 0xc060ff, 0xff9020];
 
 export function buildParty(group, O, { scene, sound }) {
   const root = new THREE.Group();
   root.visible = false;
-  group.add(root);
-  const W = (x, y, z) => new THREE.Vector3(O.x + x, O.y + y, O.z + z);
+  scene.add(root);
+  const A = new THREE.Vector3().copy(O);   // the party's middle, on the floor (world)
+  let AREA = { ...HALL }, BALL_UP = 8.4, BALL_DOWN = 6.2;
+  const W = (x, y, z) => new THREE.Vector3(A.x + x, A.y + y, A.z + z);
 
   // Mirror ball on a chain, with light beams.
   const ballG = new THREE.Group(); ballG.position.set(0, BALL_UP, 0); root.add(ballG);
@@ -54,15 +64,30 @@ export function buildParty(group, O, { scene, sound }) {
     const str = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.9, 3), new THREE.MeshBasicMaterial({ color: 0xeeeeee })); str.position.y = -0.85; g.add(str);
     g.visible = false;
     scene.add(g);
-    const home = W(-9 + (i % 5) * 4.5, 1.6 + Math.random() * 1.5, -6 + Math.floor(i / 5) * 8);
-    balloons.push({ g, pos: home.clone(), vel: new THREE.Vector3(), r: 0.3, bob: Math.random() * 6 });
+    balloons.push({ g, pos: new THREE.Vector3(), vel: new THREE.Vector3(), r: 0.3, bob: Math.random() * 6, i });
   }
 
-  const st = { on: false, mine: false, lastMsg: 0, sendT: 0, drop: 0 };
+  const st = { on: false, mine: false, lastMsg: 0, sendT: 0, drop: 0, place: 'hub', top: 8.6 };
+  // Set the party up in a place (hub: the hall; elsewhere: around 'at').
+  function placeAt(place, at, top) {
+    AREA = partyArea(place, top);
+    A.copy(place === 'hub' ? O : at);
+    const b = ballHeights(AREA.top); BALL_UP = b.up; BALL_DOWN = b.down;
+    st.place = place; st.top = AREA.top;
+    root.position.copy(A);
+    beams.scale.setScalar(Math.min(1, AREA.top / 8.6) * 0.6 + 0.4);
+    for (const c of bits) c.p.set(AREA.x0 + Math.random() * (AREA.x1 - AREA.x0), Math.random() * AREA.top, AREA.z0 + Math.random() * (AREA.z1 - AREA.z0));
+    const sx = (AREA.x1 - AREA.x0) * 0.6, sz = (AREA.z1 - AREA.z0) * 0.6;
+    for (const b of balloons) { b.pos.copy(W(-sx / 2 + (b.i % 5) * sx / 4, Math.min(AREA.top - 0.5, 1.2 + Math.random() * 1.5), -sz / 4 + Math.floor(b.i / 5) * sz / 2)); b.vel.set(0, 0, 0); }
+  }
+  placeAt('hub', O, 8.6);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), _v = new THREE.Vector3();
   const prevHand = [null, null];
 
-  function setOn(on, mine = false) {
+  // where: { place, at (world floor point), top } (omit for the hub hall)
+  function setOn(on, mine = false, where = null) {
+    if (on && where && (where.place !== st.place || (where.place !== 'hub' && where.at && where.at.distanceTo(A) > 0.5))) placeAt(where.place, where.at, where.top);
+    else if (on && !where && st.place !== 'hub') placeAt('hub', O, 8.6);
     if (on === st.on) { if (on && mine) st.mine = true; return; }
     st.on = on; st.mine = on && mine;
     root.visible = on;
@@ -74,15 +99,25 @@ export function buildParty(group, O, { scene, sound }) {
   return {
     st, balloons, beams, ball: ballG,
     get on() { return st.on; },
+    get place() { return st.place; },
+    get middle() { return A; },
     setOn,
-    // The maker's game sent party on/off.
-    onMessage(m, t) { if (m.on) { setOn(true, false); st.lastMsg = t; } else if (!st.mine) setOn(false); },
+    // The maker's game sent party on/off ({ t:'party', on, pl, a:[x,y,z], top }).
+    onMessage(m, t, place) {
+      if (m.on) {
+        if (m.pl !== place) return;
+        if (st.on && st.mine) return;   // ours wins
+        const at = Array.isArray(m.a) ? new THREE.Vector3(+m.a[0] || 0, +m.a[1] || 0, +m.a[2] || 0) : O.clone();
+        setOn(true, false, { place: m.pl, at, top: +m.top || 8.6 }); st.lastMsg = t;
+      } else if (!st.mine) setOn(false);
+    },
 
-    // s: { dt, t, inHub, hands: [world pos | null], send(msg) }
+    // s: { dt, t, place (game state now), hands: [world pos | null], send(msg) }
     update(s) {
-      if (st.on && !s.inHub) { setOn(false); return; }
+      const place = s.place ?? (s.inHub ? 'hub' : 'other');
+      if (st.on && place !== st.place) { if (st.mine) s.send?.({ t: 'party', on: 0 }); setOn(false); return; }
       if (st.on && !st.mine && s.t - st.lastMsg > 6) setOn(false);
-      if (st.mine && st.on) { st.sendT -= s.dt; if (st.sendT <= 0) { st.sendT = 2; s.send?.({ t: 'hf', k: 'party', on: 1 }); } }
+      if (st.mine && st.on) { st.sendT -= s.dt; if (st.sendT <= 0) { st.sendT = 2; s.send?.({ t: 'party', on: 1, pl: st.place, a: [+A.x.toFixed(2), +A.y.toFixed(2), +A.z.toFixed(2)], top: +st.top.toFixed(2) }); } }
       if (!st.on) return;
       const t = s.t;
       st.drop = Math.min(1, st.drop + s.dt / 3);
@@ -90,7 +125,7 @@ export function buildParty(group, O, { scene, sound }) {
       ball.rotation.y += s.dt * 0.8; beams.rotation.y += s.dt * 0.8;
       lights.forEach((l, i) => {
         const a = t * (0.7 + i * 0.3) + i * Math.PI;
-        l.position.copy(W(Math.cos(a) * 9, 4.5, Math.sin(a) * 8));
+        l.position.copy(W(Math.cos(a) * (AREA.x1 - AREA.x0) * 0.29, Math.min(4.5, AREA.top - 0.4), Math.sin(a) * (AREA.z1 - AREA.z0) * 0.29));
         l.color.setHex(COLORS[(Math.floor(t * 2) + i * 3) % COLORS.length]);
         l.intensity = 6;
       });
@@ -99,7 +134,7 @@ export function buildParty(group, O, { scene, sound }) {
         const c = bits[i];
         c.p.y -= c.fall * s.dt;
         c.p.x += Math.sin(t * 1.5 + c.sway) * 0.3 * s.dt;
-        if (c.p.y < 0.02) { c.p.y = HALL.top; }
+        if (c.p.y < 0.02) { c.p.y = AREA.top; }
         c.r.x += c.spin * s.dt; c.r.y += c.spin * 0.7 * s.dt;
         m4.compose(c.p, q.setFromEuler(c.r), one);
         conf.setMatrixAt(i, m4);
@@ -124,11 +159,11 @@ export function buildParty(group, O, { scene, sound }) {
         b.vel.y += (Math.sin(t * 0.8 + b.bob) * 0.15 + 0.05) * s.dt;
         b.vel.multiplyScalar(Math.exp(-s.dt * 0.9));
         b.pos.addScaledVector(b.vel, s.dt);
-        const l = _v.copy(b.pos).sub(O);
-        if (l.y < 0.9) { b.pos.y = O.y + 0.9; b.vel.y = Math.abs(b.vel.y) * 0.6; }
-        if (l.y > HALL.top - 0.4) { b.pos.y = O.y + HALL.top - 0.4; b.vel.y = -Math.abs(b.vel.y) * 0.6; }
-        if (l.x < HALL.x0 || l.x > HALL.x1) { b.pos.x = O.x + THREE.MathUtils.clamp(l.x, HALL.x0, HALL.x1); b.vel.x *= -0.6; }
-        if (l.z < HALL.z0 || l.z > HALL.z1) { b.pos.z = O.z + THREE.MathUtils.clamp(l.z, HALL.z0, HALL.z1); b.vel.z *= -0.6; }
+        const l = _v.copy(b.pos).sub(A);
+        if (l.y < 0.9) { b.pos.y = A.y + 0.9; b.vel.y = Math.abs(b.vel.y) * 0.6; }
+        if (l.y > AREA.top - 0.4) { b.pos.y = A.y + AREA.top - 0.4; b.vel.y = -Math.abs(b.vel.y) * 0.6; }
+        if (l.x < AREA.x0 || l.x > AREA.x1) { b.pos.x = A.x + THREE.MathUtils.clamp(l.x, AREA.x0, AREA.x1); b.vel.x *= -0.6; }
+        if (l.z < AREA.z0 || l.z > AREA.z1) { b.pos.z = A.z + THREE.MathUtils.clamp(l.z, AREA.z0, AREA.z1); b.vel.z *= -0.6; }
         b.g.position.copy(b.pos);
         b.g.rotation.z = Math.sin(t + b.bob) * 0.12;
       }

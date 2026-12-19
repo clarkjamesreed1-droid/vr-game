@@ -475,7 +475,7 @@ export function buildPlayground(group, O, colliders, opts) {
       if (gun.hand >= 0 && !inBox(RANGE_STAND, lh.x, lh.z, 0.3)) gunToRack();
       gun.flash = Math.max(0, gun.flash - dt); gun.kick = Math.max(0, gun.kick - dt * 6); gun.pumpT = Math.max(0, gun.pumpT - dt * 4);
       const u = gun.model.userData;
-      u.flash.visible = gun.flash > 0.03; u.light.intensity = gun.flash > 0 ? 6 * gun.flash / 0.08 : 0;
+      u.flash.visible = gun.flash > 0.03; u.light.intensity = gun.flash > 0 ? 6 * gun.flash / 0.08 : 0; u.light.visible = gun.flash > 0;
       u.pump.position.z = -0.28 + Math.sin(gun.pumpT * Math.PI) * 0.09;
 
       // Heads fly, rest, roll home.
