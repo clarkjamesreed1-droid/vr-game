@@ -246,20 +246,62 @@ const BUILD = {
   },
 };
 Object.assign(BUILD, EXTRA_BUILD);
+
+// ---- The CREATOR cone (build 63) --------------------------------------------
+// Only the game's maker can wear it (dev wrist menu: CONE). It is not in the
+// shop. An upside-down cone balanced point-first on top of the head, with
+// CREATOR written round it in gold. Others only see it on a player whose game
+// says they are the developer (see main.js).
+let _creatorTex;
+export function buildCreatorCone() {
+  if (!_creatorTex) {
+    const c = document.createElement('canvas'); c.width = 1536; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#16100a'; g.fillRect(0, 0, 1536, 256);
+    g.fillStyle = '#ffc830'; g.fillRect(0, 0, 1536, 14); g.fillRect(0, 158, 1536, 8);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 6; g.strokeStyle = '#7a4a00';
+    // three times round, so a whole word faces you from any side
+    for (let i = 0; i < 3; i++) {
+      const x = 256 + i * 512;
+      g.font = 'bold 100px sans-serif'; g.strokeText('CREATOR', x, 88); g.fillText('CREATOR', x, 88);
+      g.font = 'bold 54px sans-serif'; g.fillText('\u2605', x + 256, 88);
+    }
+    _creatorTex = new THREE.CanvasTexture(c); _creatorTex.colorSpace = THREE.SRGBColorSpace; _creatorTex.anisotropy = 4;
+  }
+  const g = new THREE.Group();
+  const H = 2.3, R = 1.0;
+  // wide end up, point down on the top of the head
+  const side = new THREE.Mesh(new THREE.CylinderGeometry(R, 0.06, H, 32, 1, true), new THREE.MeshLambertMaterial({ map: _creatorTex, emissive: 0x2a1c00, side: THREE.DoubleSide }));
+  side.position.y = 0.92 + H / 2; g.add(side);
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(R, 32), mat(0xffc830, { emissive: 0x4a3000 }));
+  lid.rotation.x = -Math.PI / 2; lid.position.y = 0.92 + H; g.add(lid);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.07, 8, 32), mat(0xffd860, { emissive: 0x6a4800 }));
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.92 + H; g.add(rim);
+  const tip = new THREE.Mesh(sphere, mat(0xffc830, { emissive: 0x4a3000 })); tip.scale.setScalar(0.1); tip.position.y = 0.95; g.add(tip);
+  side.rotation.y = -Math.PI / 3;   // one CREATOR straight over the face
+  g.userData.creator = true;
+  return g;
+}
 export const buildItem = (id) => (BUILD[id] ? BUILD[id]() : new THREE.Group());
 
 // Put a set of accessories on a model (no-op if it's already wearing them).
 export function dressModel(model, wear) {
   const sl = model?.slots;
   if (!sl) return;
-  const key = SLOTS.map((s) => wear?.[s] || '').join('|');
+  const key = SLOTS.map((s) => wear?.[s] || '').join('|') + (wear?.creator ? '|C' : '');
   if (model._accKey === key) return;
   for (const o of model._accObjs || []) o.parent?.remove(o);
   model._accObjs = [];
   model._accKey = key;
+  if (wear?.creator) {   // the CREATOR cone takes the place of any hat
+    const g = buildCreatorCone();
+    g.position.copy(sl.hc); g.scale.setScalar(sl.hr); sl.head.add(g);
+    model._accObjs.push(g);
+  }
   for (const s of SLOTS) {
     const id = wear?.[s];
-    if (!id) continue;
+    if (!id || (s === 'hat' && wear?.creator)) continue;
     const g = buildItem(id);
     if (s === 'back' || s === 'suit') { g.position.copy(sl.neck); g.scale.setScalar(sl.sw / 0.3); sl.body.add(g); }
     else { g.position.copy(sl.hc); g.scale.setScalar(sl.hr); sl.head.add(g); }

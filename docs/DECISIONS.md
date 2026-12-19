@@ -243,3 +243,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 - Free cannon moved: FREE_PIVOT (8, 1.3, -0.5) sat inside the steel pillar collider at hall x 8, z 0 (x 7.75..8.25, full height), so launches started inside it. Now FREE_PIVOT (10.2, 1.3, 3.0), FREE_PAD (10.2, 5.5): clear of the pillars (x 8, z 0 / 8), the catwalk posts (x 12.4, every 2 m) and the crates. Checked by firing in 8 directions: every launch flies off and lands.
 
+## Build 63
+
+- CREATOR cone: `buildCreatorCone()` in accessories.js; not an ITEM (so it is never in the shop or the owned list). `dressModel` takes `wear.creator` and it replaces any hat. Toggled by the 4th dev wrist-menu button (CONE, saved as `hush.cone`, on by default). Sent as `cr: 1` next to `dv: 1`; a receiver only shows it when the sender is also flagged developer. The remote name tag is lifted 0.5 m (0.8 m for monsters) above it. The shop mirror shows it too.
+

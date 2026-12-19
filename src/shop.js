@@ -247,6 +247,7 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
         }
         const w = wearing();
         if (tryOn) w[tryOn.slot] = tryOn.id;
+        w.creator = !!me.creator && !(tryOn && tryOn.slot === 'hat');   // the developer's CREATOR cone
         dressModel(mirror, w);
         mirror.root.visible = true;
         reflect(toLocal(me.head, _h));

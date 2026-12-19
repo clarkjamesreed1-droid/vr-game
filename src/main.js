@@ -64,7 +64,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Cannon fix - build 62';
+export const BUILD = 'Creator cone - build 63';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -294,7 +294,7 @@ function updateVents(dt, t, headWorld) {
 function updateShop(dt, t, headWorld) {
   if (!shop) return;
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
-  const ev = shop.update(dt, { head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)), yaw, color: myColor, size: SIZE.survivor }, t);
+  const ev = shop.update(dt, { head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)), yaw, color: myColor, size: SIZE.survivor, creator: isDev && devPowers.state.cone }, t);
   if (!ev) return;
   const it = ev.item;
   if (ev.type === 'try') {
@@ -497,6 +497,7 @@ net.on('pose', (m) => {
   r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
   r.skin = skinById(m.ms).id;
   r.ac = wearFromList(m.ac);
+  r.ac.creator = r.dev && !!m.cr;   // the CREATOR cone: developer only
   r.fist = Array.isArray(m.fi) ? m.fi.map((v) => Math.max(0, Math.min(1, +v || 0))) : null;
   const iv = !!m.iv && m.k === 'monster';
   if (iv !== !!r.iv && m.s === 'round' && gameState === 'round') sound.shadowFade(iv);
@@ -987,6 +988,7 @@ function updateRemote(remote, dt) {
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
   remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * (remote.model.size || SIZE.monster) : 0) + (remote.model.size > SIZE.monster ? 0.4 : 0) : 0.35;
+  if (remote.ac?.creator) remote.tag.position.y += remote.look === 'monster' ? 0.8 : 0.5;   // name tag above the CREATOR cone
 }
 
 const _arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
@@ -1001,7 +1003,7 @@ function sendPose(dt, headWorld, yaw) {
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0 ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, ac: wearList(),
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
@@ -2488,6 +2490,7 @@ function frame(time) {
       left: handLocals[0] ? loco.hands[0].visual : null, right: handLocals[1] ? loco.hands[1].visual : null, head: headWorld, party: party?.on,
       players: [{ id: 'me', head: headWorld }, ...[...remotes.values()].filter((r) => r.seen && r.state === gameState && !r.dead).map((r) => ({ id: r.id, head: r.head }))],
     });
+    if (dv.toggled === 'cone') hud.announce(devPowers.state.cone ? ['CREATOR CONE ON', 'Everyone can see it'] : ['CREATOR CONE OFF'], 2, '#ffc830');
     if (dv.toggled === 'fly') hud.announce(devPowers.state.fly ? ['FLY ON', 'Hold GRIP and point where to go', 'Let go to hover'] : ['FLY OFF'], 2, '#ffc830');
     if (dv.toggled === 'party' && party) {
       const on = !party.on;

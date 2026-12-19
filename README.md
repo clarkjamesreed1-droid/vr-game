@@ -132,3 +132,5 @@ Build 60: **The Haunted Elevator.** Steel elevator doors on the RIGHT wall of th
 Build 61: **Real portals.** The game mode doors in the hub are now proper portals: an old mossy stone arch with glowing runes carved into the stones, around a rippling, glowing surface in the mode's colour (the runes pulse and the surface ripples all the time). Walk into the surface to go, like before. The elevator keeps its steel doors and the blast door stays a blast door.
 
 Build 62: **Free cannon fix.** The free cannon in the main hall was built right inside one of the big steel pillars, so you got stuck in the pillar when it fired you. It now stands out in the open (beside the bowling lane), so you fly free in every direction.
+
+Build 63: **The CREATOR cone.** Only the game's maker can wear it: a gold-and-black cone balanced upside down (point first) on top of your head, with CREATOR written round it. It's not in the shop. Turn it on or off with the new CONE button on the developer wrist menu (lift your left hand to your face). Everyone sees it, and your name tag floats above it.

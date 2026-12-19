@@ -10,6 +10,8 @@
 //    chases whoever is closest. If it catches you it throws you across the
 //    room (nobody dies). Everyone in the same place sees it (the maker's game
 //    runs it and sends where it is). Poke again to make it go away.
+//  - CONE (build 63): put the gold CREATOR cone on your head / take it off.
+//    Remembered on the headset. Everyone sees it (accessories.js).
 import * as THREE from '../lib/three/three.module.js';
 
 export const FLY_SPEED = 7;
@@ -92,25 +94,25 @@ export function chaseStep(pos, target, dt, speed = MONSTER_SPEED) {
 
 function menuMesh() {
   const c = document.createElement('canvas');
-  c.width = 768; c.height = 256;
+  c.width = 1024; c.height = 256;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.11), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.11), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
   m.renderOrder = 20;
-  m.draw = (fly, monster, party) => {
+  m.draw = (fly, monster, party, cone) => {
     const g = c.getContext('2d');
-    g.clearRect(0, 0, 768, 256);
-    g.fillStyle = 'rgba(30,20,0,0.85)'; g.beginPath(); g.roundRect(4, 4, 760, 248, 30); g.fill();
+    g.clearRect(0, 0, 1024, 256);
+    g.fillStyle = 'rgba(30,20,0,0.85)'; g.beginPath(); g.roundRect(4, 4, 1016, 248, 30); g.fill();
     g.strokeStyle = '#ffc830'; g.lineWidth = 8; g.stroke();
     g.fillStyle = '#ffc830'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('\u2605 DEVELOPER \u2605', 384, 38);
+    g.fillText('\u2605 DEVELOPER \u2605', 512, 38);
     const btn = (x, label, on) => {
       g.fillStyle = on ? '#30c050' : '#602020';
       g.beginPath(); g.roundRect(x - 110, 80, 220, 150, 24); g.fill();
       g.fillStyle = '#fff'; g.font = 'bold 44px sans-serif'; g.fillText(label, x, 135);
       g.font = 'bold 30px sans-serif'; g.fillText(on ? 'ON' : 'OFF', x, 190);
     };
-    btn(128, 'FLY', fly); btn(384, 'MONSTER', monster); btn(640, 'PARTY', party);
+    btn(128, 'FLY', fly); btn(384, 'MONSTER', monster); btn(640, 'PARTY', party); btn(896, 'CONE', cone);
     tex.needsUpdate = true;
   };
   return m;
@@ -122,8 +124,9 @@ export function buildDevPowers(opts) {
   const menu = menuMesh();
   menu.visible = false;
   scene.add(menu);
-  const state = { fly: false, monster: false, cool: 0, armed: true, drawn: '' };
-  const btnL = new THREE.Vector3(-0.11, -0.01, 0), btnR = new THREE.Vector3(0, -0.01, 0), btnP = new THREE.Vector3(0.11, -0.01, 0);
+  const store = typeof localStorage !== 'undefined' ? localStorage : null;
+  const state = { fly: false, monster: false, cone: store ? store.getItem('hush.cone') !== '0' : true, cool: 0, armed: true, drawn: '' };
+  const btnL = new THREE.Vector3(-0.165, -0.01, 0), btnR = new THREE.Vector3(-0.055, -0.01, 0), btnP = new THREE.Vector3(0.055, -0.01, 0), btnC = new THREE.Vector3(0.165, -0.01, 0);
   const _c = new THREE.Vector3();
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
   // The monster (ours, or one another player's game sends). pos is in world
@@ -158,7 +161,7 @@ export function buildDevPowers(opts) {
 
     // s: { dt, t, isDev, place (game state), boxes (colliders here), left, right (world hand pos | null), head (world),
     //      players: [{ id, head (world) }] (everyone in the same place, you included) }
-    // Returns { toggled: 'fly' | 'monster' | 'party' | null, caught }.
+    // Returns { toggled: 'fly' | 'monster' | 'party' | 'cone' | null, caught }.
     update(s) {
       const out = { toggled: null };
       const place = s.place ?? (s.inHub ? 'hub' : 'other');
@@ -173,14 +176,15 @@ export function buildDevPowers(opts) {
         // above the wrist display (timers etc. sit right on the wrist)
         menu.position.copy(s.left).add(_a.set(0, 0.24, 0));
         menu.lookAt(s.head);
-        const key = `${state.fly}|${state.monster}|${s.party}`;
-        if (key !== state.drawn) { state.drawn = key; menu.draw(state.fly, state.monster, !!s.party); }
+        const key = `${state.fly}|${state.monster}|${s.party}|${state.cone}`;
+        if (key !== state.drawn) { state.drawn = key; menu.draw(state.fly, state.monster, !!s.party, state.cone); }
         if (s.right) {
           menu.updateMatrixWorld();
           const dL = s.right.distanceTo(_a.copy(btnL).applyMatrix4(menu.matrixWorld));
           const dR = s.right.distanceTo(_b.copy(btnR).applyMatrix4(menu.matrixWorld));
           const dP = s.right.distanceTo(_c.copy(btnP).applyMatrix4(menu.matrixWorld));
-          if (Math.min(dL, dR, dP) > 0.07) state.armed = true;
+          const dC = s.right.distanceTo(_c.copy(btnC).applyMatrix4(menu.matrixWorld));
+          if (Math.min(dL, dR, dP, dC) > 0.07) state.armed = true;
           if (state.armed && state.cool <= 0) {
             if (dL < 0.05) { state.fly = !state.fly; out.toggled = 'fly'; }
             else if (dR < 0.05) {
@@ -200,7 +204,8 @@ export function buildDevPowers(opts) {
               out.toggled = 'monster';
             }
             else if (dP < 0.05) out.toggled = 'party';
-            if (out.toggled) { state.cool = 0.6; state.armed = false; state.drawn = ''; sound.beep(out.toggled === 'fly' ? 880 : out.toggled === 'party' ? 660 : 440, 0.1, 0.1, 'triangle'); }
+            else if (dC < 0.05) { state.cone = !state.cone; store?.setItem('hush.cone', state.cone ? '1' : '0'); out.toggled = 'cone'; }
+            if (out.toggled) { state.cool = 0.6; state.armed = false; state.drawn = ''; sound.beep(out.toggled === 'fly' ? 880 : out.toggled === 'party' ? 660 : out.toggled === 'cone' ? 990 : 440, 0.1, 0.1, 'triangle'); }
           }
         }
       }
