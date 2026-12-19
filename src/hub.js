@@ -9,6 +9,7 @@
 //   modes room  x -9..9,   z -46..-30, 11 m tall, doors on the back wall,
 //               giant blast door (Extreme Survival) in the middle of the back wall
 import * as THREE from '../lib/three/three.module.js';
+import { makeArch } from './portalarch.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildTerminal } from './terminal.js';
 
@@ -301,45 +302,37 @@ export function buildHub(scene, portalDefs) {
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
   const doorXs = [-6.2, 6.2]; // the blast door is in the middle
   const back = portalDefs.filter((d) => d.wall !== 'left' && d.wall !== 'right');
-  // A door on the room's left wall (x = -RW), facing into the room.
+  // A stone portal arch (rippling surface, glowing runes) at (x, z), turned ry.
+  const arches = [];
+  const arch = (def, x, z, ry) => {
+    const a = makeArch(def.color ?? 0xb01010);
+    a.group.position.set(x, 0, z); a.group.rotation.y = ry;
+    group.add(a.group); arches.push(a);
+    return a;
+  };
+  // Doors on the room's left wall (x = -RW), facing into the room.
   const sidePortals = portalDefs.filter((d) => d.wall === 'left').map((def) => {
     const z = def.z ?? -38, x = -RW;
-    box(x, 0, z - 1.3, x + 0.3, 3.0, z - 1.0, yellow, false);
-    box(x, 0, z + 1.0, x + 0.3, 3.0, z + 1.3, yellow, false);
-    box(x, 3.0, z - 1.3, x + 0.3, 3.3, z + 1.3, yellow, false);
-    const glowMat = new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010, transparent: true, opacity: 0.85 });
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), glowMat);
-    glow.position.set(x + 0.02, 1.5, z); glow.rotation.y = Math.PI / 2;
-    group.add(glow);
-    plane(2.6, 0.75, signTex(def.label), x + 0.05, 3.8, z, Math.PI / 2);
-    return { ...def, x, z, side: true, glowMat, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
+    arch(def, x + 0.02, z, Math.PI / 2);
+    plane(2.6, 0.75, signTex(def.label), x + 0.05, 3.95, z, Math.PI / 2);
+    return { ...def, x, z, side: true, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
   });
   const portals = back.map((def, i) => {
     const x = doorXs[i] ?? 0;
-    box(x - 1.3, 0, RZ, x - 1.0, 3.0, RZ + 0.3, yellow, false);
-    box(x + 1.0, 0, RZ, x + 1.3, 3.0, RZ + 0.3, yellow, false);
-    box(x - 1.3, 3.0, RZ, x + 1.3, 3.3, RZ + 0.3, yellow, false);
-    const glowMat = new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010, transparent: true, opacity: 0.85 });
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), glowMat);
-    glow.position.set(x, 1.5, RZ + 0.02);
-    group.add(glow);
-    plane(2.4, 0.75, signTex(def.label), x, 3.8, RZ + 0.05);
-    return { ...def, x, glowMat, world: new THREE.Vector3(O.x + x, 0, O.z + RZ) };
+    arch(def, x, RZ + 0.02, 0);
+    plane(2.4, 0.75, signTex(def.label), x, 3.95, RZ + 0.05);
+    return { ...def, x, world: new THREE.Vector3(O.x + x, 0, O.z + RZ) };
   });
-  // A door on the room's right wall (x = +RW), facing into the room.
+  // Doors on the room's right wall (x = +RW), facing into the room ('bare': no arch, e.g. the elevator).
   const rightPortals = portalDefs.filter((d) => d.wall === 'right').map((def) => {
     const z = def.z ?? -38, x = RW;
-    if (!def.bare) {
-      box(x - 0.3, 0, z - 1.3, x, 3.0, z - 1.0, yellow, false);
-      box(x - 0.3, 0, z + 1.0, x, 3.0, z + 1.3, yellow, false);
-      box(x - 0.3, 3.0, z - 1.3, x, 3.3, z + 1.3, yellow, false);
-    }
-    const glowMat = new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010, transparent: true, opacity: 0.85 });
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), glowMat);
-    glow.position.set(x - 0.02, 1.5, z); glow.rotation.y = -Math.PI / 2;
-    group.add(glow);
-    plane(2.6, 0.75, signTex(def.label), x - 0.05, 3.8, z, -Math.PI / 2);
-    return { ...def, x, z, side: true, right: true, glowMat, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
+    if (def.bare) {
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010 }));
+      glow.position.set(x - 0.02, 1.5, z); glow.rotation.y = -Math.PI / 2;
+      group.add(glow);
+    } else arch(def, x - 0.02, z, -Math.PI / 2);
+    plane(2.6, 0.75, signTex(def.label), x - 0.05, def.bare ? 3.8 : 3.95, z, -Math.PI / 2);
+    return { ...def, x, z, side: true, right: true, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
   });
   portals.push(...sidePortals, ...rightPortals);
   for (const x of doorXs.slice(back.length)) {
@@ -373,7 +366,7 @@ export function buildHub(scene, portalDefs) {
     blastDoor: blast,
     tick(t) {
       blast.tick(t);
-      for (const p of portals) p.glowMat.opacity = 0.6 + 0.25 * Math.sin(t * 2 + p.x);
+      arches.forEach((a, i) => a.tick(t, i * 1.7));
       if (t > next) { flickerUntil = t + 0.8; next = t + 3 + Math.random() * 6; }
       lampMat.color.setHex(t < flickerUntil && Math.random() > 0.5 ? 0x504030 : 0xffd890);
       tLamp.color.setHex(Math.sin(t * 13) > 0.97 ? 0x302010 : 0xffc070);

@@ -235,3 +235,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Multiplayer: as the lab/MvM: leader = smallest id in state 'elev' (a newcomer waits up to 2 s for a snapshot first); the leader sends `{t:'el', s:S, w}` 10x a second; others send `{t:'el', a:{k,...,w}, to:leader}`.
 - Being caught here is the light effect (growl, rumble, red flash), like MvM. Best floor: `saveBest('elev')`, board game `elev` (high is better; Firebase collection `hush_elev`).
 
+## Build 61
+
+- Portals: `src/portalarch.js` `makeArch(color)` -> { group, tick(t, phase) }. 13 stone blocks (one merged mesh, shared stone material/texture), runes from one shared 4x4 rune atlas (one merged additive mesh per arch, tinted the mode colour), and an arch-shaped ShapeGeometry with a ripple ShaderMaterial (fog off so it glows). No lights added (the hub's light budget from build 58 stays). Used by every hub portal (back wall, left wall, right wall unless `bare`); signs moved up to y 3.95. Portal hit areas are unchanged. Picked from three previews (vortex / window into the mode / stone arch).
+
