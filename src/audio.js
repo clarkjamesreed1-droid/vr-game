@@ -296,6 +296,19 @@ export class Sound {
     return audio;
   }
 
+  // A short wet squelch (picking up an organ, build 64).
+  squelch(vol = 0.6) {
+    const t = this.ctx.currentTime, sr = this.ctx.sampleRate, len = Math.floor(sr * 0.22);
+    const buf = this.ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.06));
+    const n = this.ctx.createBufferSource(); n.buffer = buf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3;
+    bp.frequency.setValueAtTime(900, t); bp.frequency.exponentialRampToValueAtTime(250, t + 0.2);
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    n.connect(bp).connect(g).connect(this.listener.getInput());
+    n.start(t);
+  }
+
   // Wet tearing / squelching when a body is ripped apart.
   rip() {
     const t = this.ctx.currentTime;

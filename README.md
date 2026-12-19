@@ -134,3 +134,5 @@ Build 61: **Real portals.** The game mode doors in the hub are now proper portal
 Build 62: **Free cannon fix.** The free cannon in the main hall was built right inside one of the big steel pillars, so you got stuck in the pillar when it fired you. It now stands out in the open (beside the bowling lane), so you fly free in every direction.
 
 Build 63: **The CREATOR cone.** Only the game's maker can wear it: a gold-and-black cone balanced upside down (point first) on top of your head, with CREATOR written round it. It's not in the shop. Turn it on or off with the new CONE button on the developer wrist menu (lift your left hand to your face). Everyone sees it, and your name tag floats above it.
+
+Build 64: **Squish the organs.** Loose organs (from the hydraulic press in the hall, or from someone torn apart in a round) can be picked up: reach down to one and hold GRIP. Squeeze the TRIGGER (make a fist), or squash it with your other hand, and it pops in a blood explosion with little scraps of meat flying everywhere. Let go of GRIP to drop it or throw it. Everyone nearby sees it pop.

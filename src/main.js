@@ -64,7 +64,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Creator cone - build 63';
+export const BUILD = 'Squish organs - build 64';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -2044,6 +2044,53 @@ function handleEvents(events) {
   }
 }
 
+// ---- Pick up organs and squeeze them till they pop (build 64) ----------------
+// Anyone, anywhere there are loose organs (the press in the hall, a round
+// after someone was torn apart): GRIP next to an organ picks it up; pull the
+// TRIGGER (make a fist) while holding it, or squash it with your other hand,
+// and it bursts in a blood explosion. Let go of GRIP to drop or throw it.
+const organHeld = [null, null];   // { obj, lift } per hand
+const organLast = [{ g: false, t: false, p: new THREE.Vector3(), v: new THREE.Vector3() }, { g: false, t: false, p: new THREE.Vector3(), v: new THREE.Vector3() }];
+let organTipShown = false;
+function popOrgan(i, at, obj) {
+  gore.burst(at, obj);
+  sound.rip(); sound.squelch(1);
+  pulse(i, 1, 250); if (organHeld[1 - i] && !organHeld[1 - i].obj.parent) organHeld[1 - i] = null;
+  if (mpOn()) net.send({ t: 'sq', s: gameState, p: _arr(at) });
+}
+function updateOrgans(dt, canHold) {
+  if (!gore) return;
+  for (let i = 0; i < 2; i++) {
+    const L = organLast[i], on = !!handLocals[i];
+    const g = on && pressed(i, BTN.grip), tr = on && triggerValue(i) > 0.75;
+    const gDown = g && !L.g, tDown = tr && !L.t;
+    L.g = g; L.t = tr;
+    const hp = loco.hands[i].visual;
+    L.v.subVectors(hp, L.p).divideScalar(Math.max(dt, 1e-3)); L.p.copy(hp);
+    const h = organHeld[i];
+    if (h) {
+      if (h.obj.parent !== scene) { organHeld[i] = null; continue; }   // gone (round over)
+      // squashed with the other hand?
+      const other = handLocals[1 - i] ? loco.hands[1 - i].visual : null;
+      if (tDown || (other && other.distanceTo(hp) < 0.09 && L.v.distanceTo(organLast[1 - i].v) > 0.6)) { organHeld[i] = null; popOrgan(i, hp.clone(), h.obj); continue; }
+      if (!g || !canHold) { gore.release(h.obj, L.v, h.lift); organHeld[i] = null; continue; }
+      h.obj.position.copy(hp);
+      h.obj.rotation.y += dt * 0.3;
+    } else if (gDown && canHold && grab.hold !== i && !grab.carried.some((c) => c.hand === i)) {
+      const got = gore.takeOrgan(hp, 0.24);
+      if (!got) continue;
+      organHeld[i] = got;
+      sound.squelch(0.6); pulse(i, 0.5, 80);
+      if (!organTipShown) { organTipShown = true; hud.toast('SQUEEZE the TRIGGER (make a fist) to pop it!', 3, '#ff5050'); }
+    }
+  }
+}
+net.on('sq', (m) => {
+  if (!gore || m.s !== gameState || remotes.get(m.f)?.state !== gameState || !Array.isArray(m.p)) return;
+  gore.burstNear(new THREE.Vector3().fromArray(m.p));
+  sound.squelch(0.8);
+});
+
 // ---- Grab, carry and tear (you are the monster) ------------------------------
 const grabPressed = (i) => pressed(i, BTN.trigger) || pressed(i, BTN.grip);
 
@@ -2091,7 +2138,7 @@ function updateGrab(dt, loose, headWorld) {
     // not already in another monster's hands).
     const prey = [bot, ...[...remotes.values()].filter((r) => r.model && r.modelLook.startsWith('survivor') && !r.dead && !r.out && !r.heldBy && (!roundPlayers || roundPlayers.get(r.id) === 'survivor'))].filter(Boolean);
     for (let i = 0; i < 2; i++) {
-      if (!down[i]) continue;
+      if (!down[i] || organHeld[i]) continue;
       const v = hand(i);
       const p = prey.find(({ model: m }) => v.distanceTo(m.worldPoint('chest')) < 0.45 || v.distanceTo(m.worldPoint('head')) < 0.3 || v.distanceTo(m.worldPoint('hips')) < 0.35);
       if (!p) continue;
@@ -2383,6 +2430,7 @@ function frame(time) {
     }
     updateVents(dt, t, headWorld);
     updateHazards(dt, t, headWorld);
+    updateOrgans(dt, !hubDeath);
     gore?.update(dt);
   }
 
@@ -2592,6 +2640,7 @@ function frame(time) {
       else if (sk.web) doWeb(headWorld);
     }
     screamLatch = screamBtn;
+    updateOrgans(dt, !myDead && !isGhost());
     gore.update(dt);
 
     const playing = role === 'survivor' && !myDead && !myOut;

@@ -92,6 +92,7 @@ export class Gore {
     this.drips = [];    // { obj, offset, until, next, rate }
     this.spurts = [];   // { obj, offset, dir, until, next, k }
     this.tethers = [];  // { a, offA, b, offB, maxLen, mesh }
+    this.held = new Set(); // organs in someone's hand right now (not falling)
     const M = organMats();
     this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M.blood, MAX_DROPS);
     this.drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -205,6 +206,51 @@ export class Gore {
       const p = this.drop(o, v, 0.03, true);
       p.organ = true;
     }
+  }
+
+  // Pick up (build 64): the closest loose organ within r of a hand, taken out
+  // of the falling/resting pieces so the hand can carry it. Returns { obj, lift } | null.
+  takeOrgan(at, r = 0.16) {
+    let best = null, bd = r;
+    for (const p of this.pieces) {
+      if (!p.organ || p.obj.parent !== this.scene) continue;
+      const d = p.obj.position.distanceTo(at);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return null;
+    this.pieces.splice(this.pieces.indexOf(best), 1);
+    best.obj.userData.restY = undefined;
+    this.held.add(best.obj);
+    return { obj: best.obj, lift: best.lift };
+  }
+  // Let go of a carried organ: it falls (or flies, if thrown).
+  release(obj, vel, lift = 0.03) {
+    this.held.delete(obj);
+    if (obj.parent !== this.scene) return;
+    const p = this.drop(obj, vel.clone().clampLength(0, 7), lift, true);
+    p.organ = true;
+  }
+  // Squeeze an organ until it pops: a blood explosion, little scraps of
+  // meat, blood running down from where it was, a pool below. obj (optional)
+  // is the organ that pops; it is gone afterwards.
+  burst(at, obj = null) {
+    if (obj) { this.held.delete(obj); this.scene.remove(obj); const i = this.pieces.findIndex((p) => p.obj === obj); if (i >= 0) this.pieces.splice(i, 1); }
+    this.splash(at, 150, 3.4, null);                                    // everywhere
+    this.splash(at, 40, 1.6, new THREE.Vector3(0, -1, 0), 0.9);        // pouring out of your fist
+    for (let i = 0; i < 3; i++) {
+      const o = makeOrgan('meat', 0.35 + Math.random() * 0.25);
+      o.position.copy(at); o.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      this.scene.add(o);
+      const p = this.drop(o, new THREE.Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3), 0.015, true);
+      p.organ = true;
+    }
+    this.pool(at, 0.35 + Math.random() * 0.15, 2.5);
+  }
+  // Pop the loose organ nearest a point (another player squeezed it).
+  burstNear(at, r = 0.5) {
+    let best = null, bd = r;
+    for (const p of this.pieces) { if (!p.organ) continue; const d = p.obj.position.distanceTo(at); if (d < bd) { bd = d; best = p; } }
+    this.burst(at, best?.obj || null);
   }
 
   // A stretchy string of guts between two objects (offsets in their local
@@ -379,6 +425,8 @@ export class Gore {
 
   clear() {
     for (const p of this.pieces) this.scene.remove(p.obj);
+    for (const o of this.held) this.scene.remove(o);
+    this.held.clear();
     for (const pl of this.pools) { this.scene.remove(pl.mesh); pl.mesh.geometry.dispose(); }
     for (const t of this.tethers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); }
     this.pieces = []; this.pools = []; this.drips = []; this.spurts = []; this.tethers = [];

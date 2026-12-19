@@ -247,3 +247,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 - CREATOR cone: `buildCreatorCone()` in accessories.js; not an ITEM (so it is never in the shop or the owned list). `dressModel` takes `wear.creator` and it replaces any hat. Toggled by the 4th dev wrist-menu button (CONE, saved as `hush.cone`, on by default). Sent as `cr: 1` next to `dv: 1`; a receiver only shows it when the sender is also flagged developer. The remote name tag is lifted 0.5 m (0.8 m for monsters) above it. The shop mirror shows it too.
 
+## Build 64
+
+- Organs: `Gore.takeOrgan(at, r)` lifts the nearest loose organ piece (p.organ) out of the physics list into `gore.held`; `release(obj, vel)` drops/throws it; `burst(at, obj)` = 150 + 40 drops, 3 small 'meat' scraps, a pool; `burstNear` for the network. main.js `updateOrgans(dt, canHold)` runs in the hub and in rounds: GRIP picks up (reach 0.24 m), trigger > 0.75 or a fast clap with the other hand pops it. Not while dead / a ghost / respawning. Organ piles are local (random) on each game, so only the pop is sent: `{t:'sq', s: gameState, p}` and others pop their nearest organ there. A monster's hand holding an organ doesn't grab prey.
+
