@@ -239,3 +239,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 - Portals: `src/portalarch.js` `makeArch(color)` -> { group, tick(t, phase) }. 13 stone blocks (one merged mesh, shared stone material/texture), runes from one shared 4x4 rune atlas (one merged additive mesh per arch, tinted the mode colour), and an arch-shaped ShapeGeometry with a ripple ShaderMaterial (fog off so it glows). No lights added (the hub's light budget from build 58 stays). Used by every hub portal (back wall, left wall, right wall unless `bare`); signs moved up to y 3.95. Portal hit areas are unchanged. Picked from three previews (vortex / window into the mode / stone arch).
 
+## Build 62
+
+- Free cannon moved: FREE_PIVOT (8, 1.3, -0.5) sat inside the steel pillar collider at hall x 8, z 0 (x 7.75..8.25, full height), so launches started inside it. Now FREE_PIVOT (10.2, 1.3, 3.0), FREE_PAD (10.2, 5.5): clear of the pillars (x 8, z 0 / 8), the catwalk posts (x 12.4, every 2 m) and the crates. Checked by firing in 8 directions: every launch flies off and lands.
+

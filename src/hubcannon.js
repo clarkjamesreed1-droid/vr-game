@@ -6,8 +6,8 @@
 import * as THREE from '../lib/three/three.module.js';
 import { barrelDir } from './cannon.js';
 
-export const FREE_PIVOT = new THREE.Vector3(8, 1.3, -0.5);
-export const FREE_PAD = { x: 8, z: 2.0, r: 0.7 };
+export const FREE_PIVOT = new THREE.Vector3(10.2, 1.3, 3.0); // in the open (build 62: it used to sit inside the steel pillar at x 8, z 0)
+export const FREE_PAD = { x: 10.2, z: 5.5, r: 0.7 };
 export const FREE_SPEED = 14;
 export const FREE_PITCH_MIN = 0.05, FREE_PITCH_MAX = 1.25;
 const FLY_MAX = 6;
