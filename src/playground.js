@@ -282,13 +282,13 @@ export function buildPlayground(group, O, colliders, opts) {
     const ids = Object.keys(GAMES), colW = 1024 / ids.length;
     Object.entries(GAMES).forEach(([id, G], k) => {
       const x = colW * (k + 0.5);
-      g.fillStyle = '#9ad0ff'; g.font = 'bold 30px sans-serif'; g.fillText(G.label, x, 140);
+      g.fillStyle = '#9ad0ff'; g.font = `bold ${ids.length > 4 ? 25 : 30}px sans-serif`; g.fillText(G.label, x, 140, colW - 10);
       const rows = tops ? (tops[id] || []) : [{ name: 'YOU', score: localBest(id) }];
       if (!rows.length || rows[0].score == null) { g.fillStyle = '#778'; g.font = '30px sans-serif'; g.fillText('nobody yet', x, 210); }
       rows.slice(0, 5).forEach((r, i) => {
         if (r.score == null) return;
         g.fillStyle = i === 0 ? '#ffd040' : '#f0f0f0'; g.font = `bold ${i === 0 ? 30 : 27}px sans-serif`;
-        g.fillText(`${i + 1}. ${r.name}`, x, 205 + i * 84);
+        g.fillText(`${i + 1}. ${r.name}`, x, 205 + i * 84, colW - 14);
         g.font = '28px sans-serif'; g.fillStyle = '#c8c8c8'; g.fillText(G.fmt(r.score), x, 240 + i * 84);
       });
     });

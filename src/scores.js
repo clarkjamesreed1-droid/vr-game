@@ -7,7 +7,7 @@
 // there and the board in the warehouse shows the top 5 of everyone.
 // Until then the board just shows your own bests.
 //
-// One collection per game (hush_race, hush_hoops, hush_range, hush_cannon), so sorting by
+// One collection per game (hush_race, hush_hoops, hush_range, hush_cannon, hush_lab), so sorting by
 // score needs no extra index. The database rules (see docs/DECISIONS.md)
 // only allow adding a score with a short name and a sane number; nobody can
 // change or delete scores.
@@ -18,6 +18,7 @@ export const GAMES = {
   hoops: { label: 'HEAD HOOPS', low: false, fmt: (s) => `${s} in a row` },
   range: { label: 'TARGET RANGE', low: false, fmt: (s) => `${s} pts` },
   cannon: { label: 'MONKEY CANNON', low: false, fmt: (s) => `${s} pts` },
+  lab: { label: 'ESCAPE THE LAB', low: true, fmt: (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` },
 };
 
 export const better = (game, a, b) => (b == null ? true : GAMES[game].low ? a < b : a > b);
