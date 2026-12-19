@@ -513,4 +513,42 @@ export class Sound {
     this.scene.remove(this.siren.holder);
     this.siren = null;
   }
+
+  // Party music (build 56): a made-up dance loop at 124 BPM, all synthesized:
+  // kick drum, off-beat hi-hats, a bouncing bass line and chord stabs.
+  startParty() {
+    if (this.party) return;
+    const ctx = this.ctx, out = ctx.createGain();
+    out.gain.value = 0.32;
+    out.connect(this.listener.getInput());
+    const sr = ctx.sampleRate, noise = ctx.createBuffer(1, sr * 0.1, sr);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const beat = 60 / 124, step = beat / 4;
+    const bass = [45, 45, 57, 45, 43, 43, 55, 43, 41, 41, 53, 41, 43, 43, 55, 47]; // midi notes, one per 8th
+    const chords = [[57, 60, 64], [55, 59, 62], [53, 57, 60], [55, 59, 62]];
+    const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+    const p = { out, next: ctx.currentTime + 0.1, n: 0 };
+    const kick = (t) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g).connect(out); o.start(t); o.stop(t + 0.3); };
+    const hat = (t, v) => { const b = ctx.createBufferSource(); b.buffer = noise; const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000; const g = ctx.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); b.connect(f).connect(g).connect(out); b.start(t); b.stop(t + 0.06); };
+    const tone = (t, f, dur, type, v, cut) => { const o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(fl).connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02); };
+    p.timer = setInterval(() => {
+      while (p.next < ctx.currentTime + 0.25) {
+        const t = p.next, k = p.n % 16, bar = Math.floor(p.n / 16) % 4;
+        if (k % 4 === 0) kick(t);
+        if (k % 4 === 2) hat(t, 0.25); else if (k % 2 === 1) hat(t, 0.08);
+        if (k % 2 === 0) tone(t, hz(bass[(bar * 4 + k / 2) % 16]), step * 1.6, 'sawtooth', 0.22, 600);
+        if (k === 2 || k === 10 || k === 14) for (const n of chords[bar]) tone(t, hz(n), step * 1.5, 'square', 0.045, 2200);
+        p.n++; p.next += step;
+      }
+    }, 50);
+    this.party = p;
+  }
+
+  stopParty() {
+    if (!this.party) return;
+    clearInterval(this.party.timer);
+    const g = this.party.out.gain; g.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+    const out = this.party.out; setTimeout(() => out.disconnect(), 1500);
+    this.party = null;
+  }
 }

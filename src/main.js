@@ -8,6 +8,8 @@
 //       factory hub -> blast door -> subway station -> train -> item room -> hospital (Extreme Survival).
 import { checkDev } from './dev.js';
 import { buildPlayground } from './playground.js';
+import { buildCannon } from './cannon.js';
+import { buildParty } from './party.js';
 import { buildDevPowers, flyWant } from './devpowers.js';
 import { GAMES as SCORE_GAMES, boardOnline, submitScore, topScores } from './scores.js';
 import * as THREE from '../lib/three/three.module.js';
@@ -57,7 +59,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Play warehouse, dev powers - build 55';
+export const BUILD = 'Monkey cannon, party mode - build 56';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -311,6 +313,15 @@ const play = hub && !TEST_ROOM ? buildPlayground(hub.group, HUB_ORIGIN, hub.coll
   teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP + 0.15, p.z)); loco.spawn.copy(hub.spawn).setY(SPAWN_DROP); rig.position.copy(loco.rig); },
   onBest: (game, score) => { if (boardOnline()) submitScore(game, myName, score).then(() => refreshBoard()).catch(() => {}); else play?.drawBoard(); },
 }) : null;
+// The monkey cannon (a hall behind the play warehouse).
+const cannon = hub && !TEST_ROOM ? buildCannon(hub.group, HUB_ORIGIN, hub.colliders, {
+  scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
+  earn: (n, why) => earnCoins(n, why),
+  announce: (lines, secs, color) => hud.announce(lines, secs, color),
+  onBest: (game, score) => { if (boardOnline()) submitScore(game, myName, score).then(() => refreshBoard()).catch(() => {}); else play?.drawBoard(); },
+}) : null;
+// Party mode (a developer power): disco in the hall for everyone in the hub.
+const party = hub && !TEST_ROOM ? buildParty(hub.group, HUB_ORIGIN, { scene, sound }) : null;
 // The online high-score board (once Firebase is set up in scores.js).
 let boardAt = -1e9;
 function refreshBoard() {
@@ -487,6 +498,7 @@ net.on('hf', (m) => {
   if (gameState !== 'hub' || remotes.get(m.f)?.state !== 'hub') return;
   if (m.k === 'press') hazards?.press(false);
   else if (m.k === 'dm') devPowers.onMessage(m, performance.now() / 1000);
+  else if (m.k === 'party') party?.onMessage(m, performance.now() / 1000);
   else if (m.k === 'die' && Array.isArray(m.p)) hubGore(m.how === 'burn' ? 'burn' : 'crush', new THREE.Vector3().fromArray(m.p));
   else hubFun?.onMessage(m);
 });
@@ -2153,6 +2165,16 @@ function frame(time) {
       if (pr.carry) { loco.rig.add(pr.carry); for (const h of loco.hands) if (h.contact) h.anchor.add(pr.carry); rig.position.copy(loco.rig); }
       if (boardOnline() && performance.now() - boardAt > 60000 && play.inside(headWorld)) refreshBoard();
     }
+    if (cannon) {
+      const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      const cr = cannon.update({
+        dt, head: headWorld, look, bodyBottom: headWorld.y - loco.cfg.bodyLength,
+        trigger: pressed(0, BTN.trigger) || pressed(1, BTN.trigger), off: pressed(0, BTN.by) || pressed(1, BTN.by),
+      });
+      const place = (head) => { loco.rig.copy(head).sub(headLocal); for (const h of loco.hands) h.contact = false; rig.position.copy(loco.rig); };
+      if (cr.launch) { place(cr.launch.head); loco.velocity.copy(cr.launch.vel); loco.history.length = 0; }
+      else if (cr.holdHead) { place(cr.holdHead); loco.velocity.set(0, 0, 0); }
+    }
     updateVents(dt, t, headWorld);
     updateHazards(dt, t, headWorld);
     gore?.update(dt);
@@ -2241,10 +2263,17 @@ function frame(time) {
   {
     const dv = devPowers.update({
       dt, t: performance.now() / 1000, isDev, inHub: gameState === 'hub',
-      left: handLocals[0] ? loco.hands[0].visual : null, right: handLocals[1] ? loco.hands[1].visual : null, head: headWorld,
+      left: handLocals[0] ? loco.hands[0].visual : null, right: handLocals[1] ? loco.hands[1].visual : null, head: headWorld, party: party?.on,
       players: gameState === 'hub' ? [{ id: 'me', head: headWorld }, ...[...remotes.values()].filter((r) => r.seen && r.state === 'hub').map((r) => ({ id: r.id, head: r.head }))] : [],
     });
     if (dv.toggled === 'fly') hud.announce(devPowers.state.fly ? ['FLY ON', 'Hold GRIP and point where to go', 'Let go to hover'] : ['FLY OFF'], 2, '#ffc830');
+    if (dv.toggled === 'party' && party) {
+      const on = !party.on;
+      party.setOn(on, true);
+      if (!on && mpOn()) net.send({ t: 'hf', k: 'party', on: 0 });
+      hud.announce(on ? ['PARTY TIME!', 'Everyone in the hub can see and hear it'] : ['PARTY OVER'], 2, '#ff60c0');
+    }
+    party?.update({ dt, t: performance.now() / 1000, inHub: gameState === 'hub', hands: [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)), send: (m) => { if (mpOn()) net.send(m); } });
     if (dv.toggled === 'monster') hud.announce(devPowers.state.monster ? ['MONSTER RELEASED', 'It chases whoever is closest'] : ['MONSTER GONE'], 2, '#ffc830');
     devCatchCool = Math.max(0, devCatchCool - dt);
     if (dv.caught && devCatchCool <= 0 && !hubDeath) {
@@ -2451,4 +2480,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { voice, hotel, hotelWorld, goHotel, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, play, devPowers, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { voice, hotel, hotelWorld, goHotel, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, play, devPowers, cannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

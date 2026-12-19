@@ -131,7 +131,10 @@ export function buildPlayground(group, O, colliders, opts) {
   box(X0, H, Z0, X1, H + 0.3, Z1, steel);
   box(X1, 0, Z0, X1 + T, H, Z1, wallMat);
   box(X0, 0, Z1, X1, H, Z1 + T, wallMat);
-  box(X0, 0, Z0 - T, X1, H, Z0, wallMat);
+  // back wall, with a narrow doorway to the MONKEY CANNON hall (cannon.js) at the end of the walkway beside the range
+  box(X0, 0, Z0 - T, 25.8, H, Z0, wallMat);
+  box(27.0, 0, Z0 - T, X1, H, Z0, wallMat);
+  box(25.8, 3, Z0 - T, 27.0, H, Z0, wallMat);
   box(16.0, 0, Z0, X0, H, -14, wallMat);                                       // west wall past the hall
   box(16.0, 9, -14, X0, H, Z1, wallMat);                                       // above the hall's wall
   // Lamps along the ceiling (glowing strips) + two lights.
@@ -276,14 +279,15 @@ export function buildPlayground(group, O, colliders, opts) {
     g.strokeStyle = '#ffe070'; g.lineWidth = 12; g.strokeRect(6, 6, 1012, 628);
     g.fillStyle = '#ffe070'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = 'bold 60px sans-serif'; g.fillText(tops ? 'HIGH SCORES (EVERYONE)' : 'YOUR BEST SCORES', 512, 60);
+    const ids = Object.keys(GAMES), colW = 1024 / ids.length;
     Object.entries(GAMES).forEach(([id, G], k) => {
-      const x = 180 + k * 332;
-      g.fillStyle = '#9ad0ff'; g.font = 'bold 34px sans-serif'; g.fillText(G.label, x, 140);
+      const x = colW * (k + 0.5);
+      g.fillStyle = '#9ad0ff'; g.font = 'bold 30px sans-serif'; g.fillText(G.label, x, 140);
       const rows = tops ? (tops[id] || []) : [{ name: 'YOU', score: localBest(id) }];
       if (!rows.length || rows[0].score == null) { g.fillStyle = '#778'; g.font = '30px sans-serif'; g.fillText('nobody yet', x, 210); }
       rows.slice(0, 5).forEach((r, i) => {
         if (r.score == null) return;
-        g.fillStyle = i === 0 ? '#ffd040' : '#f0f0f0'; g.font = `bold ${i === 0 ? 34 : 30}px sans-serif`;
+        g.fillStyle = i === 0 ? '#ffd040' : '#f0f0f0'; g.font = `bold ${i === 0 ? 30 : 27}px sans-serif`;
         g.fillText(`${i + 1}. ${r.name}`, x, 205 + i * 84);
         g.font = '28px sans-serif'; g.fillStyle = '#c8c8c8'; g.fillText(G.fmt(r.score), x, 240 + i * 84);
       });

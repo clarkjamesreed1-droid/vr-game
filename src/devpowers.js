@@ -3,6 +3,8 @@
 // your wrist. Poke its buttons with your RIGHT hand:
 //  - FLY: no gravity. Hold a GRIP button and you fly the way that hand
 //    points (both grips: faster). Let go and you hover. Walls still stop you.
+//  - PARTY (hub only, build 56): disco lights, mirror ball, music, confetti
+//    and balloons in the hall for everyone in the hub (party.js).
 //  - MONSTER (hub only): a monster appears in the hall and chases whoever is
 //    closest. If it catches you it throws you across the room (nobody dies).
 //    Everyone in the hub sees it (the maker's game runs it and sends where
@@ -57,25 +59,25 @@ export function chaseStep(pos, target, dt, speed = MONSTER_SPEED) {
 
 function menuMesh() {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 256;
+  c.width = 768; c.height = 256;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.33, 0.11), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
   m.renderOrder = 20;
-  m.draw = (fly, monster, hubOk) => {
+  m.draw = (fly, monster, party, hubOk) => {
     const g = c.getContext('2d');
-    g.clearRect(0, 0, 512, 256);
-    g.fillStyle = 'rgba(30,20,0,0.85)'; g.beginPath(); g.roundRect(4, 4, 504, 248, 30); g.fill();
+    g.clearRect(0, 0, 768, 256);
+    g.fillStyle = 'rgba(30,20,0,0.85)'; g.beginPath(); g.roundRect(4, 4, 760, 248, 30); g.fill();
     g.strokeStyle = '#ffc830'; g.lineWidth = 8; g.stroke();
     g.fillStyle = '#ffc830'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('\u2605 DEVELOPER \u2605', 256, 38);
+    g.fillText('\u2605 DEVELOPER \u2605', 384, 38);
     const btn = (x, label, on, ok = true) => {
       g.fillStyle = !ok ? '#333' : on ? '#30c050' : '#602020';
       g.beginPath(); g.roundRect(x - 110, 80, 220, 150, 24); g.fill();
       g.fillStyle = ok ? '#fff' : '#777'; g.font = 'bold 44px sans-serif'; g.fillText(label, x, 135);
       g.font = 'bold 30px sans-serif'; g.fillText(!ok ? 'hub only' : on ? 'ON' : 'OFF', x, 190);
     };
-    btn(134, 'FLY', fly); btn(378, 'MONSTER', monster, hubOk);
+    btn(128, 'FLY', fly); btn(384, 'MONSTER', monster, hubOk); btn(640, 'PARTY', party, hubOk);
     tex.needsUpdate = true;
   };
   return m;
@@ -88,7 +90,8 @@ export function buildDevPowers(opts) {
   menu.visible = false;
   scene.add(menu);
   const state = { fly: false, monster: false, cool: 0, armed: true, drawn: '' };
-  const btnL = new THREE.Vector3(-0.0525, -0.01, 0), btnR = new THREE.Vector3(0.0525, -0.01, 0);
+  const btnL = new THREE.Vector3(-0.11, -0.01, 0), btnR = new THREE.Vector3(0, -0.01, 0), btnP = new THREE.Vector3(0.11, -0.01, 0);
+  const _c = new THREE.Vector3();
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
   // The monster (ours, or one another player's game sends).
   let mon = null; // { model, pos (hub-local), shown (world), yaw, target, pause, sendT, lastMsg, mine }
@@ -126,13 +129,14 @@ export function buildDevPowers(opts) {
       if (show) {
         menu.position.copy(s.left).add(_a.set(0, 0.13, 0));
         menu.lookAt(s.head);
-        const key = `${state.fly}|${state.monster}|${s.inHub}`;
-        if (key !== state.drawn) { state.drawn = key; menu.draw(state.fly, state.monster, s.inHub); }
+        const key = `${state.fly}|${state.monster}|${s.party}|${s.inHub}`;
+        if (key !== state.drawn) { state.drawn = key; menu.draw(state.fly, state.monster, !!s.party, s.inHub); }
         if (s.right) {
           menu.updateMatrixWorld();
           const dL = s.right.distanceTo(_a.copy(btnL).applyMatrix4(menu.matrixWorld));
           const dR = s.right.distanceTo(_b.copy(btnR).applyMatrix4(menu.matrixWorld));
-          if (Math.min(dL, dR) > 0.09) state.armed = true;
+          const dP = s.right.distanceTo(_c.copy(btnP).applyMatrix4(menu.matrixWorld));
+          if (Math.min(dL, dR, dP) > 0.07) state.armed = true;
           if (state.armed && state.cool <= 0) {
             if (dL < 0.05) { state.fly = !state.fly; out.toggled = 'fly'; }
             else if (dR < 0.05 && s.inHub) {
@@ -146,7 +150,8 @@ export function buildDevPowers(opts) {
               }
               out.toggled = 'monster';
             }
-            if (out.toggled) { state.cool = 0.6; state.armed = false; state.drawn = ''; sound.beep(out.toggled === 'fly' ? 880 : 440, 0.1, 0.1, 'triangle'); }
+            else if (dP < 0.05 && s.inHub) out.toggled = 'party';
+            if (out.toggled) { state.cool = 0.6; state.armed = false; state.drawn = ''; sound.beep(out.toggled === 'fly' ? 880 : out.toggled === 'party' ? 660 : 440, 0.1, 0.1, 'triangle'); }
           }
         }
       }
