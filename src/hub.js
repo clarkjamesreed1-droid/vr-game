@@ -300,7 +300,7 @@ export function buildHub(scene, portalDefs) {
 
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
   const doorXs = [-6.2, 6.2]; // the blast door is in the middle
-  const back = portalDefs.filter((d) => d.wall !== 'left');
+  const back = portalDefs.filter((d) => d.wall !== 'left' && d.wall !== 'right');
   // A door on the room's left wall (x = -RW), facing into the room.
   const sidePortals = portalDefs.filter((d) => d.wall === 'left').map((def) => {
     const z = def.z ?? -38, x = -RW;
@@ -326,7 +326,22 @@ export function buildHub(scene, portalDefs) {
     plane(2.4, 0.75, signTex(def.label), x, 3.8, RZ + 0.05);
     return { ...def, x, glowMat, world: new THREE.Vector3(O.x + x, 0, O.z + RZ) };
   });
-  portals.push(...sidePortals);
+  // A door on the room's right wall (x = +RW), facing into the room.
+  const rightPortals = portalDefs.filter((d) => d.wall === 'right').map((def) => {
+    const z = def.z ?? -38, x = RW;
+    if (!def.bare) {
+      box(x - 0.3, 0, z - 1.3, x, 3.0, z - 1.0, yellow, false);
+      box(x - 0.3, 0, z + 1.0, x, 3.0, z + 1.3, yellow, false);
+      box(x - 0.3, 3.0, z - 1.3, x, 3.3, z + 1.3, yellow, false);
+    }
+    const glowMat = new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010, transparent: true, opacity: 0.85 });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), glowMat);
+    glow.position.set(x - 0.02, 1.5, z); glow.rotation.y = -Math.PI / 2;
+    group.add(glow);
+    plane(2.6, 0.75, signTex(def.label), x - 0.05, 3.8, z, -Math.PI / 2);
+    return { ...def, x, z, side: true, right: true, glowMat, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
+  });
+  portals.push(...sidePortals, ...rightPortals);
   for (const x of doorXs.slice(back.length)) {
     box(x - 1.3, 0, RZ, x - 1.0, 3.0, RZ + 0.3, steel, false);
     box(x + 1.0, 0, RZ, x + 1.3, 3.0, RZ + 0.3, steel, false);
@@ -374,7 +389,7 @@ export function buildHub(scene, portalDefs) {
     // Which portal (if any) is the player's head inside?
     portalAt(headWorld) {
       for (const p of portals) {
-        if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 && headWorld.x < p.world.x + 0.6) return p; continue; }
+        if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
       }
       return null;

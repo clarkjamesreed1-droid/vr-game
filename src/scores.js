@@ -19,6 +19,7 @@ export const GAMES = {
   range: { label: 'TARGET RANGE', low: false, fmt: (s) => `${s} pts` },
   cannon: { label: 'MONKEY CANNON', low: false, fmt: (s) => `${s} pts` },
   lab: { label: 'ESCAPE THE LAB', low: true, fmt: (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` },
+  elev: { label: 'HAUNTED ELEVATOR', low: false, fmt: (s) => `floor ${s}` },
 };
 
 export const better = (game, a, b) => (b == null ? true : GAMES[game].low ? a < b : a > b);
