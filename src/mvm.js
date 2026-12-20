@@ -68,8 +68,9 @@ export const ITEM_COUNT = 10;
 
 // ---- Walking around (for the AI): a 1 m grid of the arena -------------------
 export const NAV = { x0: X0, z0: Z0, nx: X1 - X0, nz: Z1 - Z0 };
-export function buildNav(boxes, origin = new THREE.Vector3()) {
-  const { nx, nz } = NAV;
+const NAV_ = NAV;
+export function buildNav(boxes, origin = new THREE.Vector3(), grid = NAV) {
+  const NAV = grid, { nx, nz } = NAV;
   const blocked = new Uint8Array(nx * nz);
   const r = 0.3;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
@@ -79,13 +80,14 @@ export function buildNav(boxes, origin = new THREE.Vector3()) {
       if (cx + 0.5 + r > c.min.x && cx - 0.5 - r < c.max.x && cz + 0.5 + r > c.min.z && cz - 0.5 - r < c.max.z) { blocked[i + j * nx] = 1; break; }
     }
   }
-  return { blocked, fields: new Map() };
+  return { blocked, fields: new Map(), g: grid };
 }
-export const cellOf = (x, z) => [THREE.MathUtils.clamp(Math.floor(x - NAV.x0), 0, NAV.nx - 1), THREE.MathUtils.clamp(Math.floor(z - NAV.z0), 0, NAV.nz - 1)];
-export const cellCenter = (i, j) => new THREE.Vector3(NAV.x0 + i + 0.5, 0, NAV.z0 + j + 0.5);
+export const cellOf = (x, z, NAV = NAV_) => [THREE.MathUtils.clamp(Math.floor(x - NAV.x0), 0, NAV.nx - 1), THREE.MathUtils.clamp(Math.floor(z - NAV.z0), 0, NAV.nz - 1)];
+export const cellCenter = (i, j, NAV = NAV_) => new THREE.Vector3(NAV.x0 + i + 0.5, 0, NAV.z0 + j + 0.5);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Nearest open cell (a target standing on a crate: go next to it).
 export function openCell(nav, i, j) {
+  const NAV = nav.g || NAV_;
   if (!nav.blocked[i + j * NAV.nx]) return [i, j];
   for (let d = 1; d < 6; d++) for (let a = -d; a <= d; a++) for (const [u, v] of [[i + a, j - d], [i + a, j + d], [i - d, j + a], [i + d, j + a]]) {
     if (u >= 0 && v >= 0 && u < NAV.nx && v < NAV.nz && !nav.blocked[u + v * NAV.nx]) return [u, v];
@@ -94,6 +96,7 @@ export function openCell(nav, i, j) {
 }
 // Steps to the goal cell from every cell (breadth first, no corner cutting).
 export function fieldTo(nav, gi, gj) {
+  const NAV = nav.g || NAV_;
   [gi, gj] = openCell(nav, gi, gj);
   const key = gi + gj * NAV.nx;
   let f = nav.fields.get(key);
@@ -121,10 +124,11 @@ export function fieldTo(nav, gi, gj) {
 }
 // The next point to walk to on the way to `goal` (arena coords).
 export function nextPoint(nav, pos, goal) {
-  const [gi, gj] = cellOf(goal.x, goal.z);
-  const [i, j] = cellOf(pos.x, pos.z);
+  const NAV = nav.g || NAV_;
+  const [gi, gj] = cellOf(goal.x, goal.z, NAV);
+  const [i, j] = cellOf(pos.x, pos.z, NAV);
   const [oi, oj] = openCell(nav, gi, gj);
-  if (Math.abs(i - oi) <= 1 && Math.abs(j - oj) <= 1) return oi === gi && oj === gj ? goal.clone().setY(0) : cellCenter(oi, oj);
+  if (Math.abs(i - oi) <= 1 && Math.abs(j - oj) <= 1) return oi === gi && oj === gj ? goal.clone().setY(0) : cellCenter(oi, oj, NAV);
   const f = fieldTo(nav, gi, gj);
   let best = null, bv = f[i + j * NAV.nx];
   for (const [di, dj] of DIRS) {
@@ -134,8 +138,8 @@ export function nextPoint(nav, pos, goal) {
     const val = f[u + v * NAV.nx];
     if (val < bv - 1e-4) { bv = val; best = [u, v]; }
   }
-  if (!best) { const [ui, uj] = openCell(nav, i, j); return cellCenter(ui, uj); }   // stuck in a wall cell: step out
-  return cellCenter(best[0], best[1]);
+  if (!best) { const [ui, uj] = openCell(nav, i, j); return cellCenter(ui, uj, NAV); }   // stuck in a wall cell: step out
+  return cellCenter(best[0], best[1], NAV);
 }
 // Move from pos toward point p (flat), at most speed*dt.
 export function stepToward(pos, p, speed, dt) {

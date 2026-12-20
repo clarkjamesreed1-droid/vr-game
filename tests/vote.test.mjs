@@ -67,7 +67,7 @@ test('ties are broken at random among the leaders', () => {
 test('invalid poster index is ignored', () => {
   const v = new VoteCycle();
   assert.equal(v.vote('a', 5), false);
-  assert.equal(PHASES[0].options.length, 3); // Backrooms + Santa's Workshop + Labyrinth
+  assert.equal(PHASES[0].options.length, 4); // Backrooms + Santa's Workshop + Labyrinth + Circus
 });
 
 console.log(`${passed} tests passed`);

@@ -23,6 +23,7 @@ import backrooms1 from './maps/backrooms1.js';
 import workshop from './maps/workshop.js';
 import hospital from './maps/hospital.js';
 import labyrinth from './maps/labyrinth.js';
+import circus from './maps/circus.js';
 import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
@@ -38,7 +39,7 @@ import { buildLab, Lab } from './lab.js';
 import { buildMvm, Mvm } from './mvm.js';
 import { buildGravTag, GravTag, DRIFT } from './gravtag.js';
 import { buildPaintball, Paintball, makeMarkerModel } from './paintball.js';
-import { buildCarnival, Carnival } from './carnival.js';
+import { buildCarnival, Carnival, makeKnife } from './carnival.js';
 import { buildUpdateBoard } from './updates.js';
 import { buildDevRoom } from './devroom.js';
 import { buildElevator, Elevator, decorateHubDoor } from './elevator.js';
@@ -69,7 +70,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Escape the carnival - build 69';
+export const BUILD = 'The Circus - build 70';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -106,7 +107,7 @@ scene.add(rig);
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
-const MAPS = { backrooms1, workshop, hospital, labyrinth };
+const MAPS = { backrooms1, workshop, hospital, labyrinth, circus };
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
@@ -442,6 +443,7 @@ function dropRemoteModel(r) {
 function removeRemote(id) {
   const r = remotes.get(id);
   if (!r) return;
+  if (r.knifeModel) scene.remove(r.knifeModel);
   if (grab.prey === r) { grab.hold = grab.pull = -1; grab.prey = null; }
   if (beingHeldBy === id) beingHeldBy = null;
   dropRemoteModel(r);
@@ -964,6 +966,7 @@ function updateRemote(remote, dt) {
   const sameHotel = gameState !== 'hotel' || (remote.sp === hotel.place && (hotel.place !== 'run' || (hotel.rid && remote.rid === hotel.rid)));
   const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && gameState !== 'idle' && (!remote.dead || remote.ghost) && !(gameState === 'carn' && carn?.isClown(remote.id));
   updateRemoteGun(remote, show && remote.gun);
+  updateRemoteKnife(remote, show && knifeMap() && remote.look === 'monster' && !remote.dead);
   remote.hear = show;   // voice chat: only players you can see (same place)
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
   const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`) + (remote.tiny ? ':tiny' : '');
@@ -1825,7 +1828,7 @@ function goCarn() {
   loco.boxes = carnWorld.colliders;
   showPlace(null);
   if (!carnSaved) carnSaved = { near: scene.fog.near, ffar: scene.fog.far, color: scene.fog.color.getHex() };
-  setFog(6, 40); scene.fog.color.setHex(0x1a0c26); scene.background.copy(scene.fog.color);
+  setFog(1, 10); scene.fog.color.setHex(0x1a0c26); scene.background.copy(scene.fog.color);
   carn.enter();
 }
 function leaveCarn() {
@@ -2340,6 +2343,7 @@ function updateGrab(dt, loose, headWorld) {
 
   if (!loose) return;
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
+  if (!infection && grab.hold < 0 && knifeSlash()) return;
 
   if (infection && grab.hold < 0) {
     // Infection: a touch from either hand is enough (no grabbing, no ripping).
@@ -2419,6 +2423,62 @@ function updateGrab(dt, loose, headWorld) {
       killSurvivor(part === 'head' ? 'head' : 'half', prey);
     }
   }
+}
+
+// ---- The monster's KNIFE (maps with knife: true, like the Circus) ------------
+// Held in the right hand. Swing it into a survivor (the blade has to be moving
+// fast) and they are cut apart on the spot.
+const KNIFE_SWING = 1.3;   // m/s the hand must be moving
+let myKnife = null, knifeCool = 0;
+const knifeMap = () => gameState === 'round' && !!inRoundMap().knife;
+function updateMyKnife(dt) {
+  knifeCool = Math.max(0, knifeCool - dt);
+  const on = knifeMap() && role === 'monster' && !!handLocals[1] && !myDead;
+  if (!on) { if (myKnife) myKnife.visible = false; return; }
+  if (!myKnife) { myKnife = makeKnife(); myKnife.scale.setScalar(1.4); scene.add(myKnife); }
+  myKnife.visible = true;
+  myKnife.position.copy(loco.hands[1].visual);
+  myKnife.quaternion.copy(aimQuat(1));
+  myKnife.rotateX(-Math.PI / 2);   // blade forward, out of the fist
+}
+function knifeSlash() {
+  if (!knifeMap() || !myKnife?.visible || knifeCool > 0 || handVel[1].length() < KNIFE_SWING) return false;
+  myKnife.updateMatrixWorld();
+  const base = loco.hands[1].visual.clone();
+  const tip = new THREE.Vector3(0, 0.55, 0).applyMatrix4(myKnife.matrixWorld);   // blade tip (knife space +y)
+  const seg = new THREE.Line3(base, tip), q = new THREE.Vector3();
+  const near = (p, r) => { seg.closestPointToPoint(p, true, q); return q.distanceTo(p) < r; };
+  const prey = [bot, ...[...remotes.values()].filter((r) => r.model && r.modelLook.startsWith('survivor') && !r.dead && !r.out && (!roundPlayers || roundPlayers.get(r.id) === 'survivor'))].filter((p) => p?.model);
+  for (const p of prey) {
+    const m = p.model;
+    if (!(near(m.worldPoint('chest'), 0.32) || near(m.worldPoint('head'), 0.26) || near(m.worldPoint('hips'), 0.3))) continue;
+    knifeCool = 0.6;
+    const part = Math.random() < 0.5 ? 'head' : 'lower';
+    const chest = m.worldPoint('chest');
+    const dir = handVel[1].clone().setY(0).normalize();
+    gore.splash(chest, 90, 3.2, dir, 0.7);                               // the slash sprays across
+    setTimeout(() => gore.splash(chest, 50, 2.2, dir.clone().negate(), 0.9), 120);
+    const piece = tearApart(m, part);
+    gore.drop(piece, dir.clone().multiplyScalar(1.5).add(_V(0, 1.4, 0)), part === 'head' ? 0.15 : 0.02);
+    gore.drop(m.root, dir.clone().multiplyScalar(0.8).add(_V(0, 0.3, 0)), 0.02);
+    gore.pool(chest.clone().setY(chest.y - 1), 0.7, 4);
+    if (p.held) p.held = false;
+    pulse(1, 1, 250); pulseBoth(0.8, 300);
+    [0, 110, 230].forEach((d, k) => setTimeout(() => sound.beep(950 - k * 180, 0.06, 0.12, 'sawtooth'), d));
+    hud.toast('SLASHED!', 1.5, '#ff3030');
+    killSurvivor(part === 'head' ? 'head' : 'half', p.id ? p : bot);
+    return true;
+  }
+  return false;
+}
+// Other monsters' knives (where their right hand is).
+function updateRemoteKnife(remote, on) {
+  if (!on) { if (remote.knifeModel) remote.knifeModel.visible = false; return; }
+  if (!remote.knifeModel) { remote.knifeModel = makeKnife(); remote.knifeModel.scale.setScalar(1.4); scene.add(remote.knifeModel); }
+  const h = remote.shownHands?.[1] || remote.shownHead;
+  remote.knifeModel.visible = true;
+  remote.knifeModel.position.copy(h);
+  remote.knifeModel.rotation.set(-1.1, remote.yaw || 0, 0, 'YXZ');   // pointing forward and up
 }
 
 // Rip a survivor model apart (gore.js does the blood and organs).
@@ -2733,6 +2793,7 @@ function frame(time) {
     const out = pb.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i), trigger: pressed(i, BTN.trigger) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
+  updateMyKnife(dt);   // the monster's knife (Circus map)
   // Escape the Carnival.
   if (gameState === 'carn') {
     const out = carn.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i) } : null)) });
@@ -2991,7 +3052,7 @@ function frame(time) {
     scene.background.copy(scene.fog.color);
   }
   if (gameState === 'pb') { scene.fog.color.setHex(0x9aa4ac); setFog(30, 95); scene.background.copy(scene.fog.color); }   // an overcast afternoon
-  if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(6, 40); scene.background.copy(scene.fog.color); }   // a purple foggy night
+  if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(1, 10); scene.background.copy(scene.fog.color); }   // a purple foggy night
   hub?.tick(t);
   renderer.render(scene, camera);
 }

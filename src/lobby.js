@@ -11,7 +11,7 @@ const HALF = 8;       // room is 16 x 16 m (4x the floor of the first lobby)
 const HEIGHT = 4.5;
 const T = 0.3;        // wall thickness
 const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
-const SLOT_X = [-1.6, 0, 1.6];
+const SLOT_X = [-2.4, -0.8, 0.8, 2.4];   // up to 4 posters (spread out to fit how many there are)
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -116,6 +116,18 @@ const ICONS = {
     g.strokeStyle = '#e8dcc0'; g.lineWidth = 4;
     for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 9, cy - 8); g.quadraticCurveTo(cx + s * 30, cy - 10, cx + s * 26, cy - 30); g.stroke(); }
     g.fillStyle = '#ff3010'; for (const s of [-1, 1]) g.fillRect(cx + s * 6 - 2, cy - 2, 4, 4);
+  },
+  circus(g, cx, cy) {
+    // A striped big top with a flag, and a bloody knife in front of it.
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#e8dcc0' : '#b01818'; g.beginPath(); g.moveTo(cx - 110 + i * 27.5, cy + 80); g.lineTo(cx - 110 + (i + 1) * 27.5, cy + 80); g.lineTo(cx - 100 + (i + 1) * 25, cy - 10); g.lineTo(cx - 100 + i * 25, cy - 10); g.fill(); }
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#b01818' : '#e8dcc0'; g.beginPath(); g.moveTo(cx - 100 + i * 25, cy - 10); g.lineTo(cx - 100 + (i + 1) * 25, cy - 10); g.lineTo(cx, cy - 85); g.fill(); }
+    g.fillStyle = '#1a0a04'; g.beginPath(); g.moveTo(cx - 22, cy + 80); g.lineTo(cx, cy + 20); g.lineTo(cx + 22, cy + 80); g.fill();
+    g.strokeStyle = '#3a2a20'; g.lineWidth = 4; g.beginPath(); g.moveTo(cx, cy - 85); g.lineTo(cx, cy - 115); g.stroke();
+    g.fillStyle = '#ffd040'; g.beginPath(); g.moveTo(cx, cy - 115); g.lineTo(cx + 30, cy - 106); g.lineTo(cx, cy - 97); g.fill();
+    g.save(); g.translate(cx + 80, cy + 40); g.rotate(-0.6);
+    g.fillStyle = '#d8dce0'; g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.lineTo(8, -70); g.quadraticCurveTo(4, -90, -8, -95); g.fill();
+    g.fillStyle = '#8a0000'; g.fillRect(-6, -80, 12, 30);
+    g.fillStyle = '#3a2010'; g.fillRect(-7, 0, 14, 34); g.restore();
   },
   one(g, cx, cy) { paleFace(g, cx, cy, 1.3); },
   two(g, cx, cy) { paleFace(g, cx - 75, cy, 0.85); paleFace(g, cx + 75, cy, 0.85); },
@@ -275,15 +287,14 @@ export function buildLobby(scene) {
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 2),
 
-    // Show the posters for a vote phase (1-3 options, centred).
+    // Show the posters for a vote phase (1-4 options, centred).
     showPhase(phase, counts, myVote, timeLeft, waiting = false) {
       const n = phase.options.length;
-      slots = n === 1 ? [-1, 0, -1] : n === 2 ? [0, -1, 1] : [0, 1, 2];
+      slots = posters.map((_, i) => (i < n ? i : -1));
       posters.forEach((p, i) => {
         const opt = slots[i];
         p.visible = opt >= 0;
-        if (n === 2) p.position.x = i === 0 ? -0.8 : 0.8;
-        else p.position.x = SLOT_X[i];
+        p.position.x = (i - (n - 1) / 2) * 1.6;
         if (opt >= 0) {
           const key = `${phase.key}|${opt}|${counts[opt]}|${myVote === opt}`;
           if (p.userData.key !== key) { p.userData.key = key; p.draw(phase.options[opt], counts[opt], myVote === opt); }

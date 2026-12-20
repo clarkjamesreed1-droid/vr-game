@@ -20,35 +20,54 @@
 // lever, I got out.
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
-import { buildNav, nextPoint, stepToward, NAV } from './mvm.js';
+import { buildNav, nextPoint, stepToward } from './mvm.js';
+import { makeSurvivor } from './creatures.js';
 
 export const CARN_ORIGIN = new THREE.Vector3(-800, 0, 0);
-export const X0 = NAV.x0, X1 = NAV.x0 + NAV.nx, Z0 = NAV.z0, Z1 = NAV.z0 + NAV.nz;   // -15..15, -30..30 (shares MvM's walking grid)
+export const X0 = -30, X1 = 30, Z0 = -60, Z1 = 60;   // 60 x 120 m (build 70: twice as big)
+export const CARN_NAV = { x0: X0, z0: Z0, nx: X1 - X0, nz: Z1 - Z0 };   // the AI's 1 m walking grid
 export const FENCE_H = 3.4;
-export const WARM_TIME = 15, PLAY_TIME = 240, END_TIME = 8;
+export const WARM_TIME = 15, PLAY_TIME = 360, END_TIME = 8;
 export const MIN_SURV = 4;
-export const NEED = 8;                         // tickets to open the gate
+export const NEED = 10;                        // tickets to open the gate
 export const GATE_TIME = 60;                   // once it opens, the round ends in a minute
 export const PICK_R = 0.65, CATCH_R = 1.0, LEVER_R = 0.45;
 export const BOT_SPEED = { s: 2.7, c: 3.3, lunge: 4.3 };
 export const WIN_COINS = 10, PLAY_COINS = 3;
 export const GATE = { x0: -2, x1: 2, z: Z0 };  // the exit gate in the near fence
 export const OUT_AREA = { x0: -6, x1: 6, z0: Z0 - 8, z1: Z0 };
-export const START = new THREE.Vector3(0, 0, -24);
-export const CLOWN_HOME = new THREE.Vector3(0, 0, 25);
-export const PAD = new THREE.Vector3(9, 0, -25), PAD_R = 0.9;
-export const BIGTOP = { x0: -7, x1: 7, z0: 18, z1: Z1, door: 1.8 };
+export const START = new THREE.Vector3(0, 0, -54);
+export const CLOWN_HOME = new THREE.Vector3(0, 0, 53);
+export const PAD = new THREE.Vector3(9, 0, -55), PAD_R = 0.9;
+export const BIGTOP = { x0: -8, x1: 8, z0: 46, z1: Z1, door: 1.8 };
 // Cages along the left side; each lever is just outside, toward the middle.
-export const CAGES = [-6, -1.5, 3].map((z) => ({ x: -12.3, z, lever: new THREE.Vector3(-10.5, 1.0, z + 0.7) }));
+export const CAGES = [-14, -9, -4].map((z) => ({ x: -12, z, lever: new THREE.Vector3(-10.2, 1.0, z + 0.7) }));
 export const CAGE_HALF = 1.1, CAGE_H = 2.3;
-export const TICKET_SPOTS = [[-12, -12], [-6, -10], [6, -16], [13, -6], [4, -4], [-4, 6], [7, 7], [13, 16], [-13, 14], [0, 14.5], [-10, 22], [10, 26]];
-// Stalls and stuff: [x0, z0, x1, z1, height, kind]
-export const STUFF = [
-  [9, -15, 12, -13, 2.4, 'stall'], [9, 1, 12, 3, 2.4, 'stall'], [-9.5, 11, -6.5, 13, 2.4, 'stall'], [6.5, 11, 9.5, 13, 2.4, 'stall'],
-  [-6, -21, -4.4, -19.4, 2.4, 'booth'], [4.6, -8.4, 5.8, -7.6, 1.3, 'cart'],
-  [-3, -14, -1.8, -13.4, 0.6, 'hay'], [2, -11, 3.2, -10.4, 0.6, 'hay'], [-8, -3, -7.4, -1.8, 0.6, 'hay'], [8, -4, 9.2, -3.4, 0.6, 'hay'], [-2, 9, -0.8, 9.6, 0.6, 'hay'], [3, 17, 4.2, 17.6, 0.6, 'hay'],
-  [11, 23.6, 11.8, 24.4, 5, 'tower'], [-13.6, -20, -12.8, -19.2, 0.9, 'bin'], [13, -20, 13.8, -19.2, 0.9, 'bin'], [-13.6, 20, -12.8, 20.8, 0.9, 'bin'],
+const D2 = ([x, z]) => [x * 2, z * 2];
+export const TICKET_SPOTS = [
+  ...[[-12, -12], [-6, -10], [6, -16], [13, -6], [4, -4], [-4, 6], [7, 7], [13, 16], [-13, 14], [0, 14.5], [-10, 22], [10, 26]].map(D2),
+  [-22, -40], [24, -50], [0, -30], [-25, 0], [26, 30], [-5, 40], [20, 46], [-26, 45],
 ];
+// Stalls and stuff: [x0, z0, x1, z1, height, kind]. The first lot is the old map, spread twice as far apart.
+const spread = ([x0, z0, x1, z1, h, k]) => { const cx = x0 + x1, cz = z0 + z1, hx = (x1 - x0) / 2, hz = (z1 - z0) / 2; return [cx - hx, cz - hz, cx + hx, cz + hz, h, k]; };
+const tent = (x, z) => [x - 2, z - 2, x + 2, z + 2, 2.6, 'tent'];
+export const STUFF = [
+  ...[
+    [9, -15, 12, -13, 2.4, 'stall'], [9, 1, 12, 3, 2.4, 'stall'], [-9.5, 11, -6.5, 13, 2.4, 'stall'], [6.5, 11, 9.5, 13, 2.4, 'stall'],
+    [-6, -21, -4.4, -19.4, 2.4, 'booth'], [4.6, -8.4, 5.8, -7.6, 1.3, 'cart'],
+    [-3, -14, -1.8, -13.4, 0.6, 'hay'], [2, -11, 3.2, -10.4, 0.6, 'hay'], [-8, -3, -7.4, -1.8, 0.6, 'hay'], [8, -4, 9.2, -3.4, 0.6, 'hay'], [-2, 9, -0.8, 9.6, 0.6, 'hay'], [3, 17, 4.2, 17.6, 0.6, 'hay'],
+    [11, 23.6, 11.8, 24.4, 5, 'tower'], [-13.6, -20, -12.8, -19.2, 0.9, 'bin'], [13, -20, 13.8, -19.2, 0.9, 'bin'], [-13.6, 20, -12.8, 20.8, 0.9, 'bin'],
+  ].map(spread),
+  tent(-18, -32), tent(20, -40), tent(-22, 22), tent(22, 12), tent(-10, 34), tent(14, 38), tent(-20, -50), tent(6, -42),
+  [-16, -24, -13, -22, 2.4, 'stall'], [14, -24, 17, -22, 2.4, 'stall'], [-4, 22, -1, 24, 2.4, 'stall'], [22, 4, 25, 6, 2.4, 'stall'],
+  [-26, 8, -24.8, 8.6, 0.6, 'hay'], [10, -30, 11.2, -29.4, 0.6, 'hay'], [-6, -46, -4.8, -45.4, 0.6, 'hay'], [18, 22, 19.2, 22.6, 0.6, 'hay'],
+];
+// Dead trees (a solid trunk): [x, z, height]
+export const TREES = [[-27, -54], [27, -52], [-27, -20], [28, -24], [-28, 12], [27, 2], [-26, 34], [27, 40], [-14, 46], [14, 54], [-8, -36], [12, -6], [-20, -6], [18, -14], [-14, 10], [9, 22], [24, 56], [-24, 56], [2, -20], [-2, 32]].map(([x, z], i) => [x, z, 4.5 + (i % 4) * 0.8]);
+export const TREE_R = 0.35;
+// Bodies on the ground (just scenery, the clown's earlier victims): [x, z, yaw, head off?]
+export const BODIES = [[-6, -24, 0.4, 0], [16, -50, 2.1, 1], [-24, -12, 4.0, 0], [8, 4, 1.2, 1], [-12, 18, 5.3, 0], [22, 26, 0.9, 1], [-18, 40, 3.3, 0], [4, 36, 2.6, 0], [-2, -38, 5.8, 1], [20, -4, 3.9, 0]];
+
 
 // ---- Pure helpers (unit-tested) --------------------------------------------------
 // Who's who. Humans keep their role; at most one human clown (else an AI one);
@@ -279,11 +298,12 @@ export function buildCarnival(scene) {
   box(bt.x0, 0, bt.z0, bt.x0 + 0.3, 4, bt.z1, canvasA); box(bt.x1 - 0.3, 0, bt.z0, bt.x1, 4, bt.z1, canvasA);
   box(bt.x0, 0, bt.z0, -bt.door, 4, bt.z0 + 0.3, canvasA); box(bt.door, 0, bt.z0, bt.x1, 4, bt.z0 + 0.3, canvasA);
   box(-bt.door, 3, bt.z0, bt.door, 4, bt.z0 + 0.3, canvasA);
-  place(new THREE.ConeGeometry(10.2, 5, 16, 1, true), canvasB, 0, 6.5, (bt.z0 + bt.z1) / 2);
+  place(new THREE.ConeGeometry(11.5, 5, 16, 1, true), canvasB, 0, 6.5, (bt.z0 + bt.z1) / 2);
   place(new THREE.CylinderGeometry(0.08, 0.08, 3, 6), ironM, 0, 10, (bt.z0 + bt.z1) / 2);
   // inside the big top: a ring, benches
-  place(new THREE.TorusGeometry(3, 0.15, 6, 24), L(0x8a1a1a), 0, 0.15, 24.5, Math.PI / 2);
-  for (const x of [-5.5, 5.5]) box(x - 0.6, 0, 20, x + 0.6, 0.5, 28, L(0x5a3a20));
+  const btz = (bt.z0 + bt.z1) / 2;
+  place(new THREE.TorusGeometry(3, 0.15, 6, 24), L(0x8a1a1a), 0, 0.15, btz, Math.PI / 2);
+  for (const x of [-6.2, 6.2]) box(x - 0.6, 0, btz - 4, x + 0.6, 0.5, btz + 4, L(0x5a3a20));
 
   // the carousel in the middle (you can climb on it)
   const carM = L(0xd8b040), carRed = L(0xa82020), carWhite = L(0xe8e0d0);
@@ -328,11 +348,42 @@ export function buildCarnival(scene) {
       box(x0, 0, z0, x1, h, z1, hayM);
     } else if (k === 'bin') {
       solid(x0, 0, z0, x1, h, z1); place(new THREE.CylinderGeometry(wx / 2, wx / 2.2, h, 10), binM, cx, h / 2, cz);
+    } else if (k === 'tent') {
+      box(x0, 0, z0, x1, h, z1, stallCols[(i + 1) % stallCols.length]);
+      place(new THREE.ConeGeometry(wx * 0.8, 2.2, 8), stallCols[i % stallCols.length], cx, h + 1.1, cz, 0, Math.PI / 8, 0);
+      place(new THREE.BoxGeometry(1.0, 1.9, 0.05), new THREE.MeshBasicMaterial({ color: 0x050205 }), cx, 0.95, z0 - 0.03);   // a dark doorway
     } else if (k === 'tower') {
       box(x0, 0, z0, x1, h, z1, carWhite);
       place(new THREE.SphereGeometry(0.3, 10, 8), L(0xd0a020, { emissive: 0x302000 }), cx, h + 0.25, cz);
       for (let y = 0.5; y < h; y += 0.5) place(new THREE.BoxGeometry(wx + 0.02, 0.04, wz + 0.02), carRed, cx, y, cz);
     }
+  });
+
+  // dead trees: a bent black trunk with bare branches
+  const barkM = L(0x1e1814);
+  TREES.forEach(([x, z, h], i) => {
+    solid(x - TREE_R, 0, z - TREE_R, x + TREE_R, h, z + TREE_R);
+    const lean = ((i * 37) % 10 - 5) * 0.02;
+    place(new THREE.CylinderGeometry(0.12, 0.3, h, 7), barkM, x, h / 2, z, lean, 0, -lean);
+    for (let b = 0; b < 5; b++) {
+      const a = b * 2.4 + i, y = h * (0.45 + b * 0.11), len = 1.6 - b * 0.2;
+      place(new THREE.CylinderGeometry(0.03, 0.08, len, 5), barkM, x + Math.cos(a) * len * 0.4, y + len * 0.3, z + Math.sin(a) * len * 0.4, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
+    }
+  });
+  // the clown's earlier victims, lying in their own blood
+  const poolM = new THREE.MeshLambertMaterial({ color: 0x4a0000, transparent: true, opacity: 0.92, depthWrite: false });
+  const bodies = new THREE.Group(); group.add(bodies);
+  BODIES.forEach(([x, z, yaw, headOff], i) => {
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.7 + (i % 3) * 0.2, 14), poolM);
+    pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.012 + i * 0.0006, z); pool.scale.set(1, 1.4, 1); pool.rotation.z = yaw; bodies.add(pool);
+    try {
+      const m = makeSurvivor(i % 8, 0.95);
+      m.update(0.016, new THREE.Vector3(0, 0, 0), new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 0);
+      const holder = new THREE.Group(); holder.position.set(x, 0.18, z); holder.rotation.y = yaw; bodies.add(holder);
+      const lie = new THREE.Group(); lie.rotation.x = -Math.PI / 2; holder.add(lie);
+      m.root.rotation.y = 0; lie.add(m.root);
+      if (headOff && m.detach) { holder.updateMatrixWorld(true); const hd = m.detach('head', bodies); if (hd) { hd.position.set(x + Math.cos(yaw) * 0.9, 0.15, z + Math.sin(yaw) * 0.9); hd.rotation.set(0.3, yaw, 1.4); } }
+    } catch (e) { /* scenery only */ }
   });
 
   // the cages (steel bars), and a lever by each one
@@ -375,17 +426,18 @@ export function buildCarnival(scene) {
 
   // lamp posts with lights + strings of bulbs between them
   const postM = L(0x1e1e22);
-  const lampSpots = [[-13.5, -22], [13.5, -22], [-13.5, 0], [13.5, 0], [-13.5, 18], [13.5, 18]];
+  const lampSpots = [[-28, -45], [28, -45], [-28, -15], [28, -15], [-28, 15], [28, 15], [-28, 42], [28, 42]];
   const lights = [];
   lampSpots.forEach(([x, z], i) => {
     place(new THREE.CylinderGeometry(0.07, 0.09, 4.5, 8), postM, x, 2.25, z);
-    const l = new THREE.PointLight([0xffb060, 0xff6080, 0x80c0ff][i % 3], 9, 18, 1.5); l.position.set(x, 4.3, z); group.add(l); lights.push(l);
+    const l = new THREE.PointLight([0xffb060, 0xff6080, 0x80c0ff][i % 3], 9, 14, 1.5); l.position.set(x, 4.3, z); group.add(l); lights.push(l);
   });
   const bulbs = [];
   const bulbGeo = new THREE.SphereGeometry(0.06, 6, 4);
   const bulbCols = [0xffd040, 0xff4060, 0x40c0ff, 0x60ff80];
-  const strand = (a, b) => { for (let k = 1; k < 14; k++) { const f = k / 14; bulbs.push([a[0] + (b[0] - a[0]) * f, 4.4 - Math.sin(f * Math.PI) * 0.9, a[1] + (b[1] - a[1]) * f]); } };
-  strand(lampSpots[0], lampSpots[3]); strand(lampSpots[1], lampSpots[2]); strand(lampSpots[2], lampSpots[5]); strand(lampSpots[3], lampSpots[4]); strand(lampSpots[0], lampSpots[1]);
+  const strand = (a, b) => { for (let k = 1; k < 30; k++) { const f = k / 30; bulbs.push([a[0] + (b[0] - a[0]) * f, 4.4 - Math.sin(f * Math.PI) * 0.9, a[1] + (b[1] - a[1]) * f]); } };
+  for (let k = 0; k + 3 < lampSpots.length; k += 2) { strand(lampSpots[k], lampSpots[k + 3]); strand(lampSpots[k + 1], lampSpots[k + 2]); }
+  strand(lampSpots[0], lampSpots[1]);
   const bulbMesh = new THREE.InstancedMesh(bulbGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs.length);
   const bm = new THREE.Matrix4(), bc = new THREE.Color();
   bulbs.forEach((b, i) => { bulbMesh.setMatrixAt(i, bm.makeTranslation(b[0], b[1], b[2])); bulbMesh.setColorAt(i, bc.setHex(bulbCols[i % 4])); });
@@ -394,13 +446,13 @@ export function buildCarnival(scene) {
 
   // the ferris wheel, turning slowly behind the fence
   const wheel = new THREE.Group(); wheel.position.set(-6, 12.5, Z1 + 9); group.add(wheel);
-  const wheelM = new THREE.MeshBasicMaterial({ color: 0x2a2030, fog: false });
+  const wheelM = new THREE.MeshBasicMaterial({ color: 0x2a2030 });
   wheel.add(new THREE.Mesh(new THREE.TorusGeometry(10, 0.15, 6, 48), wheelM));
-  const wheelLights = new THREE.Mesh(new THREE.TorusGeometry(10, 0.2, 4, 48), new THREE.MeshBasicMaterial({ color: 0xffa040, wireframe: true, fog: false })); wheel.add(wheelLights);
+  const wheelLights = new THREE.Mesh(new THREE.TorusGeometry(10, 0.2, 4, 48), new THREE.MeshBasicMaterial({ color: 0xffa040, wireframe: true })); wheel.add(wheelLights);
   for (let k = 0; k < 12; k++) {
     const a = k / 12 * Math.PI * 2;
     const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 10, 4), wheelM); sp.position.set(Math.cos(a) * 5, Math.sin(a) * 5, 0); sp.rotation.z = a + Math.PI / 2; wheel.add(sp);
-    const car = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.9), new THREE.MeshBasicMaterial({ color: [0x501010, 0x152a50, 0x605010][k % 3], fog: false })); car.position.set(Math.cos(a) * 10, Math.sin(a) * 10 - 0.6, 0); car.userData.a = a; wheel.add(car);
+    const car = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.9), new THREE.MeshBasicMaterial({ color: [0x501010, 0x152a50, 0x605010][k % 3] })); car.position.set(Math.cos(a) * 10, Math.sin(a) * 10 - 0.6, 0); car.userData.a = a; wheel.add(car);
   }
   for (const s of [-1, 1]) place(new THREE.CylinderGeometry(0.2, 0.3, 13, 6), wheelM, -6 + s * 3, 6.2, Z1 + 9, 0, 0, s * 0.25);
 
@@ -415,11 +467,11 @@ export function buildCarnival(scene) {
   });
   tTex.wrapS = tTex.wrapT = THREE.ClampToEdgeWrapping;
   const tMat = new THREE.MeshBasicMaterial({ map: tTex, side: THREE.DoubleSide });
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
   const tickets = TICKET_SPOTS.map(([x, z]) => {
     const g = new THREE.Group(); g.position.set(x, 1.0, z); group.add(g);
     g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.2), tMat));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.15, 4, 8, 1, true), beamMat); beam.position.y = 1.9; g.add(beam);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.2, 9, 8, 1, true), beamMat); beam.position.y = 4.4; g.add(beam);
     return g;
   });
 
@@ -474,7 +526,7 @@ export class Carnival {
 
   enter() {
     this.active = true; this.w.group.visible = true;
-    if (!this.nav) this.nav = buildNav(this.w.colliders, this.w.O);
+    if (!this.nav) this.nav = buildNav(this.w.colliders, this.w.O, CARN_NAV);
     this.st = this.freshState();
     this.lastPhase = ''; this.paid = false; this.myRole = ''; this.mySt = ''; this.boxKey = ''; this.look = '';
     const others = this.h.players?.() || [];
@@ -795,7 +847,7 @@ export class Carnival {
       if (r.rl === 'c') {
         let prey = null, pd = 1e9;
         for (const p of free) { const d = Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z); if (d < pd) { pd = d; prey = p; } }
-        if (prey && pd < 28) { goal = prey.p; speed = pd < 4 ? BOT_SPEED.lunge : BOT_SPEED.c; }
+        if (prey && pd < 22) { goal = prey.p; speed = pd < 4 ? BOT_SPEED.lunge : BOT_SPEED.c; }
         else if (!goal || b.think <= 0 || Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 0.6) { const t = TICKET_SPOTS[Math.floor(Math.random() * TICKET_SPOTS.length)]; goal = new THREE.Vector3(t[0], 0, t[1]); b.think = 6; speed = BOT_SPEED.s; }
         // catch bots (humans report their own catches)
         for (const p of free) if (p.bot && Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z) < CATCH_R) this.handle({ q: 'caught', by: id, w: p.id });

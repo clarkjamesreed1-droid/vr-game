@@ -74,7 +74,34 @@ const STYLES = {
     crate: 0x6a6258, ledge: 0x5a5248, slab: 0x5a5248,
     light: 0xd8b890, ambient: 0x7a8494, fog: 0x06070a, panel: 0x000000, noPanels: true,
   },
+  circus: {
+    wall: () => circusCanvas(),
+    floor: () => sawdust(),
+    ceiling: () => circusCanvas(true),
+    crate: 0xc8a020, ledge: 0x6a2a1a, slab: 0x5a3a1a,
+    light: 0xffd0a0, ambient: 0xd8a080, fog: 0x10060a, panel: 0xffb060,
+  },
 };
+
+// Circus tent canvas: dirty red and cream stripes (darker for the roof).
+function circusCanvas(roof = false) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? (roof ? '#3a2a20' : '#d8c8a0') : (roof ? '#4a0c0c' : '#9a1414'); g.fillRect(i * 32, 0, 32, 256); }
+  for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(20,10,5,${0.08 + Math.random() * 0.2})`; g.fillRect(Math.random() * 128, Math.random() * 256, 2 + Math.random() * 6, 4 + Math.random() * 30); }
+  const gr = g.createLinearGradient(0, 180, 0, 256); gr.addColorStop(0, 'rgba(30,15,5,0)'); gr.addColorStop(1, 'rgba(30,15,5,0.55)'); g.fillStyle = gr; g.fillRect(0, 180, 128, 76);   // grime low down
+  for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(90,0,0,0.5)'; const x = Math.random() * 128, y = 150 + Math.random() * 90; g.beginPath(); g.ellipse(x, y, 3 + Math.random() * 7, 2 + Math.random() * 4, 0, 0, 7); g.fill(); g.fillRect(x - 1, y, 2, 10 + Math.random() * 25); }   // blood
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Sawdust on the floor, with straw and dark stains.
+function sawdust() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8a6a3a'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 500; k++) { g.fillStyle = ['#a8844a', '#6a4e26', '#c09a5a', '#5a3e1a'][k % 4]; g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+  for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(60,0,0,0.35)'; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 6 + Math.random() * 12, 4 + Math.random() * 8, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 
 // Labyrinth stone: big rough blocks, dark mortar, moss low down, damp
 // streaks running down, a few cracks. One texture covers one 2.4 x 6 m wall.
@@ -385,6 +412,7 @@ export function buildMap(scene, def, lighting) {
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
   const deco = def.style === 'labyrinth' ? decorateLabyrinth(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
+  if (def.style === 'circus') decorateCircus(root, levels[0], { cellX, cellZ, cs, WH: FH });
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
 
   // Ceiling light panels on a grid over open floor, on every floor.
@@ -715,6 +743,34 @@ function decorateWorkshop(root, boxes, def) {
 // Labyrinth: torches in iron brackets on the walls (flickering), bones and
 // skulls on the floor, chains hanging from the walls, fallen stones. Placed
 // with a seeded random so everyone sees the same maze.
+// The Circus: the red ring in the middle of the big top, a tall centre pole,
+// circus balls on the pedestals, strings of coloured bulbs across the tent.
+function decorateCircus(root, rows, { cellX, cellZ, cs, WH }) {
+  const h = rows.length, w = rows[0].length, cx = (w - 1) / 2, cy = (h - 1) / 2;
+  const X = cellX(cx), Z = cellZ(cy);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(6.2 * cs / 2, 0.22, 8, 48), new THREE.MeshLambertMaterial({ color: 0xb01818 }));
+  ring.rotation.x = Math.PI / 2; ring.position.set(X, 0.2, Z); root.add(ring);
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(6.2 * cs / 2, 40), new THREE.MeshLambertMaterial({ color: 0x6a4a28 }));
+  sand.rotation.x = -Math.PI / 2; sand.position.set(X, 0.01, Z); root.add(sand);
+  const ballCols = [0xd02020, 0x2050d0, 0xe0c020, 0x20a040];
+  let k = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    if (rows[y][x] !== 'b' || Math.hypot(x - cx, y - cy) > 6) continue;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 10), new THREE.MeshLambertMaterial({ color: ballCols[k++ % 4] }));
+    ball.position.set(cellX(x), 0.9 + 0.35, cellZ(y)); root.add(ball);
+  }
+  // strings of bulbs from the edge of the tent up toward the middle
+  const bulbs = [], cols = [0xffd040, 0xff4060, 0x40c0ff, 0x60ff80];
+  for (let a = 0; a < 12; a++) {
+    const ang = a / 12 * Math.PI * 2, R0 = 11 * cs;
+    for (let i = 1; i < 18; i++) { const f = i / 18; bulbs.push([X + Math.cos(ang) * R0 * (1 - f), WH - 0.4 - Math.sin(f * Math.PI) * 0.7, Z + Math.sin(ang) * R0 * (1 - f)]); }
+  }
+  const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs.length);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  bulbs.forEach(([x, y, z], i) => { inst.setMatrixAt(i, m4.makeTranslation(x, y, z)); inst.setColorAt(i, col.setHex(cols[i % 4])); });
+  root.add(inst);
+}
+
 function decorateLabyrinth(root, rows, { cellX, cellZ, cs, WH }) {
   let seed = 99;
   const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };

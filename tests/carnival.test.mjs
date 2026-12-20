@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../lib/three/three.module.js';
-import { fillRoster, pickCage, freeCount, outCount, throughGate, inCage, startSpot, outSpot, CAGES, CAGE_HALF, STUFF, TICKET_SPOTS, NEED, MIN_SURV, BIGTOP, X0, X1, Z0, Z1, OUT_AREA, PAD, START, CLOWN_HOME } from '../src/carnival.js';
+import { fillRoster, pickCage, freeCount, outCount, throughGate, inCage, startSpot, outSpot, CAGES, CAGE_HALF, STUFF, TREES, TREE_R, BODIES, TICKET_SPOTS, NEED, MIN_SURV, BIGTOP, X0, X1, Z0, Z1, OUT_AREA, PAD, START, CLOWN_HOME } from '../src/carnival.js';
 
 const insideStuff = (x, z, pad = 0.4) => STUFF.some(([x0, z0, x1, z1]) => x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad)
   || (Math.hypot(x, z) < 3.0 + pad)                                                        // the carousel
-  || CAGES.some((c) => Math.abs(x - c.x) < CAGE_HALF + pad && Math.abs(z - c.z) < CAGE_HALF + pad);
+  || CAGES.some((c) => Math.abs(x - c.x) < CAGE_HALF + pad && Math.abs(z - c.z) < CAGE_HALF + pad)
+  || TREES.some(([tx, tz]) => Math.abs(x - tx) < TREE_R + pad && Math.abs(z - tz) < TREE_R + pad)
+  || (x > BIGTOP.x0 - pad && x < BIGTOP.x1 + pad && z > BIGTOP.z0 - pad && Math.abs(x) > BIGTOP.door - pad && z < BIGTOP.z0 + 0.3 + pad);
 const inBigTopWall = (x, z) => (z > BIGTOP.z0 - 0.3 && z < BIGTOP.z0 + 0.6 && Math.abs(x) < BIGTOP.x1 + 0.3 && Math.abs(x) > BIGTOP.door - 0.3) || (z > BIGTOP.z0 && (Math.abs(Math.abs(x) - BIGTOP.x1) < 0.6));
 
 test('roster: one AI clown and enough survivors; a human clown replaces the AI clown', () => {
@@ -48,4 +50,7 @@ test('map: tickets, spawns, pad and levers are inside the fence and not inside a
   for (let k = 0; k < 8; k++) { const p = outSpot(k); assert.ok(p.x > OUT_AREA.x0 && p.x < OUT_AREA.x1 && p.z > OUT_AREA.z0 + 1.2 && p.z < Z0, `out spot ${k}`); }
   for (const p of [PAD, START, CLOWN_HOME]) assert.ok(!insideStuff(p.x, p.z), `${p.x},${p.z} free`);
   for (const c of CAGES) assert.ok(!insideStuff(c.lever.x + 0.6, c.z, 0), 'you can stand at the lever');
+  for (const [x, z] of BODIES) assert.ok(!insideStuff(x, z, 0.6) && x > X0 + 1 && x < X1 - 1, `body ${x},${z} on open ground`);
+  // the stuff doesn't overlap itself or the cages
+  for (const [x0, z0, x1, z1] of STUFF) assert.ok(x0 > X0 + 0.5 && x1 < X1 - 0.5 && z0 > Z0 + 0.5 && z1 < Z1 - 0.5, 'inside the fence');
 });

@@ -308,6 +308,20 @@ export class Forest {
     if (m.o && !this.opened) this.cageOpened(null);
   }
 
+  // The prisoner lost the camper it follows: put it on an open cell a couple of metres behind them.
+  prisonerCatchUp(pr, lead) {
+    const g = this.w.grid;
+    const back = pr.ai.pos.clone().sub(lead.pos).setY(0);
+    if (back.lengthSq() < 1e-4) back.set(0, 0, 1);
+    back.setLength(2);
+    const spot = lead.pos.clone().add(back).setY(0);
+    const [cx, cy, l] = g.nearestWalkable(spot);
+    if (!g.walkable(cx, cy, l)) return;
+    g.center(cx, cy, l, pr.ai.pos);
+    pr.ai.level = l;
+    pr.ai.moving = 0;
+  }
+
   // ---- Keys, the cage, the prisoner -----------------------------------------------------
   takeKey(i, by) {
     if (!this.keys[i] || this.keys[i].taken) return;
@@ -471,11 +485,23 @@ export class Forest {
         if (pr.state === 'free') {
           // Follow the closest living camper (stay a step behind them).
           let lead = null, bd = Infinity;
-          for (const p of prey) if (p.id !== 'prisoner') { const d = p.pos.distanceTo(pr.ai.pos); if (d < bd) { bd = d; lead = p; } }
+          for (const p of prey) if (p.id !== 'prisoner') { const d = Math.hypot(p.pos.x - pr.ai.pos.x, p.pos.z - pr.ai.pos.z); if (d < bd) { bd = d; lead = p; } }
           // (Past the gate, off the map: just head for the gate.)
           const aim = lead && this.opened && this.w.atExit(lead.pos) ? this.w.exitPos : lead?.pos;
-          if (lead && (bd > 1.6 || aim !== lead.pos)) pr.ai.moveTo(aim.clone().setY(0), dt, 1);
-          else pr.ai.moving = 0;
+          if (lead && (bd > 1.6 || aim !== lead.pos)) {
+            // Hurry when they've fallen behind.
+            pr.ai.moveTo(aim.clone().setY(0), dt, bd > 6 ? 1.4 : 1);
+            // No path on the grid (you're standing by a tree, on a log, at the edge): walk straight at you.
+            if (pr.ai.moving < 0.05) pr.ai.advance(aim.clone().setY(pr.ai.pos.y), dt, 1);
+            // Still stuck, or lost far behind: catch up (appear on the path just behind you).
+            pr.checkT = (pr.checkT || 0) + dt;
+            if (!pr.checkFrom) pr.checkFrom = pr.ai.pos.clone();
+            if (pr.checkT > 2.5) {
+              const stuck = Math.hypot(pr.ai.pos.x - pr.checkFrom.x, pr.ai.pos.z - pr.checkFrom.z) < 0.6 && bd > 2.5;
+              if ((stuck || bd > 16) && aim === lead.pos) this.prisonerCatchUp(pr, lead);
+              pr.checkT = 0; pr.checkFrom.copy(pr.ai.pos);
+            }
+          } else { pr.ai.moving = 0; pr.checkT = 0; pr.checkFrom = null; }
           if (live && this.w.atExit(pr.ai.pos)) { pr.state = 'out'; this.end(true, 'escaped'); }
           // It got the prisoner.
           if (live && awake && m && Math.hypot(pr.ai.pos.x - m.ai.pos.x, pr.ai.pos.z - m.ai.pos.z) < 0.9) {
