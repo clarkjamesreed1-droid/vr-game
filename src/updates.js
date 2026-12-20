@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [68, 'Paintball Wars', 'Red vs blue in a junkyard with two forts. Your paintball gun has a REAL scope: bring it to your eye to zoom in.'],
   [67, 'The update board', 'This board! Every update ever, newest at the top. Poke the arrows to scroll.'],
   [66, 'Secret developer room', 'A hidden handprint opens a room only the creator can enter, with a trophy wall and fun control buttons.'],
   [65, 'Gravity Tag', 'New game mode: a broken space station with NO gravity. Push off floating junk to drift. Infection tag, 3 minute rounds.'],

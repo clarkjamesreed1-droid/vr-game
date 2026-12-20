@@ -267,3 +267,12 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Update board: data lives in `src/updates.js` (`UPDATES`, newest first). Builds 1-12 are one entry (they predate the README log). 5 per page, poke arrows (hand within 0.2 m), local to each player (nothing synced).
 - `tests/updates.test.mjs` fails if the newest entry doesn't match `BUILD` in main.js, so every future build must add a line.
 - Paintball moved to build 68, carnival to 69.
+
+## Build 68
+- Paintball Wars (`src/paintball.js`) at PB_ORIGIN (800, 0, 0). Same arena size as Monster vs Monster (x -15..15, z -30..30) so the AI reuses MvM's walking grid (`buildNav`, `nextPoint`, `stepToward`). Junk is mirrored (x, z) -> (-x, -z) so it's fair.
+- Monkey eyes are ~0.7 m off the ground (body length), so fort walls are 0.55 m; cars (1.05 m) and containers are real cover.
+- The scope is a second camera (fov 9°) at the front of the scope, rendered into a 320 px render target that is shown on the eyepiece lens. It is only rendered while your eye is within 0.42 m behind the eyepiece (costs a second picture). `renderer.xr.enabled` is switched off for that render.
+- Shots are broadcast (`{t:'pb', sh:[o, d]}`) and every game flies every ball. NOTE: the shot field can't be `f` because the network layer puts the sender id in `f`.
+- Hits: you decide your own hit (ask the leader), the leader decides hits on AI. Leader validates (play phase, different teams, not in the 2 s safe time).
+- Leader handover: when a player with a smaller id joins, the old leader keeps sending the round for up to 2 s and the new leader adopts it while it is still "joining" (so the round isn't reset).
+- The world's own fog update runs every frame (`world.tick`), so the paintball sky colour is set again after it, like the hotel.
