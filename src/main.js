@@ -12,7 +12,7 @@ import { buildCannon } from './cannon.js';
 import { buildHubCannon } from './hubcannon.js';
 import { buildParty } from './party.js';
 import { buildDevPowers, flyWant } from './devpowers.js';
-import { GAMES as SCORE_GAMES, boardOnline, submitScore, topScores, saveBest } from './scores.js';
+import { GAMES as SCORE_GAMES, boardOnline, submitScore, topScores, saveBest, localBest } from './scores.js';
 import { makeOrgan } from './organs.js';
 import * as THREE from '../lib/three/three.module.js';
 import { VRButton } from '../lib/three/VRButton.js';
@@ -37,6 +37,7 @@ import { makeHotelProp } from './hotel/hotelprops.js';
 import { buildLab, Lab } from './lab.js';
 import { buildMvm, Mvm } from './mvm.js';
 import { buildGravTag, GravTag, DRIFT } from './gravtag.js';
+import { buildDevRoom } from './devroom.js';
 import { buildElevator, Elevator, decorateHubDoor } from './elevator.js';
 import { makeShotgunModel } from './survival/shotgun.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
@@ -65,7 +66,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Gravity tag - build 65';
+export const BUILD = 'Secret room - build 66';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -186,6 +187,8 @@ const monsterRooms = TEST_ROOM ? [] : [
 // Zipline from the catwalk (by the MONSTER SELECT door) down across the hall.
 const zip = hub && !TEST_ROOM ? buildZipline(hub.group, HUB_ORIGIN, { top: new THREE.Vector3(14.3, 5.5, 3.2), bottom: new THREE.Vector3(1.0, 2.5, 11.2), sound, pulse: (i, s, ms) => pulse(i, s, ms) }) : null;
 // ITEM SHOP off the factory hall: accessories bought with coins.
+// The secret developer room behind the hall's front wall (build 66).
+const devRoom = hub && !TEST_ROOM ? buildDevRoom(hub.group, HUB_ORIGIN, hub.colliders, { wallMat: hub.wallMat }) : null;
 const shop = hub && !TEST_ROOM ? buildShop(hub.group, HUB_ORIGIN, hub.colliders, SHOP_ROOM, { makeModel: (c, sz) => makeSurvivor(c, sz) }) : null;
 shop?.refresh();
 // Coins: 3 per scroll, 5 per escape, 5 per kill as the monster.
@@ -501,6 +504,7 @@ net.on('pose', (m) => {
   r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
   r.skin = skinById(m.ms).id;
   r.ac = wearFromList(m.ac);
+  r.tiny = !!m.tn;
   r.ac.creator = r.dev && !!m.cr;   // the CREATOR cone: developer only
   r.fist = Array.isArray(m.fi) ? m.fi.map((v) => Math.max(0, Math.min(1, +v || 0))) : null;
   const iv = !!m.iv && m.k === 'monster';
@@ -952,13 +956,13 @@ function updateRemote(remote, dt) {
   updateRemoteGun(remote, show && remote.gun);
   remote.hear = show;   // voice chat: only players you can see (same place)
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
-  const lookKey = remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`;
+  const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`) + (remote.tiny ? ':tiny' : '');
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show && !remote.iv && !(remote.disguise >= 0) && !(remote.hprop >= 0);
   if (!show) return;
   if (!remote.model) {
-    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize()) : makeSurvivor(remote.color, SIZE.survivor);
+    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize() * (remote.tiny ? TINY : 1)) : makeSurvivor(remote.color, SIZE.survivor * (remote.tiny ? TINY : 1));
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
@@ -977,7 +981,7 @@ function updateRemote(remote, dt) {
     remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
     return;
   }
-  const off = remote.look === 'monster' ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(remote.model.size || SIZE.monster) : MONKEY_HEAD;
+  const off = remote.look === 'monster' ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(remote.model.size || SIZE.monster) : remote.tiny ? _off.copy(MONKEY_HEAD).multiplyScalar(TINY) : MONKEY_HEAD;
   _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
@@ -1007,7 +1011,7 @@ function sendPose(dt, headWorld, yaw) {
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0 ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, ac: wearList(),
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
@@ -1022,6 +1026,9 @@ const deathFx = new THREE.Mesh(
 deathFx.renderOrder = 20;
 camera.add(deathFx);
 let deathFade = 0;
+// The developer's BLACKOUT button (build 66): the hall goes almost pitch black.
+const blackFx = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, fog: false }));
+blackFx.renderOrder = 19; camera.add(blackFx);
 // Ghost mode (dead in a round): fly, flicker the lights, BOO, knock things.
 const ghostPowers = makeGhostPowers();
 const ghostVel = new THREE.Vector3();
@@ -1372,6 +1379,12 @@ function clearAI() {
 
 let playerLook = 'survivor';
 let playerSize = 1;
+// The developer's TINY button (build 66): everyone in the hall shrinks for 30 s.
+const TINY = 0.4;
+let tinyUntil = 0, tinyNow = false, blackoutUntil = 0;
+// Wins in team modes, for the developer room's trophies.
+const addWin = (mode) => localStorage.setItem(`hush.wins.${mode}`, String((parseInt(localStorage.getItem(`hush.wins.${mode}`) || '0', 10) || 0) + 1));
+const winsOf = (mode) => parseInt(localStorage.getItem(`hush.wins.${mode}`) || '0', 10) || 0;
 function setPlayerLook(r) {
   playerLook = r;
   const fur = monkeyMaterials(myColor).fur;
@@ -1383,7 +1396,7 @@ function setPlayerLook(r) {
     handMeshColor[0] = handMeshColor[1] = myColor;
   }
   // Body size.
-  const s = r === 'monster' ? monsterSize() : SIZE.survivor;
+  const s = (r === 'monster' ? monsterSize() : SIZE.survivor) * (tinyNow ? TINY : 1);
   playerSize = s;
   rig.scale.setScalar(s);
   loco.cfg.bodyLength = baseBodyLength * s;
@@ -1595,6 +1608,7 @@ const mvm = TEST_ROOM ? null : new Mvm(mvmWorld, {
   makeMonster: (look) => makeMonsterModel(look, SIZE.monster),
   // caught: a growl, a rumble and a quick red flash (not the full jump scare: it happens a lot here)
   caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.5; },
+  onEvent: (ev) => { if (ev === 'win') addWin('mvm'); },
 });
 net.on('mv', (m) => mvm?.onMessage(m));
 let mvmSaved = null;
@@ -1683,6 +1697,7 @@ const grav = TEST_ROOM ? null : new GravTag(gravWorld, {
   makeSurvivor: (ci) => makeSurvivor(ci, SIZE.survivor),
   makeMonster: () => makeMonsterModel('pale', SIZE.monster),
   caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.5; },
+  onEvent: (ev) => { if (ev === 'win') addWin('grav'); },
 });
 net.on('gv', (m) => grav?.onMessage(m));
 let gravSaved = null, gravStill = 0;
@@ -2091,6 +2106,55 @@ function handleEvents(events) {
   }
 }
 
+// ---- The secret developer room (build 66) -------------------------------------
+function trophyInfo() {
+  const f = (g) => { const v = localBest(g); return v == null ? null : v; };
+  const info = { escapes: escapes(), lab: f('lab'), elev: f('elev'), mvm: winsOf('mvm'), grav: winsOf('grav'), race: f('race'), hoops: f('hoops'), range: f('range'), cannon: f('cannon'), coins: coins(), name: (myName || 'CREATOR').toUpperCase() };
+  info.fmt = { escapes: `${info.escapes} escapes`, mvm: `${info.mvm} wins`, grav: `${info.grav} wins` };
+  for (const g of ['lab', 'elev', 'race', 'hoops', 'range', 'cannon']) if (info[g] != null) info.fmt[g] = 'best ' + SCORE_GAMES[g].fmt(info[g]);
+  return info;
+}
+// A control-desk button. mine: I pressed it (then everyone in the hall gets it too).
+function devButton(k, mine) {
+  if (k === 'disco' && mine && party) {
+    const on = !party.on;
+    party.setOn(on, true, on ? { place: 'hub' } : null);
+    if (!on && mpOn()) net.send({ t: 'party', on: 0 });
+    hud.announce(on ? ['PARTY TIME!', 'Everyone in the hall can see it'] : ['PARTY OVER'], 2, '#ff60c0');
+  } else if (k === 'monster' && mine) {
+    if (devPowers.state.monster) { devPowers.removeMonster(); hud.announce(['MONSTER GONE'], 2, '#ffc830'); }
+    else { devPowers.spawnMonster(new THREE.Vector3(0, 0, 0), 'hub'); hud.announce(['MONSTER RELEASED IN THE HALL', 'It chases whoever is closest'], 3, '#ff4040'); }
+  } else if (k === 'blackout') {
+    blackoutUntil = performance.now() + 15000;
+    sound.buzz?.(); hud.announce(['BLACKOUT!'], 2, '#ff3030');
+  } else if (k === 'coins') {
+    devRoom.rain(24);
+    sound.chime(); hud.announce(['IT\'S RAINING COINS!', 'Grab them in the hall'], 3, '#ffd040');
+  } else if (k === 'tiny') {
+    tinyUntil = performance.now() + 30000;
+    hud.announce(['EVERYONE IS TINY!', 'for 30 seconds'], 3, '#60d0ff');
+  }
+  if (mine && mpOn() && ['blackout', 'coins', 'tiny'].includes(k)) net.send({ t: 'db', k });
+}
+net.on('db', (m) => { const r = remotes.get(m.f); if (r?.dev && r.state === 'hub' && gameState === 'hub' && devRoom) devButton(String(m.k), false); });
+net.on('dd', (m) => { const r = remotes.get(m.f); if (devRoom && (r?.dev || m.in)) devRoom.open(); });
+function updateDevRoom(dt, t, headWorld) {
+  if (!devRoom) return;
+  const hands = [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null));
+  const out = devRoom.update({ dt, t, isDev, hands, head: headWorld, floorAt: (lp) => gore.floorUnder(lp.clone().add(HUB_ORIGIN).setY(lp.y + 0.5)) - HUB_ORIGIN.y });
+  if (out.open === 'me' || out.open === 'inside') {
+    if (mpOn()) net.send({ t: 'dd', in: out.open === 'inside' ? 1 : undefined });
+    if (out.open === 'me') { devRoom.drawTrophies(trophyInfo()); sound.gong?.(0.4); pulseBoth(0.6, 300); hud.announce(['\u2605 WELCOME, CREATOR \u2605', 'Your secret room'], 3, '#ffd040'); }
+  }
+  if (out.open === 'denied') { sound.beep(110, 0.4, 0.2, 'sawtooth'); pulseBoth(0.8, 200); hud.announce(['ACCESS DENIED', 'Only the CREATOR can open this'], 2, '#ff3030'); }
+  if (out.press) {
+    if (isDev) { devButton(out.press, true); pulseBoth(0.7, 120); }
+    else hud.toast('These buttons only work for the CREATOR', 2, '#ff6060');
+  }
+  if (out.picked) { addCoins(out.picked); shop?.refresh(); hud.toast(`+${out.picked} COIN${out.picked > 1 ? 'S' : ''}  \u00b7  ${coins()} total`, 1.5, '#ffd040'); sound.beep(1320, 0.06, 0.08); }
+  if (devRoom.inside(headWorld) && isDev) devRoom.drawTrophies(trophyInfo());
+}
+
 // ---- Pick up organs and squeeze them till they pop (build 64) ----------------
 // Anyone, anywhere there are loose organs (the press in the hall, a round
 // after someone was torn apart): GRIP next to an organ picks it up; pull the
@@ -2482,6 +2546,7 @@ function frame(time) {
     updateVents(dt, t, headWorld);
     updateHazards(dt, t, headWorld);
     updateOrgans(dt, !hubDeath);
+    updateDevRoom(dt, t, headWorld);
     gore?.update(dt);
   }
 
@@ -2519,6 +2584,15 @@ function frame(time) {
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
 
+  // Developer buttons: TINY and BLACKOUT only last while you're in the hall.
+  {
+    const now = performance.now();
+    const tiny = gameState === 'hub' && now < tinyUntil;
+    if (tiny !== tinyNow) { tinyNow = tiny; setPlayerLook(playerLook); if (!tiny && gameState === 'hub') hud.toast('Back to normal size', 2); }
+    const dark = gameState === 'hub' && now < blackoutUntil;
+    blackFx.material.opacity = dark ? (Math.random() < 0.02 ? 0.8 : 0.95) : 0;
+    blackFx.visible = dark;
+  }
   // The haunted elevator (its doors in the hub open as you come close).
   if (gameState === 'hub' && elevHubDoor) elevHubDoor.update(dt, Math.hypot(headWorld.x - (HUB_ORIGIN.x + 9), headWorld.z - (HUB_ORIGIN.z - 38)), t);
   if (gameState === 'elev') {
@@ -2829,4 +2903,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, devRoom, devButton, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

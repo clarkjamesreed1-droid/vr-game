@@ -255,3 +255,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 - Gravity Tag: `src/gravtag.js` (GRAV_ORIGIN 600,0,0; room x/z ±20, y 0..28). Wreckage from a seeded `layout()` so every headset has the same room; every surface grips (gripNormalY default -2). Zero-g = `loco.cfg.gravity 0` + new `airDrag` / `minDrift` (0.35 /s, never below 0.8 m/s) set each frame while `gameState === 'grav'`; if you still stop dead with nothing within 1.7 m for 2 s you get a gentle 1.2 m/s nudge toward the nearest thing. Rules: warm 10 s -> play 180 s -> end 8 s; one random monster (human or AI), infection by head distance (1.2 m to a human monster, 1.1 m bots), 3 s safe start (network lag). Leader/snapshot networking like MvM (`{t:'gv'}`). AI hops in straight lines between wreckage points with a clear path (segment-vs-box test); survivors flee, monsters chase and lunge with a clear shot. `leaveElev()` now also leaves Gravity Tag, so every other mode's go* resets gravity.
 
+## Build 66
+- Secret room sits in the empty space behind the hall's front wall (hub-local x 4..14, z 14.4..23); the wall section in front is split around a 1.6 m door that slides up inside the wall.
+- Only the dev's game opens it from outside (`isDev`); a handprint inside opens it for anyone (so nobody gets locked in). `{t:'dd'}` opens the door on other screens.
+- Button effects: DISCO and MONSTER reuse the existing party / dev-monster code (already networked). BLACKOUT, COIN RAIN and TINY are sent as `{t:'db', k}` and only obeyed from a dev sender while both are in the hub. They only last while you're in the hub.
+- Coins from the rain are local per player (each grabs their own), so nothing has to sync.
+- Tiny = size x 0.4 through `setPlayerLook`; sent in the pose as `tn` so others see you small.
+- MvM and Gravity Tag wins are now counted in localStorage (`hush.wins.<mode>`) for the trophies.

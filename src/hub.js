@@ -18,6 +18,7 @@ export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
 export const MONSTER_ROOM = { at: new THREE.Vector3(16.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
 export const PLAY_DOOR_Z = -9;     // doorway in the right wall (the play warehouse)
 export const SHOP_DOOR_X = -5.5;   // doorway in the front wall of the hall
+export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 66, devroom.js): a 1.6 m gap the door panel fills
 export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, 14.4), rotY: 0 };
 const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
@@ -138,7 +139,9 @@ export function buildHub(scene, portalDefs) {
   box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
   // Front wall, with a doorway to the ITEM SHOP (see shop.js).
   box(-HW - T, 0, HD, SHOP_DOOR_X - 1.8, HH, HD + T, wallMat);
-  box(SHOP_DOOR_X + 1.8, 0, HD, HW + T, HH, HD + T, wallMat);
+  box(SHOP_DOOR_X + 1.8, 0, HD, DEV_DOOR_X - 0.8, HH, HD + T, wallMat);
+  box(DEV_DOOR_X + 0.8, 0, HD, HW + T, HH, HD + T, wallMat);
+  box(DEV_DOOR_X - 0.8, 2.5, HD, DEV_DOOR_X + 0.8, HH, HD + T, wallMat);
   box(SHOP_DOOR_X - 1.8, 3.0, HD, SHOP_DOOR_X + 1.8, HH, HD + T, wallMat);
   box(-HW - T, 0, -HD, -HW, HH, HD, wallMat);                   // left
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
@@ -358,7 +361,7 @@ export function buildHub(scene, portalDefs) {
 
   let flickerUntil = 0, next = 3;
   return {
-    group,
+    group, wallMat,
     colliders,
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 8),
