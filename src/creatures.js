@@ -1725,8 +1725,10 @@ export function makeShade(size = 1) {
       root.position.copy(pos);
       if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
       const moving = Math.min(1, speed / 1.2);
-      body.position.y = 0.06 + Math.sin(t * 1.3) * 0.04;    // floats
+      // floats; build 79: when it moves it lurches along in steps (bob + sway), clawing forward with its arms
+      body.position.y = 0.06 + Math.sin(t * 1.3) * 0.04 + Math.abs(Math.sin(t * 2.2)) * 0.07 * moving;
       body.rotation.x = 0.15 * moving;                        // leans into the drift
+      body.rotation.z = Math.sin(t * 2.2) * 0.08 * moving;
       for (const p of puffs) {
         const u = p.userData, a = u.a + t * u.sp;
         p.position.set(Math.cos(a) * u.r, u.y + Math.sin(t * u.sp + u.a) * 0.03, Math.sin(a) * u.r * 0.7 - moving * (1.3 - u.y) * 0.15);
@@ -1741,7 +1743,7 @@ export function makeShade(size = 1) {
       head.rotation.y = Math.sin(t * 0.3) * 0.2;
       for (const A of arms) {
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
-        wr.set(A.side * 0.32, 0.65 + Math.sin(t + A.side) * 0.05, 0.25 + moving * 0.25);
+        wr.set(A.side * 0.32, 0.65 + Math.sin(t + A.side) * 0.05, 0.25 + moving * (0.25 + A.side * Math.sin(t * 2.2) * 0.2));
         setArm(A, shW, wr);
         A.hand.rotation.set(0.6, Math.PI + A.side * 0.3, 0);
       }

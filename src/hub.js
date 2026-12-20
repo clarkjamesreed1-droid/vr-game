@@ -23,6 +23,8 @@ export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, 14.4), rotY: 0 
 const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
 const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
+// Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
+export const F2 = RH + 0.3, H2 = 6, STAIR_Z = -42.5;
 const T = 0.4;                           // wall thickness
 
 function tex(w, h, draw, repeat) {
@@ -302,14 +304,43 @@ export function buildHub(scene, portalDefs) {
   roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
   group.add(roomLight);
 
+  // ---- Floor 2 (build 79): a second room stacked on top; you stand on the room's ceiling ----
+  { const fl = new THREE.PlaneGeometry(2 * RW, TZ - RZ); place(fl, floorMat, 0, F2 + 0.01, (RZ + TZ) / 2, -Math.PI / 2); }
+  box(-RW, F2 + H2, RZ, RW, F2 + H2 + 0.3, TZ, darkSteel);
+  box(-RW - T, F2, RZ - T, RW + T, F2 + H2, RZ, roomWall);
+  box(-RW - T, F2, RZ, -RW, F2 + H2, TZ, roomWall);
+  box(RW, F2, RZ, RW + T, F2 + H2, TZ, roomWall);
+  box(-RW - T, F2, TZ, RW + T, F2 + H2, TZ + T, roomWall);
+  plane(4.6, 0.85, signTex('FLOOR 2', { fg: '#f0e0b0' }), 0, F2 + 4.6, RZ + 0.03);
+  const roomLight2 = new THREE.PointLight(0xffd8a0, 3.2, 26);
+  roomLight2.position.set(0, F2 + H2 - 1.2, (RZ + TZ) / 2);
+  group.add(roomLight2);
+  // The stairs: a doorway in the left wall on both floors (walk in and you come out on the other floor).
+  const stairDoor = (y, up) => {
+    const x = -RW, z = STAIR_Z;
+    box(x, y, z - 1.3, x + 0.3, y + 3.0, z - 1.0, steel, false);
+    box(x, y, z + 1.0, x + 0.3, y + 3.0, z + 1.3, steel, false);
+    box(x, y + 3.0, z - 1.3, x + 0.3, y + 3.3, z + 1.3, steel, false);
+    plane(2.0, 3.0, null, x + 0.02, y + 1.5, z, Math.PI / 2, { color: 0x060606 });
+    // a few steps poking out of the doorway, going up or down
+    for (let i = 0; i < 4; i++) {
+      const h = up ? 0.06 + i * 0.07 : 0.3 - i * 0.07;
+      box(x + 0.3 + (3 - i) * 0.28, y, z - 0.95, x + 0.3 + (4 - i) * 0.28, y + h, z + 0.95, i % 2 ? wood : steel, false);
+    }
+    plane(2.6, 0.75, signTex(up ? 'STAIRS UP \u25b2 FLOOR 2' : 'STAIRS DOWN \u25bc', { fg: '#f0d070' }), x + 0.05, y + 3.95, z, Math.PI / 2);
+  };
+  stairDoor(0, true);
+  stairDoor(F2, false);
+
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
   const doorXs = [-6.2, 6.2]; // the blast door is in the middle
   const back = portalDefs.filter((d) => d.wall !== 'left' && d.wall !== 'right' && d.wall !== 'front');
+  const fy = (def) => (def.floor === 2 ? F2 : 0);   // build 79: which floor the door is on
   // A stone portal arch (rippling surface, glowing runes) at (x, z), turned ry.
   const arches = [];
   const arch = (def, x, z, ry) => {
     const a = makeArch(def.color ?? 0xb01010);
-    a.group.position.set(x, 0, z); a.group.rotation.y = ry;
+    a.group.position.set(x, fy(def), z); a.group.rotation.y = ry;
     group.add(a.group); arches.push(a);
     return a;
   };
@@ -317,8 +348,8 @@ export function buildHub(scene, portalDefs) {
   const sidePortals = portalDefs.filter((d) => d.wall === 'left').map((def) => {
     const z = def.z ?? -38, x = -RW;
     arch(def, x + 0.02, z, Math.PI / 2);
-    plane(2.6, 0.75, signTex(def.label), x + 0.05, 3.95, z, Math.PI / 2);
-    return { ...def, x, z, side: true, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
+    plane(2.6, 0.75, signTex(def.label), x + 0.05, fy(def) + 3.95, z, Math.PI / 2);
+    return { ...def, x, z, side: true, world: new THREE.Vector3(O.x + x, O.y + fy(def), O.z + z) };
   });
   const portals = back.map((def, i) => {
     const x = doorXs[i] ?? 0;
@@ -331,11 +362,11 @@ export function buildHub(scene, portalDefs) {
     const z = def.z ?? -38, x = RW;
     if (def.bare) {
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010 }));
-      glow.position.set(x - 0.02, 1.5, z); glow.rotation.y = -Math.PI / 2;
+      glow.position.set(x - 0.02, fy(def) + 1.5, z); glow.rotation.y = -Math.PI / 2;
       group.add(glow);
     } else arch(def, x - 0.02, z, -Math.PI / 2);
-    plane(2.6, 0.75, signTex(def.label), x - 0.05, def.bare ? 3.8 : 3.95, z, -Math.PI / 2);
-    return { ...def, x, z, side: true, right: true, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
+    plane(2.6, 0.75, signTex(def.label), x - 0.05, fy(def) + (def.bare ? 3.8 : 3.95), z, -Math.PI / 2);
+    return { ...def, x, z, side: true, right: true, world: new THREE.Vector3(O.x + x, O.y + fy(def), O.z + z) };
   });
   // Doors on the room's front wall (z = TZ, either side of the tunnel), facing back into the room (build 69).
   const frontPortals = portalDefs.filter((d) => d.wall === 'front').map((def) => {
@@ -391,13 +422,22 @@ export function buildHub(scene, portalDefs) {
     },
     // Which portal (if any) is the player's head inside?
     portalAt(headWorld) {
+      const up = headWorld.y > O.y + F2 - 0.3;   // build 79: on floor 2?
       for (const p of portals) {
+        if ((p.floor === 2) !== up) continue;
         if (p.front) { if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z > p.world.z - 0.6 && headWorld.z < p.world.z + 0.6) return p; continue; }
         if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
       }
       return null;
     },
+    // Build 79: walking into the stairs doorway -> 'up' (floor 1) or 'down' (floor 2), else null.
+    stairAt(headWorld) {
+      if (headWorld.x > O.x - RW + 0.6 || Math.abs(headWorld.z - (O.z + STAIR_Z)) > 1.0) return null;
+      return headWorld.y > O.y + F2 - 0.3 ? 'down' : 'up';
+    },
+    onFloor2(headWorld) { return headWorld.y > O.y + F2 - 0.3; },
+    stairLanding(floor) { return new THREE.Vector3(O.x - RW + 2.6, O.y + (floor === 2 ? F2 : 0), O.z + STAIR_Z); },
   };
 }
 

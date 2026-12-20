@@ -329,3 +329,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Engine (carnival.js, generic): `L.floors` + `L.stairs` → `floorOf(x)`, `route()` sends a bot whose goal is on another floor to the stairs (ground is the middle floor), and it hops to the landing on arrival. Flee goals are clamped to the bot's own floor. The local player's stairs are checked every frame; `world.setFloor` moves the 9 lights to your floor (same light count, so no shader recompiles/stutter).
 - Keys: `hideSpots()` per floor, now also requiring the AI grid cell to be *connected* (flood from the stairs) — the doll room had a pocket the grid couldn't reach. 226 spots, `G_SHOW` 30, `G_NEED` 12, play time 420 s.
 - Test: per floor, flood from the landing; every key reachable by you and the AI, stairs reachable both ways, landings off the stairs.
+
+## Build 79
+
+- **Modes room floor 2.** A second room stacked on the modes room (floor at RH + 0.3 = 11.3 m, 6 m high). You stand on the first room's ceiling box. Portals with `floor: 2` get their arch, sign and `world.y` raised. `portalAt` skips portals on the other floor (head y above F2 - 0.3 means floor 2), and the Escape the Monsters 10-second portal ignores floor 2.
+- **Stairs are teleport doorways**, like Grandma's stairs: a doorway in the left wall at z -42.5 on both floors (`stairAt`). Landing 2.6 m in from the wall so you don't bounce straight back; 1.2 s cooldown. The respawn point stays the hub spawn.
+- **Split:** downstairs keeps Escape the Monsters, Be the Monster, Hotel and the Elevator (its doors are decorated at a fixed spot). Upstairs: Lab, Monster vs Monster, Gravity Tag, Paintball.
+- **Walking.** All monsters already had speed-driven leg animation, but Grandma's long skirt hid her legs so she seemed to glide. The skirt is now shorter, narrower and hangs from a hip pivot that swings; her steps are longer, the passing foot lifts, and her body rolls side to side. The Shade (no legs) bobs and sways in steps with alternating arm reaches.
+

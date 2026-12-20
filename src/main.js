@@ -72,7 +72,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Grandmas 3 floors - build 78';
+export const BUILD = 'Portal floor 2 - build 79';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -151,11 +151,12 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   // so ESCAPE THE MONSTERS is left of it and BE THE MONSTER is on the front wall, by the tunnel.
   { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'front', x: 5.5 },
   { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38 },
-  { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -42.5 },
-  { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'left', z: -33.5 },
   { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, bare: true },
-  { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'right', z: -33.5 },
-  { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -42.5 },
+  // Build 79: these four moved up to FLOOR 2 (stairs in the left wall).
+  { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -38, floor: 2 },
+  { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'left', z: -33.5, floor: 2 },
+  { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'right', z: -33.5, floor: 2 },
+  { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -38, floor: 2 },
 ]);
 // The forest (its own mode: campers vs one AI monster). Hidden until you go in.
 const forestWorld = TEST_ROOM ? null : buildForest(scene);
@@ -176,6 +177,7 @@ const carnWorld = TEST_ROOM ? null : buildCarnival(scene);
 const grannyWorld = TEST_ROOM ? null : buildGrandmaHouse(scene);
 // Escape the Monsters: the vote room, and the countdown spot at the hub portal.
 const escRoom = TEST_ROOM ? null : buildEscapeRoom(scene);
+let hubStairWait = 0;
 const escPortal = hub?.portals.find((p) => p.id === 'esc');
 const escSpot = escPortal ? buildBoardSpot(hub.group, escPortal.x, escPortal.world.z - HUB_ORIGIN.z) : null;
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
@@ -2749,9 +2751,18 @@ function frame(time) {
     if (portal?.id === 'grav') { pulseBoth(0.5, 100); sound.chime(); goGrav(); }
     if (portal?.id === 'pb') { pulseBoth(0.5, 100); sound.chime(); goPb(); }
     if (portal?.id === 'carn') { pulseBoth(0.5, 100); sound.chime(); goCarn(); }
+    // Build 79: the stairs between the two floors of the modes room.
+    const stair = hub.stairAt(headWorld);
+    if (stair && t > (hubStairWait || 0)) {
+      hubStairWait = t + 1.2;
+      const p = hub.stairLanding(stair === 'up' ? 2 : 1);
+      loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP + 0.15, p.z)); loco.spawn.copy(hub.spawn).setY(SPAWN_DROP); rig.position.copy(loco.rig);
+      sound.chime(); pulseBoth(0.3, 120);
+      hud.announce([stair === 'up' ? 'FLOOR 2' : 'FLOOR 1'], 1.5, '#f0d070');
+    }
     // ESCAPE THE MONSTERS: stand in the portal for 10 s (friends who step in come along).
     if (escQ && escPortal) {
-      const inEsc = Math.abs(headWorld.x - escPortal.world.x) < 1.1 && headWorld.z < escPortal.world.z + 1.8 && headWorld.z > escPortal.world.z - 1;
+      const inEsc = !hub.onFloor2(headWorld) && Math.abs(headWorld.x - escPortal.world.x) < 1.1 && headWorld.z < escPortal.world.z + 1.8 && headWorld.z > escPortal.world.z - 1;
       escQ.updateHub(dt, t, inEsc);
     }
     // The blast door rumbles open when you come close; walk in to go.

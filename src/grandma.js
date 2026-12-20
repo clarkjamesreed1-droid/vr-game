@@ -272,7 +272,10 @@ export function makeGrandma(size = 1) {
   });
   // the upper body bends forward at the hips
   const upper = new THREE.Group(); upper.position.set(0, 0.85, 0); body.add(upper);
-  add(new THREE.CylinderGeometry(0.19, 0.4, 0.8, 14, 1, true), new THREE.MeshLambertMaterial({ map: dressTex, side: THREE.DoubleSide }), 0, 0.48, 0).scale.set(1, 1, 0.85);   // the skirt (hangs from the hips to the shins)
+  // the skirt hangs from the hips to mid-shin (build 79: shorter and narrower, so you see her shuffling feet).
+  // It hangs from a pivot at the hips so it can sway with her steps.
+  const skirtPivot = new THREE.Group(); skirtPivot.position.set(0, 0.88, 0); body.add(skirtPivot);
+  const skirt = add(new THREE.CylinderGeometry(0.19, 0.32, 0.62, 14, 1, true), new THREE.MeshLambertMaterial({ map: dressTex, side: THREE.DoubleSide }), 0, -0.31, 0, skirtPivot); skirt.scale.set(1, 1, 0.85);
   const torso = add(new THREE.CylinderGeometry(0.17, 0.2, 0.7, 12), dress, 0, 0.35, 0, upper); torso.scale.z = 0.8;
   const wrap = add(new THREE.SphereGeometry(0.27, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), shawl, 0, 0.62, -0.02, upper); wrap.scale.set(1.05, 0.7, 0.9);
   for (let k = 0; k < 7; k++) add(new THREE.ConeGeometry(0.025, 0.12, 4), shawl, -0.21 + k * 0.07, 0.55, 0.18, upper).rotation.x = Math.PI;   // shawl tassels
@@ -327,8 +330,13 @@ export function makeGrandma(size = 1) {
       hunch += ((chase ? 1.0 : 0.35) - hunch) * Math.min(1, dt * 4);
       upper.rotation.x = hunch;
       body.position.y = Math.abs(Math.sin(t * 2)) * (chase ? 0.07 : 0.03) * mv - (chase ? 0.12 : 0);
-      const stride = chase ? 0.8 : 0.35;
-      legs[0].rotation.x = Math.sin(t * 2) * stride * mv; legs[1].rotation.x = -Math.sin(t * 2) * stride * mv;
+      // build 79: a proper walk - long shuffling steps, a side-to-side waddle, the hem swinging
+      const stride = chase ? 0.9 : 0.55, step = Math.sin(t * 2);
+      legs[0].rotation.x = step * stride * mv; legs[1].rotation.x = -step * stride * mv;
+      legs[0].position.y = 0.75 + Math.max(0, Math.cos(t * 2)) * 0.05 * mv; legs[1].position.y = 0.75 + Math.max(0, -Math.cos(t * 2)) * 0.05 * mv;   // lift the foot that swings through
+      body.rotation.z = Math.cos(t * 2) * (chase ? 0.05 : 0.08) * mv;
+      skirtPivot.rotation.x = -Math.abs(step) * 0.12 * mv - (chase ? 0.15 : 0);
+      skirtPivot.rotation.z = -Math.cos(t * 2) * 0.1 * mv;
       for (const a of arms) {
         if (chase) { a.g.rotation.x = -1.6 + Math.sin(t * 4 + a.s) * 0.35; a.g.rotation.z = a.s * 0.25; }
         else { a.g.rotation.x = -0.2 + Math.sin(t * 0.8 + a.s) * 0.12; a.g.rotation.z = a.s * 0.08; }
