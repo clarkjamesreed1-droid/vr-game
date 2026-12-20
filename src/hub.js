@@ -297,7 +297,7 @@ export function buildHub(scene, portalDefs) {
   box(-RW - T, 0, TZ, -TW, RH, TZ + T, roomWall);                      // front, left of tunnel
   box(TW, 0, TZ, RW + T, RH, TZ + T, roomWall);
   box(-TW, TH, TZ, TW, RH, TZ + T, roomWall);
-  plane(4.6, 0.85, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), -6.2, 5.0, RZ + 0.03);
+  plane(4.6, 0.85, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), -6.2, 6.6, RZ + 0.03);
   const roomLight = new THREE.PointLight(0xffd8a0, 2.4, 26);
   roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
   group.add(roomLight);

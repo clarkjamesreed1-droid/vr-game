@@ -306,3 +306,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Grandma is an original design (very tall, bent over, white bun, round glasses with red eyes, purple flowery nightdress, green shawl, pink slippers, meat cleaver). No player can be her.
 - Escape the Monsters now offers The Forest, The Carnival and Grandma's House; Escape the Lab and the Haunted Elevator got their own portals (and the elevator's hub door) back.
 
+## Build 73
+- The back-right portal slot (x +6.2) is covered by the blast door once it rolls open, and the door opens as soon as you're in the modes room, so whatever stood there was effectively hidden (the old Forest portal, then ESCAPE THE MONSTERS). ESCAPE THE MONSTERS (now violet) moved to the back-left slot; BE THE MONSTER moved to the front wall at x +5.5 (right of the tunnel). The back-right slot is boarded up (COMING SOON). The CHOOSE A GAME MODE sign moved up so it doesn't overlap the countdown sign.
+

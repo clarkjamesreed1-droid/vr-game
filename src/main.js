@@ -72,7 +72,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Grandmas house - build 72';
+export const BUILD = 'Portal fix - build 73';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -145,9 +145,11 @@ function showPlace(where) {
   if (lobby) lobby.group.visible = where === 'lobby';
 }
 const hub = TEST_ROOM ? null : buildHub(scene, [
-  { id: 'btm', label: 'BE THE MONSTER', x: 0, color: 0xb01010 },
   // Build 71/72: the Forest, the Carnival and Grandma's House all go through this one (escape.js).
-  { id: 'esc', label: 'ESCAPE THE MONSTERS', x: 0, color: 0xd02010 },
+  { id: 'esc', label: 'ESCAPE THE MONSTERS', x: 0, color: 0x8a30ff },
+  // Build 73: the spot right of the blast door gets covered when the door rolls open,
+  // so ESCAPE THE MONSTERS is left of it and BE THE MONSTER is on the front wall, by the tunnel.
+  { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'front', x: 5.5 },
   { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38 },
   { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -42.5 },
   { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'left', z: -33.5 },
@@ -1469,7 +1471,7 @@ function goHub() {
   loco.boxes = hub.colliders; // only bump into what's around you (faster)
   showPlace('hub');
   setFog(10, 48);
-  hud.announce(['HUSH', 'Go down the tunnel: game modes + the BLAST DOOR', 'Computer behind you: friends, name, colour'], 5);
+  hud.announce(['HUSH', 'Go down the tunnel to the game modes room', 'Computer behind you: friends, name, colour'], 5);
 }
 
 function goLobby() {
