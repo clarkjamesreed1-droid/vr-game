@@ -309,3 +309,15 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 73
 - The back-right portal slot (x +6.2) is covered by the blast door once it rolls open, and the door opens as soon as you're in the modes room, so whatever stood there was effectively hidden (the old Forest portal, then ESCAPE THE MONSTERS). ESCAPE THE MONSTERS (now violet) moved to the back-left slot; BE THE MONSTER moved to the front wall at x +5.5 (right of the tunnel). The back-right slot is boarded up (COMING SOON). The CHOOSE A GAME MODE sign moved up so it doesn't overlap the countdown sign.
 
+
+## Build 74: walkie-talkies, sanity, haunted mirrors
+- Creator's design: sanity + mirrors in "all the maps where you run from something"; "a walkie talkie on your side and you can talk to certain players. But the monster can hear you talking and the walkie talkie."
+- Run-from modes: `round` (survivors only, alive), `survival` (in the hospital), `forest` (after camp), `carn`, `granny`, `lab`, `elev`. Not the hotel, paintball, gravity tag or monster vs monster.
+- "Certain players" = 4 channels (A/X while holding the radio). Channel is saved on the headset.
+- Radio: hip at (-0.2, -0.78, +0.06) m from the head. GRIP within 0.2 m takes it, TRIGGER = push to talk. Pose sends `rc` (channel) and `rt` (talking). A held radio's hand doesn't pass its trigger/grip to the mode (no throwing rocks with the radio), and A/X doesn't respawn while you hold it.
+- Radio audio: each voice call gets a second PositionalAudio (high-pass 450 Hz, low-pass 2.8 kHz, soft clipping). Same channel: full volume in your ears. Otherwise: from the nearest radio on that channel within 12 m, quieter with distance (this is how a player monster hears radios). Squelch clicks on start/stop.
+- AI hearing: the talker's head and every radio on the channel are noises. Survival: within 20 m (after the noise maker). Forest: prey entries with voice = 0.45 x loudness (about 20 m). Carnival/Grandma: the clown/Grandma walks to the nearest radio noise within 20 m when nobody is in chase range. Be the Monster's AI already always knows where you are; the lab and elevator AIs are unchanged.
+- Sanity: -0.55/s alone, +2/s with a friend within 6 m, up to -2.5/s more with a monster within 14 m. Stages at 70/40/15. Event timers in `EVERY` (sanity.js). Everything is local to your headset.
+- Mirrors: up to 10 per map, at least 12 m apart, on tall wall faces with open floor in front, seeded by mode + collider count so everyone gets the same spots. Only the mirror you look at (within 6 m, in front of it) renders: one 512x512 render per frame from the centre of your head (not per eye) with an oblique near plane. Your reflection is a copy of your monkey on layer 6; mirror-only ghosts on layer 5 (the XR cameras use layers 1-2, the main camera only 0).
+- Mirror haunts: when you walk up to a mirror, chance 0.12 + 0.22 x sanity stage: "behind" (65%, a shadow figure behind you until you turn round) or "freeze" (your reflection stops for 2.5-4 s). Cooldown 15-20 s.
+- Numbers are Claude's first tuning.

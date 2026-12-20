@@ -884,7 +884,11 @@ export class Carnival {
       if (r.rl === 'c') {
         let prey = null, pd = 1e9;
         for (const p of free) { const d = Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z); if (d < pd) { pd = d; prey = p; } }
+        // a walkie-talkie it can hear (build 74): go and look
+        let heard = null, hd = 20;
+        for (const n of this.h.radioNoises?.() || []) { const lp = n.pos.clone().sub(this.w.O); const d = Math.hypot(lp.x - b.pos.x, lp.z - b.pos.z); if (d < hd) { hd = d; heard = lp.setY(0); } }
         if (prey && pd < this.L.chase) { goal = prey.p; speed = pd < 4 ? this.L.speed.lunge : this.L.speed.c; }
+        else if (heard) { goal = heard; speed = this.L.speed.c; b.think = 3; }
         else if (!goal || b.think <= 0 || Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 0.6) { const t = this.L.spots[Math.floor(Math.random() * this.L.spots.length)]; goal = new THREE.Vector3(t[0], 0, t[1]); b.think = 6; speed = this.L.speed.s; }
         // catch bots (humans report their own catches)
         for (const p of free) if (p.bot && Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z) < CATCH_R) this.handle({ q: 'caught', by: id, w: p.id });

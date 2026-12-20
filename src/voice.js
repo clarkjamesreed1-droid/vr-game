@@ -21,6 +21,15 @@ export function voiceVolume(dist) {
   return k * k;   // drops off faster than a straight line, like a real voice
 }
 
+// A soft clipping curve: the walkie-talkie's cheap little speaker.
+let _curve = null;
+function radioCurve() {
+  if (_curve) return _curve;
+  _curve = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const x = (i / 255) * 2 - 1; _curve[i] = Math.tanh(x * 3) / Math.tanh(3); }
+  return _curve;
+}
+
 // Who makes the call between two players (so there's only one call per pair).
 export const iCall = (me, other) => String(me) < String(other);
 
@@ -82,6 +91,24 @@ export class Voice {
       audio.setVolume(0);
       this.scene.add(audio);
       entry.audio = audio;
+      // The same voice coming out of a walkie-talkie (build 74): thin and
+      // crackly (band-pass + a little distortion), from a radio, not a head.
+      try {
+        const radio = new THREE.PositionalAudio(this.listener);
+        radio.setMediaStreamSource(stream);
+        radio.setDistanceModel('linear');
+        radio.setRefDistance(1);
+        radio.setMaxDistance(1000);
+        radio.setRolloffFactor(0);         // volume set by hand (radioRoute)
+        const ctx = this.ctx;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 450;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2800;
+        const ws = ctx.createWaveShaper(); ws.curve = radioCurve(); ws.oversample = 'none';
+        radio.setFilters([hp, lp, ws]);
+        radio.setVolume(0);
+        this.scene.add(radio);
+        entry.radio = radio;
+      } catch { /* no radio sound: still fine */ }
     });
     const gone = () => { if (this.calls.get(call.peer) === entry) this.drop(call.peer); };
     call.on('close', gone);
@@ -94,12 +121,15 @@ export class Voice {
     this.calls.delete(id);
     try { e.call.close(); } catch { /* already closed */ }
     if (e.audio) { try { e.audio.disconnect(); } catch { /* not connected */ } this.scene.remove(e.audio); }
+    if (e.radio) { try { e.radio.disconnect(); } catch { /* not connected */ } this.scene.remove(e.radio); }
     if (e.el) { e.el.srcObject = null; }
   }
 
   dropAll() { for (const id of [...this.calls.keys()]) this.drop(id); }
 
-  // Every frame. players: [{ id, head: Vector3, hear: bool }]; me: your head.
+  // Every frame. players: [{ id, head: Vector3, hear: bool, radio?: { mine, at, vol } }];
+  // me: your head. radio (build 74): how you hear that player's walkie-talkie
+  // (see radioRoute in radio.js): through your own radio, or a nearby one.
   update(dt, players, me) {
     const net = this.net;
     if (!net.peer || !net.connected) { if (this.calls.size) this.dropAll(); return; }
@@ -130,6 +160,12 @@ export class Voice {
       const v = p.hear ? voiceVolume(p.head.distanceTo(me)) : 0;
       e.volume = v;
       e.audio.setVolume(v * VOICE_BOOST);
+      if (e.radio) {
+        const r = p.hear ? p.radio : null;
+        if (r?.mine) { e.radio.position.copy(me); e.radio.setVolume(1.3 * VOICE_BOOST); }
+        else if (r?.at) { e.radio.position.copy(r.at); e.radio.setVolume(r.vol * VOICE_BOOST); }
+        else e.radio.setVolume(0);
+      }
     }
   }
 }

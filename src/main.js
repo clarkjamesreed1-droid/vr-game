@@ -32,6 +32,9 @@ import { Forest } from './forest/forest.js';
 import { makeStalker } from './forest/stalker.js';
 import { Mic } from './forest/mic.js';
 import { Voice } from './voice.js';
+import { Radio, radioNoises as listRadioNoises, radioRoute, hipPos, squelch as radioSquelch, fakeVoice } from './radio.js';
+import { SANITY, sanityStep, Hallucinations } from './sanity.js';
+import { Mirrors } from './mirrors.js';
 import { buildHotel, SKY as HOTEL_SKY } from './hotel/hotelmap.js';
 import { Hotel } from './hotel/hotel.js';
 import { makeHotelProp } from './hotel/hotelprops.js';
@@ -72,7 +75,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Portal fix - build 73';
+export const BUILD = 'Walkie-talkies, sanity, mirrors - build 74';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -418,6 +421,13 @@ let frozenAt = null;         // player held in place (monster waiting to be rele
 const net = new Net();
 // Voice chat with the players near you (needs the mic; left thumbstick click mutes).
 const voice = new Voice({ net, mic, listener: sound.listener, scene });
+// Build 74, in every mode where you run from something: a walkie-talkie on
+// your hip, SANITY (drains when you're alone; hallucinations when it's low),
+// and haunted mirrors on the walls. See radio.js, sanity.js, mirrors.js.
+const radio = new Radio({ scene, sound, store: { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) } });
+let sanity = 100, sanityKey = '', radioNoiseList = [], mirrorsFor = null;
+const hallu = new Hallucinations({ scene, camera, sound, pulse: (s, ms) => pulseBoth(s, ms), radioFake: () => radioFakeCall() });
+const mirrors = new Mirrors({ scene, makeSelf: () => makeSurvivor(myColor, SIZE.survivor), dressSelf: (m) => { try { dressModel(m, wearing()); } catch { /* not dressed */ } } });
 // The other players, as we last heard from them (id -> remote). Each is shaped
 // like the AI survivor (model / held / stun / ai.pos) so the monster can grab
 // them the same way.
@@ -523,6 +533,7 @@ net.on('pose', (m) => {
   r.pbTeam = m.s === 'pb' ? pb?.st.ro[m.f]?.tm || '' : '';
   r.disguise = m.s === 'round' && Number.isInteger(m.dz) && !(r.revealUntil > now) ? m.dz : -1;
   r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
+  r.radioCh = Math.max(0, Math.min(4, Math.floor(+m.rc || 0))); r.radioTx = !!m.rt && r.radioCh > 0;
   r.skin = skinById(m.ms).id;
   r.ac = wearFromList(m.ac);
   r.tiny = !!m.tn;
@@ -1037,6 +1048,7 @@ function sendPose(dt, headWorld, yaw) {
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
+    rc: radio.on ? radio.ch : undefined, rt: radio.on && radio.tx ? 1 : undefined,
   });
 }
 
@@ -1493,6 +1505,7 @@ function goLobby() {
 // ---- Extreme Survival -------------------------------------------------------------
 const survival = TEST_ROOM ? null : new Survival({
   scene, camera, hud, sound, loco, pulse, pulseBoth, station, itemRoom,
+  radioNoises: () => radioNoiseList,
   world: worlds.hospital, grid: grids.hospital,
   setFog,
   useHospital(on) { useMap(on ? 'hospital' : null); if (on) world.setMode('normal'); },
@@ -1793,6 +1806,7 @@ function leavePb() {
 // The carnival and grandma's house run the same game (carnival.js); this is what they get from us.
 const carnHost = (state, win) => ({
   hud, sound, scene, pulse: (i, s, ms) => pulse(i, s, ms),
+  radioNoises: () => radioNoiseList,
   earn: (n, why) => earnCoins(n, why),
   teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); },
   goHub: () => goHub(),
@@ -1893,6 +1907,7 @@ function updateRemoteGun(remote, on) {
 // ---- The Forest ---------------------------------------------------------------------
 const forest = TEST_ROOM ? null : new Forest({
   scene, camera, hud, sound, loco, pulse, pulseBoth, world: forestWorld, mic,
+  radioNoises: () => radioNoiseList,
   setFog,
   jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); },
   goHub: () => goHub(),
@@ -2636,6 +2651,104 @@ let calibrateHeld = 0;
 let muteStick = -1;           // how long the left thumbstick has been held in (-1: not)
 let respawnLatch = false;
 
+// ---- Build 74: walkie-talkies, sanity + hallucinations, haunted mirrors ----------------
+// Modes where you run from something. Returns a key for the stretch of play
+// you're in (sanity starts again at 100 when it changes), or null.
+const RUN_STATES = new Set(['round', 'survival', 'forest', 'carn', 'granny', 'lab', 'elev']);
+function runPhase() {
+  if (!RUN_STATES.has(gameState)) return null;
+  if (gameState === 'round') return role === 'survivor' && !myDead ? 'round' : null;
+  if (gameState === 'survival') return survival && survival.phase === 'run' && !survival.dead ? 'survival' : null;
+  if (gameState === 'forest') return forest && forest.phase !== 'camp' && !forest.dead ? 'forest' : null;
+  if (gameState === 'carn' || gameState === 'granny') { const c = gameState === 'carn' ? carn : granny; return c ? `${gameState}:${c.st.ph === 'play' ? 'p' : 'w'}` : null; }
+  return gameState;
+}
+// Where the monsters are (for sanity), in the mode you're in.
+function monsterSpots() {
+  const out = [];
+  try {
+    if (gameState === 'round') {
+      for (const m of monsters) out.push(m.model?.root?.position || m.ai.pos);
+      for (const r of remotes.values()) if (r.seen && r.state === 'round' && roundPlayers?.get(r.id) === 'monster') out.push(r.head);
+    } else if (gameState === 'survival') {
+      for (const m of survival.monsters) if (!(m.dieT >= 0)) out.push(m.model?.root?.position || m.ai.pos);
+    } else if (gameState === 'forest') {
+      const m = forest.monster; if (m) out.push(m.model?.root?.position || m.ai.pos);
+    } else if (gameState === 'carn' || gameState === 'granny') {
+      const c = gameState === 'carn' ? carn : granny;
+      for (const [id, r] of Object.entries(c.st.ro)) {
+        if (r.rl !== 'c') continue;
+        const b = c.bots.get(id);
+        if (b) out.push(b.shown); else if (remotes.get(id)) out.push(remotes.get(id).head);
+      }
+    } else if (gameState === 'lab' && lab.mon) out.push(lab.mon.shown);
+  } catch { /* a mode without monsters right now */ }
+  return out;
+}
+// A button, unless that hand is holding the walkie-talkie (then it's the radio's).
+function freeBtn(i, b) { return pressed(i, b) && radio.held !== i; }
+// Low sanity: a call on your radio that nobody made.
+function radioFakeCall() {
+  if (!radio.on) return;
+  radioSquelch(sound, null, 0.3); radio.rx = 2.6;
+  setTimeout(() => fakeVoice(sound, 1.5 + Math.random()), 180);
+  setTimeout(() => radioSquelch(sound, null, 0.22), 2400);
+}
+const _fearLook = new THREE.Vector3();
+function updateFear(dt, t, headWorld, yaw) {
+  const key = runPhase(), on = !!key;
+  if ((key || '') !== sanityKey) { sanityKey = key || ''; sanity = 100; hallu.reset(); }
+  const look = _fearLook.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  if (on) {
+    let friends = 0, md = Infinity;
+    for (const r of remotes.values()) {
+      if (!r.hear || !r.seen || r.state !== gameState || r.dead) continue;
+      if (gameState === 'round' && roundPlayers?.get(r.id) === 'monster') continue;
+      if (r.head.distanceTo(headWorld) < SANITY.friendR) friends++;
+    }
+    for (const p of monsterSpots()) md = Math.min(md, Math.hypot(p.x - headWorld.x, p.z - headWorld.z) + Math.max(0, Math.abs(p.y - headWorld.y) - 2) * 3);
+    sanity = sanityStep(sanity, dt, { friends, monsterDist: md });
+  }
+  const hands = [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null));
+  radio.update(dt, {
+    on, head: headWorld, yaw, size: playerSize, hands, quats: handQuats, sanity,
+    grip: [pressed(0, BTN.grip), pressed(1, BTN.grip)], trigger: [pressed(0, BTN.trigger), pressed(1, BTN.trigger)], ax: [pressed(0, BTN.ax), pressed(1, BTN.ax)],
+    pulse: (i, s, ms) => pulse(i, s, ms),
+  });
+  hallu.update(dt, t, { on, sanity, head: headWorld, yaw, size: playerSize, boxes: loco.boxes, look });
+  // Mirrors: hung once per map (the same spots for everyone in it).
+  if (!RUN_STATES.has(gameState)) { if (mirrorsFor) { mirrors.clear(); mirrorsFor = null; } }
+  else if ((on || gameState === 'round') && (!mirrorsFor || mirrorsFor.state !== gameState || Math.abs(mirrorsFor.n - loco.boxes.length) > mirrorsFor.n * 0.2)) {
+    mirrorsFor = { state: gameState, n: loco.boxes.length };
+    mirrors.build(loco.boxes, `${gameState}:${loco.boxes.length}`);
+  }
+  mirrors.update(dt, { on, head: headWorld, yaw, size: playerSize, look, hands, speed: mySpeed, sanity, color: myColor });
+  // Radios in this place: who hears whom, and the noise the AI monsters hear.
+  const me = { id: net.id || 'me', pos: headWorld, ch: on ? radio.ch : 0 };
+  const radios = [];
+  for (const r of remotes.values()) {
+    if (!r.hear || r.state !== gameState || !r.radioCh) continue;
+    r.radioPos = hipPos(r.head, r.yaw || 0, 1, r.radioPos || new THREE.Vector3());
+    radios.push({ id: r.id, pos: r.radioPos, head: r.head, ch: r.radioCh, tx: !!r.radioTx });
+  }
+  const people = on ? [{ id: me.id, pos: radio.pos.clone(), head: headWorld.clone(), ch: radio.ch, tx: radio.tx }, ...radios] : radios;
+  radioNoiseList = listRadioNoises(people);
+  for (const r of remotes.values()) {
+    const live = r.hear && r.state === gameState && r.radioCh > 0;
+    const route = live ? radioRoute(me, { id: r.id, ch: r.radioCh, tx: r.radioTx }, radios) : null;
+    r.radioRoute = route && (route.mine || route.at) ? route : null;
+    const tx = !!(live && r.radioTx);
+    if (tx !== !!r.lastRadioTx) {
+      // the "kshhk" when they start / stop talking, out of whichever radio you hear
+      const rr = live ? radioRoute(me, { id: r.id, ch: r.radioCh, tx: true }, radios) : null;
+      if (rr?.mine) radioSquelch(sound, null, tx ? 0.3 : 0.22);
+      else if (rr?.at) radioSquelch(sound, rr.at, (tx ? 0.3 : 0.22) * rr.vol * 2);
+    }
+    r.lastRadioTx = tx;
+    if (r.radioRoute?.mine) radio.rx = 0.3;
+  }
+}
+
 function frame(time) {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.1);
@@ -2733,7 +2846,7 @@ function frame(time) {
   // Respawn: A (right) or X (left).
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
-  if (respawnNow && !respawnLatch && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn)) loco.respawn();
+  if (respawnNow && !respawnLatch && radio.held < 0 && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn)) loco.respawn();
   respawnLatch = respawnNow;
 
   // Hub: walk through a portal to enter that mode's lobby.
@@ -2798,7 +2911,7 @@ function frame(time) {
   if (gameState === 'survival') {
     const out = survival.update({
       dt, t, head: headWorld,
-      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), quat: aimQuat(i) } : null)),
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: freeBtn(i, BTN.trigger), grip: freeBtn(i, BTN.grip), quat: aimQuat(i) } : null)),
     });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
@@ -2807,7 +2920,7 @@ function frame(time) {
   if (gameState === 'forest') {
     const out = forest.update({
       dt, t, head: headWorld,
-      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger), grip: pressed(i, BTN.grip), quat: aimQuat(i) } : null)),
+      hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: freeBtn(i, BTN.trigger), grip: freeBtn(i, BTN.grip), quat: aimQuat(i) } : null)),
     });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
@@ -2824,7 +2937,7 @@ function frame(time) {
 
   // Escape the lab.
   if (gameState === 'lab') {
-    const out = lab.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) || pressed(i, BTN.grip) } : null)) });
+    const out = lab.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: freeBtn(i, BTN.trigger) || freeBtn(i, BTN.grip) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
 
@@ -2840,7 +2953,7 @@ function frame(time) {
   // The haunted elevator (its doors in the hub open as you come close).
   if (gameState === 'hub' && elevHubDoor) elevHubDoor.update(dt, Math.hypot(headWorld.x - (HUB_ORIGIN.x + 9), headWorld.z - (HUB_ORIGIN.z - 38)), t);
   if (gameState === 'elev') {
-    const out = elev.update({ dt, t, head: headWorld, look: camera.getWorldDirection(new THREE.Vector3()), hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)) });
+    const out = elev.update({ dt, t, head: headWorld, look: camera.getWorldDirection(new THREE.Vector3()), hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: freeBtn(i, BTN.trigger) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
   // Gravity Tag.
@@ -2927,7 +3040,8 @@ function frame(time) {
   }
 
   updateRemotes(dt);
-  voice.update(dt, [...remotes.values()].map((r) => ({ id: r.id, head: r.shownHead || r.head, hear: !!r.hear })), headWorld);
+  updateFear(dt, t, headWorld, headYaw);
+  voice.update(dt, [...remotes.values()].map((r) => ({ id: r.id, head: r.shownHead || r.head, hear: !!r.hear, radio: r.radioRoute })), headWorld);
   // Developer powers: the wrist menu, and the hub monster (anyone can be caught by it).
   {
     const dv = devPowers.update({
@@ -3127,6 +3241,7 @@ function frame(time) {
   if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }   // a dark old house
   if (gameState === 'evote') { scene.fog.color.setHex(0x0a0404); setFog(9, 30); scene.background.copy(scene.fog.color); }   // a purple foggy night
   hub?.tick(t);
+  mirrors.render(renderer, scene, camera);
   renderer.render(scene, camera);
 }
 
@@ -3164,4 +3279,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
