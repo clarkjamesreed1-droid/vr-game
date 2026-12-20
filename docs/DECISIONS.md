@@ -309,3 +309,5 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 73
 - The back-right portal slot (x +6.2) is covered by the blast door once it rolls open, and the door opens as soon as you're in the modes room, so whatever stood there was effectively hidden (the old Forest portal, then ESCAPE THE MONSTERS). ESCAPE THE MONSTERS (now violet) moved to the back-left slot; BE THE MONSTER moved to the front wall at x +5.5 (right of the tunnel). The back-right slot is boarded up (COMING SOON). The CHOOSE A GAME MODE sign moved up so it doesn't overlap the countdown sign.
 
+## Build 74
+- Every escape map needs a way out mid-round. The Carnival and Grandma's House share the Carnival engine, so the world gets an optional `atHub(lh)` check that `Carnival.update` runs before anything else; each world places a blue arch (`makeArch`) and its own trigger box. Carnival arch: fence at x -8, away from the start spots (x -3..3). Grandma arch: west hallway wall at z -12.8, its trigger (x < -3.25) is clear of the start spots. The Forest red door now works in the 'run' phase too (it used to be lobby-only).

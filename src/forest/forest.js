@@ -400,7 +400,7 @@ export class Forest {
     this.lastHead = head.clone();
     this.w.tick(t, dt);
     this.torch.intensity = this.phase !== 'off' ? 10 : 0;
-    if (this.w.atHubDoor(head) && this.phase !== 'run') { this.h.goHub(); return null; }
+    if (this.w.atHubDoor(head)) { this.h.goHub(); return null; }   // (build 74: works during the hunt too)
 
     if (this.phase === 'camp') {
       const before = Math.ceil(this.campT);

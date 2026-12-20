@@ -11,6 +11,7 @@
 // type 'gm' (field `f` is the sender id from the network layer, so not used).
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
+import { makeArch } from './portalarch.js';
 
 export const GRANNY_ORIGIN = new THREE.Vector3(1000, 0, 1000);
 export const HX0 = -20, HX1 = 20, HZ0 = -15, HZ1 = 15;   // the house: 40 x 30 m
@@ -22,6 +23,8 @@ export const YARD = { x0: -6, x1: 6, z0: HZ0 - 8, z1: HZ0 };
 export const G_START = new THREE.Vector3(0, 0, -11);
 export const G_HOME = new THREE.Vector3(12, 0, 9.5);      // grandma's bedroom
 export const G_NEED = 10;
+// Build 74: a BACK TO HUB portal on the hallway's west wall, just inside the front door.
+export const HUB_ARCH = { x: -HALL, z: -12.8 };
 // The pantry cells (back left room) with a lever beside each.
 export const PANTRY = [8, 10.6, 13.2].map((z) => ({ x: -17.5, z, lever: new THREE.Vector3(-15.7, 1.0, z + 0.7) }));
 
@@ -352,15 +355,21 @@ export function buildGrandmaHouse(scene) {
   for (const [x, y, z, ry, w] of [[0, 2.85, HZ0 + 0.12, 0, 3.0], [HALL - 0.12, 2.75, 10.5, -Math.PI / 2, 2.0]]) {
     const sg = canvasPlane(w, w * 0.28, 512); sg.m.position.set(x, y, z); sg.m.rotation.y = ry; group.add(sg.m); signs.push(sg);
   }
+  const hubArch = makeArch(0x4080ff); hubArch.group.position.set(HUB_ARCH.x + 0.12, 0, HUB_ARCH.z); hubArch.group.rotation.y = Math.PI / 2; group.add(hubArch.group);
+  const hubSign = canvasPlane(1.6, 0.4, 256);
+  hubSign.ctx.fillStyle = '#0a1020'; hubSign.ctx.fillRect(0, 0, 256, 64); hubSign.ctx.fillStyle = '#a0c8ff'; hubSign.ctx.font = 'bold 34px sans-serif'; hubSign.ctx.textAlign = 'center'; hubSign.ctx.fillText('BACK TO HUB', 128, 44); hubSign.tex.needsUpdate = true;
+  hubSign.m.position.set(HUB_ARCH.x + 0.55, 2.95, HUB_ARCH.z); hubSign.m.rotation.y = Math.PI / 2; group.add(hubSign.m);
   let open = 0;
   return {
     O, W, group, colliders, gateBox, tickets, signs, levers, lights,
+    atHub(lh) { return Math.abs(lh.z - HUB_ARCH.z) < 0.9 && lh.x < HUB_ARCH.x + 0.45; },
     pad: { visible: false, material: {} }, padSign: { m: { visible: false } },
     setGate(o) { this.gateTarget = o ? 1 : 0; },
     tick(t, dt) {
       open += ((this.gateTarget || 0) - open) * Math.min(1, dt * 1.5);
       frontDoor.rotation.y = -open * 1.6;
       for (const tk of tickets) { tk.children[0].rotation.y = t * 1.5; tk.children[0].position.y = Math.sin(t * 2) * 0.06; }
+      hubArch.tick(t);
       lights[4].intensity = Math.random() < 0.06 ? 0.4 : 5;      // the hallway lamp flickers
       lights[7].intensity = 3 + Math.sin(t * 1.3) * 1.5;         // grandma's red lamp breathes
     },

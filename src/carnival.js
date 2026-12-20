@@ -22,6 +22,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildNav, nextPoint, stepToward } from './mvm.js';
 import { makeSurvivor } from './creatures.js';
+import { makeArch } from './portalarch.js';
 
 export const CARN_ORIGIN = new THREE.Vector3(-800, 0, 0);
 export const X0 = -30, X1 = 30, Z0 = -60, Z1 = 60;   // 60 x 120 m (build 70: twice as big)
@@ -42,6 +43,8 @@ export const PAD = new THREE.Vector3(9, 0, -55), PAD_R = 0.9;
 // Build 71: the carnival is an ESCAPE THE MONSTERS mode, so the clown is always the AI
 // (the pad is hidden). Set true to let a player stand on the pad and be the clown again.
 export const HUMAN_CLOWN = false;
+// Build 74: a BACK TO HUB portal inside the fence, left of the gate (works any time).
+export const HUB_ARCH = { x: -8, z: Z0 };
 export const BIGTOP = { x0: -8, x1: 8, z0: 46, z1: Z1, door: 1.8 };
 // Cages along the left side; each lever is just outside, toward the middle.
 export const CAGES = [-14, -9, -4].map((z) => ({ x: -12, z, lever: new THREE.Vector3(-10.2, 1.0, z + 0.7) }));
@@ -487,9 +490,16 @@ export function buildCarnival(scene) {
   padSign.ctx.fillStyle = '#1a0a2a'; padSign.ctx.fillRect(0, 0, 256, 64); padSign.ctx.fillStyle = '#d090ff'; padSign.ctx.font = 'bold 30px sans-serif'; padSign.ctx.textAlign = 'center'; padSign.ctx.fillText('STAND HERE = CLOWN', 128, 42); padSign.tex.needsUpdate = true;
   padSign.m.position.set(PAD.x, 1.6, PAD.z + 1.2); padSign.m.rotation.y = Math.PI; group.add(padSign.m);
 
+  // BACK TO HUB: a portal arch against the fence, facing in
+  const hubArch = makeArch(0x4080ff); hubArch.group.position.set(HUB_ARCH.x, 0, HUB_ARCH.z + 0.05); group.add(hubArch.group);
+  const hubSign = canvasPlane(2.4, 0.6, 256);
+  hubSign.ctx.fillStyle = '#0a1020'; hubSign.ctx.fillRect(0, 0, 256, 64); hubSign.ctx.fillStyle = '#a0c8ff'; hubSign.ctx.font = 'bold 34px sans-serif'; hubSign.ctx.textAlign = 'center'; hubSign.ctx.fillText('BACK TO HUB', 128, 44); hubSign.tex.needsUpdate = true;
+  hubSign.m.position.set(HUB_ARCH.x, 3.6, HUB_ARCH.z + 0.1); group.add(hubSign.m);
+
   let gateOpen = 0;
   return {
     O, W, group, colliders, gateBox, tickets, signs, levers, pad, padSign, lights,
+    atHub(lh) { return Math.abs(lh.x - HUB_ARCH.x) < 1.0 && lh.z < HUB_ARCH.z + 0.6; },
     setGate(open) { this.gateTarget = open ? 1 : 0; },
     tick(t, dt) {
       carousel.rotation.y = t * 0.25;
@@ -501,6 +511,7 @@ export function buildCarnival(scene) {
       for (const tk of tickets) { tk.rotation.y = t * 1.5; tk.children[0].position.y = Math.sin(t * 2) * 0.08; }
       lights.forEach((l, i) => { l.intensity = 9 * (Math.random() < 0.015 ? 0.2 : 1); });
       pad.material.opacity = 0.55 + Math.sin(t * 3) * 0.25;
+      hubArch.tick(t);
     },
   };
 }
@@ -770,6 +781,8 @@ export class Carnival {
     // levers wobble when someone's caged (so you notice)
     this.L.cages.forEach((c, i) => { const caged = Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i); w.levers[i].arm.rotation.z = caged ? 0.5 + Math.sin(s.t * 6) * 0.08 : -0.5; w.levers[i].knob.material.color.setHex(caged ? 0xff3020 : 0x30ff60); });
 
+    // BACK TO HUB portal (any time)
+    if (w.atHub?.(lh)) { this.h.goHub(); return null; }
     // EXIT back to the hub: from the outside area, walk to its far end
     if (lh.z < this.L.outArea.z0 + 1.2 && Math.abs(lh.x) < this.L.outArea.x1) { this.h.goHub(); return null; }
 
