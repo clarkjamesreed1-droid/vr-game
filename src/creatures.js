@@ -665,7 +665,7 @@ export function makePaleMonster(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         wr.copy(hw).applyMatrix4(inv);
@@ -706,6 +706,8 @@ export function makeSurvivor(ci = 0, size = 1) {
   // One round body (no separate bottom), split at the waist so it can still
   // be torn in half: the top cap is part of `upper`, the bottom cap of `lower`.
   const BODY_C = V(0, 0.76, 0), BODY_R = V(0.21, 0.28, 0.175);
+  // (Build 80 fix: the body faces +z, so its LEFT is +x. Arm `side` -1 is the left arm
+  //  (hand 0) and sits at x = +SH_X; it used to sit on the right, so the arms crossed.)
   const SH_X = 0.235; // shoulder joints, just outside the body
   const split = Math.acos((0.71 - BODY_C.y) / BODY_R.y);
   const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 22, 0, Math.PI * 2, 0, split), fur);
@@ -799,7 +801,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     // Bloody shoulder stump, shown when the arm is ripped off.
     const stump = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), gore);
     stump.scale.set(0.07, 0.07, 0.07);
-    stump.position.set(side * SH_X, 0.97, 0.04);
+    stump.position.set(-side * SH_X, 0.97, 0.04);
     stump.visible = false;
     upper.add(stump);
     return { side, a, hand, turn: handTurn(side), color: ci, handColor: ci, stump };
@@ -869,10 +871,10 @@ export function makeSurvivor(ci = 0, size = 1) {
       if (!torn.head && mode !== 'held') head.position.y = HEAD.y + bob;
       for (const A of arms) {
         const ph = t + (A.side > 0 ? Math.PI : 0);
-        sh.set(A.side * SH_X, 0.97, 0.04);
-        if (mode === 'collect') hd.set(A.side * 0.15, 0.75 + Math.sin(t * 6) * 0.03, 0.4);
-        else if (mode === 'held') hd.set(A.side * 0.5, 0.9 + Math.sin(ph * 1.7) * 0.25, 0.2 + Math.cos(ph) * 0.2); // flailing
-        else hd.set(A.side * 0.4, 0.07 + Math.max(0, Math.cos(ph)) * 0.25 * moving, 0.35 + Math.sin(ph) * 0.45 * moving);
+        sh.set(-A.side * SH_X, 0.97, 0.04);
+        if (mode === 'collect') hd.set(-A.side * 0.15, 0.75 + Math.sin(t * 6) * 0.03, 0.4);
+        else if (mode === 'held') hd.set(-A.side * 0.5, 0.9 + Math.sin(ph * 1.7) * 0.25, 0.2 + Math.cos(ph) * 0.2); // flailing
+        else hd.set(-A.side * 0.4, 0.07 + Math.max(0, Math.cos(ph)) * 0.25 * moving, 0.35 + Math.sin(ph) * 0.45 * moving);
         A.a.span(sh, hd);
         A.hand.position.copy(hd);
         // Palm down, fingers forward; tipped down when walking, up when grabbing.
@@ -894,7 +896,7 @@ export function makeSurvivor(ci = 0, size = 1) {
       for (const A of arms) {
         const hw = handsWorld[A.side < 0 ? 0 : 1];
         if (!hw) continue;
-        sh.set(A.side * SH_X, 0.97, 0.04).add(upper.position);
+        sh.set(-A.side * SH_X, 0.97, 0.04).add(upper.position);
         hd.copy(hw).applyMatrix4(inv);
         A.a.span(sh, hd);
         A.hand.position.copy(hd);
@@ -990,7 +992,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     armHandWorld(k, out = new THREE.Vector3()) { return arms[k].hand.getWorldPosition(out); },
     shoulderWorld(k, out = new THREE.Vector3()) {
       root.updateMatrixWorld(true);
-      return out.set(arms[k].side * SH_X, 0.97, 0.04).add(upper.position).applyMatrix4(root.matrixWorld);
+      return out.set(-arms[k].side * SH_X, 0.97, 0.04).add(upper.position).applyMatrix4(root.matrixWorld);
     },
 
     addTo(scene) { scene.add(root); },
@@ -1253,7 +1255,7 @@ export function makeBogHag(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
@@ -1431,7 +1433,7 @@ export function makeWatcher(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
@@ -1616,7 +1618,7 @@ export function makeHollow(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
@@ -1752,7 +1754,7 @@ export function makeShade(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
@@ -1917,7 +1919,7 @@ export function makeScreecher(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
@@ -2109,7 +2111,7 @@ export function makeLurker(size = 1) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
       for (const A of arms) {
-        const hw = handsWorld[A.side < 0 ? 0 : 1];
+        const hw = handsWorld[A.side < 0 ? 1 : 0];
         if (!hw) continue;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
         setArm(A, shW, wr.copy(hw).applyMatrix4(inv));
@@ -2279,7 +2281,7 @@ export function makeWeaver(size = 1) {
       const inv = root.matrixWorld.clone().invert();
       for (const L of legs) {
         if (L.k !== 0) continue;
-        const hw = handsWorld[L.side < 0 ? 0 : 1];
+        const hw = handsWorld[L.side < 0 ? 1 : 0];
         if (!hw) continue;
         setLeg(L, ft.copy(hw).applyMatrix4(inv));
       }

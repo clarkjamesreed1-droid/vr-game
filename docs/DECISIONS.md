@@ -337,3 +337,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **Split:** downstairs keeps Escape the Monsters, Be the Monster, Hotel and the Elevator (its doors are decorated at a fixed spot). Upstairs: Lab, Monster vs Monster, Gravity Tag, Paintball.
 - **Walking.** All monsters already had speed-driven leg animation, but Grandma's long skirt hid her legs so she seemed to glide. The skirt is now shorter, narrower and hangs from a hip pivot that swings; her steps are longer, the passing foot lifts, and her body rolls side to side. The Shade (no legs) bobs and sways in steps with alternating arm reaches.
 
+## Build 80
+
+- **Paintball map.** Same 30 x 60 m arena (the AI still shares the MvM walking grid), so `JUNK`/`FORTS` keep their names but now hold the village and the castles. Mirrored (x, z) -> (-x, -z) as before, so it's fair. The cliff + waterfall run down the x = -15 side (both teams share it). Look is our own low-poly style, not the blocky look of the reference picture.
+- **CTF rules** are a pure function, `stepFlags(fl, sc, people, dt)`, run by the leader and sent in the snapshot (`fl`). Pick-up/return radius 1 m from the head (works the same for players and AI), capture within 1.6 m of your flag's stand while your flag is home. A hit carrier drops it (their `dn` goes up). Everyone works out the announcements by comparing the flags to last frame, so no extra messages.
+- **AI**: the first bot on each team (by id) guards with the old cover-to-cover play; the rest go for the enemy flag, a carrier heads home, and anyone whose flag is taken chases it. Bots with a flag job shoot while they walk instead of stopping.
+- **Crossed arms.** The survivor body faces +z, so its left is +x, but arm `side` -1 (the left hand) sat at x = -0.235: every player's arms crossed in front of them. Moved the survivor's shoulders/stumps/idle hands to the right side; for the monster bodies (claws, so no handedness) each arm now follows the hand on its own side.
+

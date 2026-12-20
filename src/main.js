@@ -72,7 +72,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Portal floor 2 - build 79';
+export const BUILD = 'Capture the flag - build 80';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -1782,7 +1782,7 @@ function goPb() {
   loco.boxes = pbWorld.colliders;
   showPlace(null);
   if (!pbSaved) pbSaved = { near: scene.fog.near, ffar: scene.fog.far, color: scene.fog.color.getHex() };
-  setFog(30, 95); scene.fog.color.setHex(0x9aa4ac); scene.background.copy(scene.fog.color);
+  setFog(40, 130); scene.fog.color.setHex(0xa8d4f4); scene.background.copy(scene.fog.color);   // build 80: a blue sky
   pb.enter();
 }
 function leavePb() {
@@ -3133,7 +3133,7 @@ function frame(time) {
     scene.fog.color.setHex(wet ? 0x2a9fd0 : HOTEL_SKY); setFog(wet ? 0.3 : 80, wet ? 9 : 800);
     scene.background.copy(scene.fog.color);
   }
-  if (gameState === 'pb') { scene.fog.color.setHex(0x9aa4ac); setFog(30, 95); scene.background.copy(scene.fog.color); }   // an overcast afternoon
+  if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)
   if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(1, 10); scene.background.copy(scene.fog.color); }
   if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }   // a dark old house
   if (gameState === 'evote') { scene.fog.color.setHex(0x0a0404); setFog(9, 30); scene.background.copy(scene.fog.color); }   // a purple foggy night

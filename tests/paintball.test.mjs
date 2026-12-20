@@ -46,3 +46,48 @@ test('map: fair (mirrored), spawns and cover are free, everything inside the fen
   for (const [x, z] of cs) assert.ok(!insideAny(x, z, 0.35), `cover ${x},${z}`);
   for (const tm of ['r', 'b']) { const e = exitDoor(tm); assert.ok(!insideAny(e.x + (e.x < 0 ? 0.6 : -0.6), e.z)); }
 });
+
+test('build 80: capture the flag - flags reachable, rules work', async () => {
+  const { buildNav, fieldTo, cellOf, NAV } = await import('../src/mvm.js');
+  const { flagHome, freshFlags, stepFlags, FLAG_RETURN, PATHS } = await import('../src/paintball.js');
+  // the colliders the game builds: junk + forts + the fence/cliff (heights matter for the AI grid)
+  const boxes = flat.map(([x0, z0, x1, z1, h]) => box(x0, h === 2.0 ? 1.5 : 0, z0, x1, h, z1));
+  boxes.push(box(X0 - 4, 0, Z0 - 1, X0, 7, Z1 + 1), box(X1, 0, Z0, X1 + 0.4, 3.6, Z1), box(X0, 0, Z0 - 0.4, X1, 3.6, Z0), box(X0, 0, Z1, X1, 3.6, Z1 + 0.4));
+  const nav = buildNav(boxes);
+  for (const tm of ['r', 'b']) {
+    const [hx, hz] = flagHome(tm);
+    assert.ok(!insideAny(hx, hz, 0.9), `flag ${tm} is clear`);
+    const [i, j] = cellOf(hx, hz, NAV);
+    assert.equal(nav.blocked[i + j * NAV.nx], 0, `flag ${tm} cell open`);
+    const f = fieldTo(nav, i, j);
+    for (const other of ['r', 'b']) for (let k = 0; k < 12; k++) {
+      const p = spawnFor(other, k), [a, b] = cellOf(p.x, p.z, NAV);
+      let best = Infinity; for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const d = f[(a + u) + (b + v) * NAV.nx]; if (d >= 0 && d < best) best = d; }
+      assert.ok(best < 1e9, `${tm} flag reachable from ${other} spawn ${k}`);
+    }
+    for (let k = 0; k < 12; k++) { const p = spawnFor(tm, k); assert.ok(Math.hypot(p.x - hx, p.z - hz) > 1.5, 'no spawning on your flag'); }
+  }
+  for (const [xa, za, xb, zb] of PATHS) assert.ok(Math.abs(xa) <= 15 && Math.abs(zb) <= 30);
+  // rules
+  const fl = freshFlags(), sc = [0, 0];
+  const [bx, bz] = flagHome('b'), [rx, rz] = flagHome('r');
+  let ev = stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 0, x: bx + 0.5, z: bz }], 0.1);
+  assert.equal(fl.b.s, 'c'); assert.equal(fl.b.by, 'a'); assert.equal(ev[0].e, 'take');
+  stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 0, x: 0, z: 0 }], 0.1);
+  assert.equal(fl.b.x, 0);
+  ev = stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 2, x: 0, z: 0 }], 0.1);   // splatted: drops it
+  assert.equal(fl.b.s, 'd'); assert.equal(ev[0].e, 'drop');
+  stepFlags(fl, sc, [{ id: 'q', tm: 'b', dn: 0, x: 0.3, z: 0 }], 0.1);    // blue touches it: back home
+  assert.equal(fl.b.s, 'h'); assert.equal(fl.b.x, bx);
+  stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 0, x: bx, z: bz }], 0.1);
+  stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 0, x: rx, z: rz }], 0.1);    // home with it: capture
+  assert.deepEqual(sc, [1, 0]); assert.equal(fl.b.s, 'h');
+  // can't capture while your own flag is away; a dropped flag goes home by itself
+  stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 0, x: bx, z: bz }, { id: 'q', tm: 'b', dn: 0, x: rx, z: rz }], 0.1);
+  stepFlags(fl, sc, [{ id: 'a', tm: 'r', dn: 0, x: rx, z: rz }, { id: 'q', tm: 'b', dn: 0, x: 5, z: 5 }], 0.1);
+  assert.deepEqual(sc, [1, 0]);
+  stepFlags(fl, sc, [{ id: 'q', tm: 'b', dn: 0, x: 5, z: 5 }], 0.1);   // a left: blue flag drops
+  assert.equal(fl.b.s, 'd');
+  stepFlags(fl, sc, [], FLAG_RETURN + 1);
+  assert.equal(fl.b.s, 'h');
+});
