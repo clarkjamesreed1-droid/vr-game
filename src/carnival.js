@@ -93,16 +93,16 @@ export const survivors = (ro) => Object.values(ro).filter((o) => o.rl === 's');
 export const freeCount = (ro) => survivors(ro).filter((o) => o.st === 'free').length;
 export const outCount = (ro) => survivors(ro).filter((o) => o.st === 'out').length;
 // The cage with the fewest people in it.
-export function pickCage(ro) {
-  const n = CAGES.map(() => 0);
+export function pickCage(ro, count = CAGES.length) {
+  const n = new Array(count).fill(0);
   for (const o of Object.values(ro)) if (o.st === 'cage' && o.cg >= 0) n[o.cg]++;
   return n.indexOf(Math.min(...n));
 }
-export const inCage = (p, i) => Math.abs(p.x - CAGES[i].x) < CAGE_HALF && Math.abs(p.z - CAGES[i].z) < CAGE_HALF;
-export const throughGate = (p) => p.z < GATE.z - 0.3 && p.x > GATE.x0 - 0.5 && p.x < GATE.x1 + 0.5;
+export const inCage = (p, i, cages = CAGES) => Math.abs(p.x - cages[i].x) < CAGE_HALF && Math.abs(p.z - cages[i].z) < CAGE_HALF;
+export const throughGate = (p, gate = GATE) => p.z < gate.z - 0.3 && p.x > gate.x0 - 0.5 && p.x < gate.x1 + 0.5;
 // Spawn spots at the start (survivors) — a little row.
-export const startSpot = (k) => new THREE.Vector3(-3 + (k % 5) * 1.5, 0, START.z - Math.floor(k / 5) * 1.4);
-export const outSpot = (k) => new THREE.Vector3(-4 + (k % 6) * 1.6, 0, Z0 - 4 - Math.floor(k / 6) * 1.5);
+export const startSpot = (k, start = START) => new THREE.Vector3(start.x - 3 + (k % 5) * 1.5, 0, start.z - Math.floor(k / 5) * 1.4);
+export const outSpot = (k, z0 = Z0) => new THREE.Vector3(-4 + (k % 6) * 1.6, 0, z0 - 4 - Math.floor(k / 6) * 1.5);
 
 // ---- Textures ------------------------------------------------------------------
 function canvasTex(w, h, draw, rep = [1, 1]) {
@@ -505,12 +505,46 @@ export function buildCarnival(scene) {
   };
 }
 
+// ---- The level (build 72): everything that makes this THE CARNIVAL. Grandma's
+// house (grandma.js) runs the same game with its own level.
+function carnSign(sg, si, st, clock, L) {
+  const g = sg.ctx, Wd = sg.c.width, Hd = sg.c.height;
+  g.fillStyle = '#1a0a10'; g.fillRect(0, 0, Wd, Hd);
+  g.strokeStyle = '#d0a030'; g.lineWidth = 8; g.strokeRect(4, 4, Wd - 8, Hd - 8);
+  for (let k = 0; k < 22; k++) { g.fillStyle = ['#ffd040', '#ff4060', '#40c0ff'][k % 3]; g.beginPath(); g.arc(14 + k * (Wd - 28) / 21, 14, 4, 0, 7); g.fill(); g.beginPath(); g.arc(14 + k * (Wd - 28) / 21, Hd - 14, 4, 0, 7); g.fill(); }
+  g.textAlign = 'center';
+  g.font = 'bold 34px serif'; g.fillStyle = '#ffd040'; g.fillText(si ? '★ THE BIG TOP ★' : st.open ? '★ THE GATE IS OPEN ★' : '★ EXIT ★', Wd / 2, 56);
+  g.font = 'bold 46px sans-serif'; g.fillStyle = '#ffffff';
+  g.fillText(st.ph === 'warm' ? `STARTS IN ${clock}` : st.ph === 'play' ? `TICKETS ${Math.min(st.tk, L.need)}/${L.need}  ·  ${clock}` : st.wn === 's' ? 'SOMEONE ESCAPED!' : 'THE CLOWN WINS', Wd / 2, 112);
+}
+export const CARN_LEVEL = {
+  id: 'carn', net: 'cv',
+  b: { x0: X0, x1: X1, z0: Z0, z1: Z1 }, nav: CARN_NAV,
+  spots: TICKET_SPOTS, need: NEED, playTime: PLAY_TIME, gateTime: GATE_TIME,
+  gate: GATE, outArea: OUT_AREA, start: START, home: CLOWN_HOME, cages: CAGES,
+  speed: BOT_SPEED, chase: 22, human: HUMAN_CLOWN, pad: PAD, padR: PAD_R,
+  makeMonster: () => makeClown(1), bells: true,
+  text: {
+    title: 'ESCAPE THE CARNIVAL', short: 'CARNIVAL', place: 'the carnival', items: 'golden tickets', door: 'the EXIT gate',
+    monster: 'THE CLOWN', lair: 'The clown lives in the big top...', hint: 'Find the golden tickets',
+    caught: ['THE CLOWN CUT YOU UP!', 'You wake up locked in a cage...', 'A friend can pull the lever to free you'],
+  },
+  laugh: (snd) => [0, 160, 320, 480].forEach((d, k) => setTimeout(() => snd.beep?.(420 - k * 40, 0.12, 0.12, 'sawtooth'), d)),
+  // A slow, out-of-tune music box now and then. Returns seconds until the next one.
+  music: (snd) => {
+    const notes = [659, 587, 523, 587, 659, 659, 659, 0, 587, 587, 587, 0, 659, 784, 784];
+    notes.forEach((f, k) => { if (f) setTimeout(() => snd.beep?.(f * (0.985 + Math.random() * 0.02), 0.22, 0.035, 'triangle'), k * 260); });
+    return 14 + Math.random() * 10;
+  },
+  drawSign: carnSign,
+};
+
 // ---- The game ----------------------------------------------------------------------
 // h: { hud, sound, scene, pulse(i,s,ms), earn(n,why), teleport(worldFloorPoint), goHub(), send(msg), myId(),
 //      players() -> [{ id, head, yaw }], setLook(l), setBoxes(boxes), makeSurvivor(ci), caughtFx(), onEvent(ev) }
 export class Carnival {
-  constructor(world, h) {
-    this.w = world; this.h = h;
+  constructor(world, h, level = CARN_LEVEL) {
+    this.w = world; this.h = h; this.L = level;
     this.active = false; this.nav = null;
     this.st = this.freshState();
     this.bots = new Map();        // id -> { pos, yaw, goal, think, mv, model, shown, look }
@@ -523,13 +557,13 @@ export class Carnival {
   get me() { return this.st.ro[this.myId]; }
   get leader() { return [this.myId, ...(this.h.players?.() || []).map((p) => p.id)].sort()[0]; }
   get isLeader() { return this.leader === this.myId; }
-  freshState() { return { ph: 'warm', tl: WARM_TIME, ro: {}, it: TICKET_SPOTS.map(() => 1), tk: 0, open: 0, bp: {}, wn: '', g: Date.now() }; }
+  freshState() { return { ph: 'warm', tl: WARM_TIME, ro: {}, it: this.L.spots.map(() => 1), tk: 0, open: 0, bp: {}, wn: '', g: Date.now() }; }
   // Is this (remote) player the clown? (main.js hides their normal body; we draw a clown instead)
   isClown(id) { return this.active && this.st.ro[id]?.rl === 'c' && !this.st.ro[id]?.bot; }
 
   enter() {
     this.active = true; this.w.group.visible = true;
-    if (!this.nav) this.nav = buildNav(this.w.colliders, this.w.O, CARN_NAV);
+    if (!this.nav) this.nav = buildNav(this.w.colliders, this.w.O, this.L.nav);
     this.st = this.freshState();
     this.lastPhase = ''; this.paid = false; this.myRole = ''; this.mySt = ''; this.boxKey = ''; this.look = '';
     const others = this.h.players?.() || [];
@@ -538,7 +572,8 @@ export class Carnival {
     if (others.length) this.ask({ q: 'join' });
     if (this.isLeader && !this.joining) this.st.ro = fillRoster({}, [this.myId, ...others.map((p) => p.id)]);
     this.goStart();
-    this.h.hud.announce(['ESCAPE THE CARNIVAL', `Find ${NEED} golden tickets to open the EXIT gate`, HUMAN_CLOWN ? 'Stand on the purple pad to be THE CLOWN' : 'Watch out for THE CLOWN'], 6, '#ffb040');
+    const T = this.L.text;
+    this.h.hud.announce([T.title, `Find ${this.L.need} ${T.items} to open ${T.door}`, this.L.human ? 'Stand on the purple pad to be THE CLOWN' : `Watch out for ${T.monster}`], 6, '#ffb040');
     this.musicT = 3;
   }
   leave() {
@@ -555,14 +590,14 @@ export class Carnival {
     this.h.clearGore?.();
   }
   myIndex() { return Math.max(0, Object.keys(this.st.ro).filter((id) => !this.st.ro[id].bot).sort().indexOf(this.myId)); }
-  goStart() { const p = startSpot(this.myIndex()); this.h.teleport(this.w.W(p.x, 0, p.z)); }
+  goStart() { const p = startSpot(this.myIndex(), this.L.start); this.h.teleport(this.w.W(p.x, 0, p.z)); }
   goTo(p) { this.h.teleport(this.w.W(p.x, 0, p.z)); }
 
   // ---- Messages ----
   ask(req) {
     req.w = this.myId;
     if (this.isLeader) this.handle(req);
-    else this.h.send?.({ t: 'cv', ...req, to: this.leader });
+    else this.h.send?.({ t: this.L.net, ...req, to: this.leader });
   }
   onMessage(m) {
     if (!this.active) return;
@@ -579,7 +614,7 @@ export class Carnival {
     if (m.q === 'join') { if (!st.ro[id]) st.ro = fillRoster(st.ro, [...Object.keys(st.ro).filter((k) => !st.ro[k].bot), id]); return; }
     const r = st.ro[id];
     if (!r) return;
-    if (m.q === 'clown' && HUMAN_CLOWN) {
+    if (m.q === 'clown' && this.L.human) {
       if (st.ph !== 'warm' || Object.entries(st.ro).some(([k, o]) => !o.bot && o.rl === 'c' && k !== id)) return;
       for (const [k, o] of Object.entries(st.ro)) if (o.bot && o.rl === 'c') delete st.ro[k];
       r.rl = 'c';
@@ -588,28 +623,28 @@ export class Carnival {
       const i = +m.i;
       if (st.ph !== 'play' || !st.it[i] || r.rl !== 's' || r.st !== 'free') return;
       st.it[i] = 0; r.t = (r.t || 0) + 1; st.tk++;
-      if (st.tk >= NEED && !st.open) { st.open = 1; st.tl = Math.min(st.tl, GATE_TIME); this.h.onEvent?.('open'); }
+      if (st.tk >= this.L.need && !st.open) { st.open = 1; st.tl = Math.min(st.tl, this.L.gateTime); this.h.onEvent?.('open'); }
     } else if (m.q === 'caught') {
       const by = st.ro[m.by];
       if (st.ph !== 'play' || r.rl !== 's' || r.st !== 'free' || !by || by.rl !== 'c') return;
       const kp = r.bot ? this.bots.get(id)?.pos : null;
       r.kx = +(kp ? kp.x : +m.x || 0).toFixed(2); r.kz = +(kp ? kp.z : +m.z || 0).toFixed(2); r.kb = String(m.by); r.kn = (r.kn || 0) + 1;
-      r.st = 'cage'; r.cg = pickCage(st.ro);
-      if (r.bot) { const b = this.bots.get(id); if (b) { b.pos.set(CAGES[r.cg].x + (Math.random() - 0.5) * 0.8, 0, CAGES[r.cg].z + (Math.random() - 0.5) * 0.8); b.goal = null; } }
+      r.st = 'cage'; r.cg = pickCage(st.ro, this.L.cages.length);
+      if (r.bot) { const b = this.bots.get(id); if (b) { b.pos.set(this.L.cages[r.cg].x + (Math.random() - 0.5) * 0.8, 0, this.L.cages[r.cg].z + (Math.random() - 0.5) * 0.8); b.goal = null; } }
       this.h.onEvent?.('caught', id);
     } else if (m.q === 'lever') {
       const i = +m.i;
-      if (st.ph !== 'play' || r.rl !== 's' || r.st !== 'free' || !CAGES[i]) return;
+      if (st.ph !== 'play' || r.rl !== 's' || r.st !== 'free' || !this.L.cages[i]) return;
       let n = 0;
       for (const [k, o] of Object.entries(st.ro)) if (o.st === 'cage' && o.cg === i) {
         o.st = 'free'; o.cg = -1; n++;
-        if (o.bot) { const b = this.bots.get(k); if (b) { b.pos.set(CAGES[i].lever.x + 0.8, 0, CAGES[i].z + (Math.random() - 0.5)); b.think = 0; } }
+        if (o.bot) { const b = this.bots.get(k); if (b) { b.pos.set(this.L.cages[i].lever.x + 0.8, 0, this.L.cages[i].z + (Math.random() - 0.5)); b.think = 0; } }
       }
       if (n) this.h.onEvent?.('freed', id);
     } else if (m.q === 'out') {
       if (st.ph !== 'play' || !st.open || r.rl !== 's' || r.st !== 'free') return;
       r.st = 'out';
-      if (r.bot) { const b = this.bots.get(id); if (b) { b.pos.copy(outSpot(outCount(st.ro))); b.goal = null; } }
+      if (r.bot) { const b = this.bots.get(id); if (b) { b.pos.copy(outSpot(outCount(st.ro), this.L.b.z0)); b.goal = null; } }
     }
     this.sendT = 0;
   }
@@ -641,7 +676,7 @@ export class Carnival {
   // s: { dt, t, head (world), hands: [{ pos } | null] } -> wrist lines
   update(s) {
     if (!this.active) return null;
-    const st = this.st, w = this.w;
+    const st = this.st, w = this.w, T = this.L.text;
     const lh = s.head.clone().sub(w.O);
     this.lastLocal = lh;
     const others = this.h.players?.() || [];
@@ -650,11 +685,11 @@ export class Carnival {
     if (leading && !this.joining) this.lead(s, others);
     if (this.wasLeading && !leading) this.handoffT = 2;
     this.wasLeading = leading && !this.joining;
-    if (!leading && this.handoffT > 0) { this.handoffT -= s.dt; this.sendT -= s.dt; if (this.sendT <= 0) { this.sendT = 0.1; this.h.send?.({ t: 'cv', s: this.snap(), w: this.myId }); } }
+    if (!leading && this.handoffT > 0) { this.handoffT -= s.dt; this.sendT -= s.dt; if (this.sendT <= 0) { this.sendT = 0.1; this.h.send?.({ t: this.L.net, s: this.snap(), w: this.myId }); } }
     w.tick(s.t, s.dt);
     w.setGate(!!st.open);
     st.it.forEach((on, i) => { w.tickets[i].visible = !!on && st.ph === 'play'; });
-    w.pad.visible = w.padSign.m.visible = HUMAN_CLOWN && st.ph === 'warm';
+    w.pad.visible = w.padSign.m.visible = this.L.human && st.ph === 'warm';
 
     const me = this.me;
     if (!me) { this.joinT = (this.joinT || 0) - s.dt; if (this.joinT <= 0) { this.joinT = 1; this.ask({ q: 'join' }); } }
@@ -668,35 +703,35 @@ export class Carnival {
     // Phases.
     if (st.ph !== this.lastPhase) {
       const was = this.lastPhase; this.lastPhase = st.ph;
-      if (st.ph === 'warm' && was) { this.paid = false; this.goStart(); this.h.clearGore?.(); this.h.hud.announce(['NEXT ROUND IN 15 s', HUMAN_CLOWN ? 'Stand on the purple pad to be THE CLOWN' : 'Get ready to run'], 4, '#ffb040'); }
+      if (st.ph === 'warm' && was) { this.paid = false; this.goStart(); this.h.clearGore?.(); this.h.hud.announce(['NEXT ROUND IN 15 s', this.L.human ? 'Stand on the purple pad to be THE CLOWN' : 'Get ready to run'], 4, '#ffb040'); }
       if (st.ph === 'play') {
         this.paid = false;
-        if (iAmClown) { this.goTo(CLOWN_HOME); this.h.hud.announce(['YOU ARE THE CLOWN', 'Catch them all before they escape', 'Caught ones go in the cages'], 4, '#ff4040'); }
-        else { this.goStart(); this.h.hud.announce(['FIND THE GOLDEN TICKETS', `${NEED} open the EXIT gate behind you`, 'The clown lives in the big top...'], 5, '#ffd040'); }
+        if (iAmClown) { this.goTo(this.L.home); this.h.hud.announce([`YOU ARE ${T.monster}`, 'Catch them all before they escape', 'Caught ones get locked up'], 4, '#ff4040'); }
+        else { this.goStart(); this.h.hud.announce([`FIND THE ${T.items.toUpperCase()}`, `${this.L.need} open ${T.door}`, T.lair], 5, '#ffd040'); }
         this.laugh();
       }
       if (st.ph === 'end' && was === 'play') {
         const esc = outCount(st.ro);
-        this.h.hud.announce(st.wn === 's' ? ['ESCAPED!', `${esc} got out of the carnival`, me?.st === 'out' ? 'You made it!' : ''] : ['THE CLOWN WINS', 'Nobody got out...', ''], 6, st.wn === 's' ? '#60ff90' : '#ff4040');
+        this.h.hud.announce(st.wn === 's' ? ['ESCAPED!', `${esc} got out of ${T.place}`, me?.st === 'out' ? 'You made it!' : ''] : [`${T.monster} WINS`, 'Nobody got out...', ''], 6, st.wn === 's' ? '#60ff90' : '#ff4040');
         if (!this.paid && me) {
           this.paid = true;
           const win = (st.wn === 's' && me.st === 'out') || (st.wn === 'c' && me.rl === 'c');
-          this.h.earn?.(win ? WIN_COINS + PLAY_COINS : PLAY_COINS, win ? (me.rl === 'c' ? 'The clown won' : 'Escaped the carnival') : 'Played Escape the Carnival');
+          this.h.earn?.(win ? WIN_COINS + PLAY_COINS : PLAY_COINS, win ? (me.rl === 'c' ? 'The monster won' : `Escaped ${T.place}`) : `Played ${T.title.toLowerCase()}`);
           if (win) this.h.onEvent?.('win');
         }
       }
     }
-    if (st.open && !this.sawOpen) { this.sawOpen = true; if (st.ph === 'play') { this.h.hud.announce(['THE GATE IS OPEN!', 'Run for the EXIT: 1 minute until it shuts', ''], 4, '#60ff90'); this.h.sound.chime?.(); } }
+    if (st.open && !this.sawOpen) { this.sawOpen = true; if (st.ph === 'play') { this.h.hud.announce([`${T.door.replace(/^the /, 'THE ').toUpperCase()} IS OPEN!`, 'Run for the EXIT: 1 minute until it shuts', ''], 4, '#60ff90'); this.h.sound.chime?.(); } }
     if (!st.open) this.sawOpen = false;
     // My state changed (the leader said so): caged, freed, out.
     if (me && me.st !== this.mySt) {
       const was = this.mySt; this.mySt = me.st;
-      if (me.st === 'cage' && was) { this.h.caughtFx?.(); this.stabSounds(); this.goTo(new THREE.Vector3(CAGES[me.cg].x, 0, CAGES[me.cg].z)); this.h.hud.announce(['THE CLOWN CUT YOU UP!', 'You wake up locked in a cage...', 'A friend can pull the lever to free you'], 4, '#ff3030'); }
-      if (me.st === 'free' && was === 'cage') { const c = CAGES.find((q) => Math.abs(q.z - lh.z) < 1.6) || CAGES[0]; this.goTo(new THREE.Vector3(c.lever.x + 0.9, 0, c.z)); this.h.sound.chime?.(); this.h.hud.announce(['FREE!', 'Someone pulled the lever'], 2, '#60ff90'); }
-      if (me.st === 'out') { this.goTo(outSpot(Math.max(0, outCount(st.ro) - 1))); this.h.sound.chime?.(); this.h.hud.announce(['YOU ESCAPED!', 'Wait here for the others'], 4, '#60ff90'); }
+      if (me.st === 'cage' && was) { this.h.caughtFx?.(); this.stabSounds(); this.goTo(new THREE.Vector3(this.L.cages[me.cg].x, 0, this.L.cages[me.cg].z)); this.h.hud.announce(T.caught, 4, '#ff3030'); }
+      if (me.st === 'free' && was === 'cage') { const c = this.L.cages.find((q) => Math.abs(q.z - lh.z) < 1.6) || this.L.cages[0]; this.goTo(new THREE.Vector3(c.lever.x + 0.9, 0, c.z)); this.h.sound.chime?.(); this.h.hud.announce(['FREE!', 'Someone pulled the lever'], 2, '#60ff90'); }
+      if (me.st === 'out') { this.goTo(outSpot(Math.max(0, outCount(st.ro) - 1), this.L.b.z0)); this.h.sound.chime?.(); this.h.hud.announce(['YOU ESCAPED!', 'Wait here for the others'], 4, '#60ff90'); }
     }
     // Still in a cage? (stay in it)
-    if (me?.st === 'cage' && me.cg >= 0 && !inCage(lh, me.cg)) this.goTo(new THREE.Vector3(CAGES[me.cg].x, 0, CAGES[me.cg].z));
+    if (me?.st === 'cage' && me.cg >= 0 && !inCage(lh, me.cg, this.L.cages)) this.goTo(new THREE.Vector3(this.L.cages[me.cg].x, 0, this.L.cages[me.cg].z));
 
     this.watchKills();
     this.syncBots(s.dt);
@@ -709,23 +744,23 @@ export class Carnival {
 
     const now = performance.now(), ok = (k, ms = 500) => { if (now - (this.askAt[k] || 0) < ms) return false; this.askAt[k] = now; return true; };
     const handsL = s.hands.filter(Boolean).map((hd) => hd.pos.clone().sub(w.O));
-    if (HUMAN_CLOWN && me && st.ph === 'warm' && me.rl !== 'c' && Math.hypot(lh.x - PAD.x, lh.z - PAD.z) < PAD_R && ok('pad', 1000)) this.ask({ q: 'clown' });
+    if (this.L.human && me && st.ph === 'warm' && me.rl !== 'c' && Math.hypot(lh.x - this.L.pad.x, lh.z - this.L.pad.z) < this.L.padR && ok('pad', 1000)) this.ask({ q: 'clown' });
     if (me && st.ph === 'play' && me.rl === 's' && me.st === 'free') {
       // tickets
       st.it.forEach((on, i) => {
         if (!on) return;
-        const tp = new THREE.Vector3(TICKET_SPOTS[i][0], 1.0, TICKET_SPOTS[i][1]);
+        const tp = new THREE.Vector3(this.L.spots[i][0], 1.0, this.L.spots[i][1]);
         if ((Math.hypot(lh.x - tp.x, lh.z - tp.z) < PICK_R || handsL.some((hp) => hp.distanceTo(tp) < 0.35)) && ok('t' + i)) { this.ask({ q: 'pick', i }); this.h.sound.beep?.(1320, 0.08, 0.1); setTimeout(() => this.h.sound.beep?.(1760, 0.12, 0.1), 90); this.h.pulse?.(1, 0.5, 80); }
       });
       // levers
-      CAGES.forEach((c, i) => {
+      this.L.cages.forEach((c, i) => {
         const caged = Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i);
         if (!caged) return;
         const knob = c.lever.clone().setY(1.2);
         if ((handsL.some((hp) => hp.distanceTo(knob) < LEVER_R) || Math.hypot(lh.x - c.lever.x, lh.z - c.lever.z) < 0.7) && ok('l' + i, 800)) { this.ask({ q: 'lever', i }); this.h.sound.beep?.(200, 0.15, 0.12, 'square'); }
       });
       // the gate
-      if (st.open && throughGate(lh) && ok('out', 800)) this.ask({ q: 'out' });
+      if (st.open && throughGate(lh, this.L.gate) && ok('out', 800)) this.ask({ q: 'out' });
       // the clown touching me
       for (const pp of this.people(others)) {
         if (pp.r.rl !== 'c') continue;
@@ -733,14 +768,14 @@ export class Carnival {
       }
     }
     // levers wobble when someone's caged (so you notice)
-    CAGES.forEach((c, i) => { const caged = Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i); w.levers[i].arm.rotation.z = caged ? 0.5 + Math.sin(s.t * 6) * 0.08 : -0.5; w.levers[i].knob.material.color.setHex(caged ? 0xff3020 : 0x30ff60); });
+    this.L.cages.forEach((c, i) => { const caged = Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i); w.levers[i].arm.rotation.z = caged ? 0.5 + Math.sin(s.t * 6) * 0.08 : -0.5; w.levers[i].knob.material.color.setHex(caged ? 0xff3020 : 0x30ff60); });
 
     // EXIT back to the hub: from the outside area, walk to its far end
-    if (lh.z < OUT_AREA.z0 + 1.2 && Math.abs(lh.x) < OUT_AREA.x1) { this.h.goHub(); return null; }
+    if (lh.z < this.L.outArea.z0 + 1.2 && Math.abs(lh.x) < this.L.outArea.x1) { this.h.goHub(); return null; }
 
     const tl = Math.max(0, Math.ceil(st.tl)), clock = `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}`;
-    const line1 = st.ph === 'warm' ? `CARNIVAL · starts in ${clock}` : st.ph === 'play' ? `TICKETS ${Math.min(st.tk, NEED)}/${NEED} · ${clock}` : st.wn === 's' ? 'SURVIVORS ESCAPED' : 'THE CLOWN WINS';
-    const line2 = !me ? 'Joining...' : me.rl === 'c' ? `CLOWN · ${freeCount(st.ro)} still free` : me.st === 'cage' ? 'CAGED: wait for a friend' : me.st === 'out' ? 'ESCAPED! (walk back to leave)' : st.open ? 'THE GATE IS OPEN: RUN!' : 'Find the golden tickets';
+    const line1 = st.ph === 'warm' ? `${T.short} · starts in ${clock}` : st.ph === 'play' ? `${T.items.toUpperCase()} ${Math.min(st.tk, this.L.need)}/${this.L.need} · ${clock}` : st.wn === 's' ? 'SURVIVORS ESCAPED' : `${T.monster} WINS`;
+    const line2 = !me ? 'Joining...' : me.rl === 'c' ? `MONSTER · ${freeCount(st.ro)} still free` : me.st === 'cage' ? 'LOCKED UP: wait for a friend' : me.st === 'out' ? 'ESCAPED! (walk back to leave)' : st.open ? 'THE EXIT IS OPEN: RUN!' : T.hint;
     return [line1, line2, me?.rl === 'c' ? '#ff5050' : '#ffd060'];
   }
 
@@ -766,6 +801,7 @@ export class Carnival {
   stabSounds() { [0, 120, 260, 420].forEach((d, k) => setTimeout(() => this.h.sound.beep?.(900 - k * 150, 0.06, 0.12, 'sawtooth'), d)); setTimeout(() => this.h.sound.rip?.(), 150); setTimeout(() => this.laugh(), 700); }
   // The bell on his tricycle: ring-ring when he's riding toward you.
   bells(dt, lh) {
+    if (!this.L.bells) return;
     this.bellT = (this.bellT || 0) - dt;
     if (this.bellT > 0) return;
     for (const m of [...[...this.bots.values()].map((b) => b.model), ...this.clowns.values()]) {
@@ -787,14 +823,12 @@ export class Carnival {
     this.myKnife.quaternion.copy(hand.quat);
     this.myKnife.rotateX(-Math.PI / 2);   // blade forward, out of the fist
   }
-  laugh() { [0, 160, 320, 480].forEach((d, k) => setTimeout(() => this.h.sound.beep?.(420 - k * 40, 0.12, 0.12, 'sawtooth'), d)); }
+  laugh() { this.L.laugh(this.h.sound); }
   // A slow, out-of-tune music box now and then.
   music(dt) {
     this.musicT -= dt;
     if (this.musicT > 0) return;
-    this.musicT = 14 + Math.random() * 10;
-    const notes = [659, 587, 523, 587, 659, 659, 659, 0, 587, 587, 587, 0, 659, 784, 784];
-    notes.forEach((f, k) => { if (f) setTimeout(() => this.h.sound.beep?.(f * (0.985 + Math.random() * 0.02), 0.22, 0.035, 'triangle'), k * 260); });
+    this.musicT = this.L.music(this.h.sound);
   }
 
   // ---- The leader ----
@@ -807,7 +841,7 @@ export class Carnival {
     if (st.ph === 'play' && freeCount(st.ro) === 0) { st.ph = 'end'; st.tl = END_TIME; st.wn = outCount(st.ro) > 0 ? 's' : 'c'; }
     if (st.tl <= 0) {
       if (st.ph === 'warm') {
-        st.ph = 'play'; st.tl = PLAY_TIME; st.wn = ''; st.tk = 0; st.open = 0; st.it = TICKET_SPOTS.map(() => 1);
+        st.ph = 'play'; st.tl = this.L.playTime; st.wn = ''; st.tk = 0; st.open = 0; st.it = this.L.spots.map(() => 1);
         for (const r of Object.values(st.ro)) { r.st = 'free'; r.cg = -1; r.t = 0; }
         this.placeBots();
       } else if (st.ph === 'play') { st.ph = 'end'; st.tl = END_TIME; st.wn = outCount(st.ro) > 0 ? 's' : 'c'; }
@@ -820,18 +854,18 @@ export class Carnival {
     }
     this.brains(s.dt, others);
     this.sendT -= s.dt;
-    if (this.sendT <= 0) { this.sendT = 0.1; this.h.send?.({ t: 'cv', s: this.snap(), w: this.myId }); }
+    if (this.sendT <= 0) { this.sendT = 0.1; this.h.send?.({ t: this.L.net, s: this.snap(), w: this.myId }); }
   }
   placeBots() {
     let k = Object.values(this.st.ro).filter((o) => !o.bot).length;
     for (const [id, r] of Object.entries(this.st.ro)) {
       if (!r.bot) continue;
       const b = this.bots.get(id) || this.addBot(id, r);
-      b.pos.copy(r.rl === 'c' ? CLOWN_HOME : startSpot(k++)); b.goal = null; b.think = 0.5 + Math.random();
+      b.pos.copy(r.rl === 'c' ? this.L.home : startSpot(k++, this.L.start)); b.goal = null; b.think = 0.5 + Math.random();
     }
   }
   addBot(id, r) {
-    const b = { pos: (r?.rl === 'c' ? CLOWN_HOME : START).clone(), yaw: 0, goal: null, think: 1, mv: false, model: null, shown: new THREE.Vector3(), look: '', speed: 0, help: -1 };
+    const b = { pos: (r?.rl === 'c' ? this.L.home : this.L.start).clone(), yaw: 0, goal: null, think: 1, mv: false, model: null, shown: new THREE.Vector3(), look: '', speed: 0, help: -1 };
     this.bots.set(id, b);
     return b;
   }
@@ -846,12 +880,12 @@ export class Carnival {
       const b = this.bots.get(id) || this.addBot(id, r);
       b.think -= dt;
       if (st.ph !== 'play' || r.st !== 'free') { b.mv = false; continue; }
-      let goal = b.goal, speed = BOT_SPEED.s;
+      let goal = b.goal, speed = this.L.speed.s;
       if (r.rl === 'c') {
         let prey = null, pd = 1e9;
         for (const p of free) { const d = Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z); if (d < pd) { pd = d; prey = p; } }
-        if (prey && pd < 22) { goal = prey.p; speed = pd < 4 ? BOT_SPEED.lunge : BOT_SPEED.c; }
-        else if (!goal || b.think <= 0 || Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 0.6) { const t = TICKET_SPOTS[Math.floor(Math.random() * TICKET_SPOTS.length)]; goal = new THREE.Vector3(t[0], 0, t[1]); b.think = 6; speed = BOT_SPEED.s; }
+        if (prey && pd < this.L.chase) { goal = prey.p; speed = pd < 4 ? this.L.speed.lunge : this.L.speed.c; }
+        else if (!goal || b.think <= 0 || Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 0.6) { const t = this.L.spots[Math.floor(Math.random() * this.L.spots.length)]; goal = new THREE.Vector3(t[0], 0, t[1]); b.think = 6; speed = this.L.speed.s; }
         // catch bots (humans report their own catches)
         for (const p of free) if (p.bot && Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z) < CATCH_R) this.handle({ q: 'caught', by: id, w: p.id });
       } else {
@@ -860,24 +894,24 @@ export class Carnival {
         for (const c of clowns) { const d = Math.hypot(c.p.x - b.pos.x, c.p.z - b.pos.z); if (d < td) { td = d; th = c; } }
         if (th && td < 6.5) {
           const away = b.pos.clone().sub(th.p).setY(0); if (away.lengthSq() < 1e-4) away.set(1, 0, 0);
-          goal = b.pos.clone().addScaledVector(away.normalize(), 6); goal.x = THREE.MathUtils.clamp(goal.x, X0 + 1, X1 - 1); goal.z = THREE.MathUtils.clamp(goal.z, Z0 + 1, Z1 - 1);
-          speed = BOT_SPEED.s * 1.1; b.think = 0.4;
+          goal = b.pos.clone().addScaledVector(away.normalize(), 6); goal.x = THREE.MathUtils.clamp(goal.x, this.L.b.x0 + 1, this.L.b.x1 - 1); goal.z = THREE.MathUtils.clamp(goal.z, this.L.b.z0 + 1, this.L.b.z1 - 1);
+          speed = this.L.speed.s * 1.1; b.think = 0.4;
         } else if (b.think <= 0 || !goal) {
           b.think = 1 + Math.random();
-          const caged = CAGES.map((c, i) => Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i));
-          if (st.open) goal = new THREE.Vector3(0, 0, Z0 + 0.6);
-          else if (caged.some(Boolean) && (b.help >= 0 || Math.random() < 0.4)) { const i = b.help >= 0 && caged[b.help] ? b.help : caged.indexOf(true); b.help = i; goal = CAGES[i].lever.clone().setY(0).add(new THREE.Vector3(0.6, 0, 0)); }
+          const caged = this.L.cages.map((c, i) => Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i));
+          if (st.open) goal = new THREE.Vector3(0, 0, this.L.b.z0 + 0.6);
+          else if (caged.some(Boolean) && (b.help >= 0 || Math.random() < 0.4)) { const i = b.help >= 0 && caged[b.help] ? b.help : caged.indexOf(true); b.help = i; goal = this.L.cages[i].lever.clone().setY(0).add(new THREE.Vector3(0.6, 0, 0)); }
           else {
             b.help = -1;
             let best = null, bd = 1e9;
-            st.it.forEach((on, i) => { if (!on) return; const d = Math.hypot(TICKET_SPOTS[i][0] - b.pos.x, TICKET_SPOTS[i][1] - b.pos.z) + Math.random() * 6; if (d < bd) { bd = d; best = i; } });
-            goal = best != null ? new THREE.Vector3(TICKET_SPOTS[best][0], 0, TICKET_SPOTS[best][1]) : START.clone();
+            st.it.forEach((on, i) => { if (!on) return; const d = Math.hypot(this.L.spots[i][0] - b.pos.x, this.L.spots[i][1] - b.pos.z) + Math.random() * 6; if (d < bd) { bd = d; best = i; } });
+            goal = best != null ? new THREE.Vector3(this.L.spots[best][0], 0, this.L.spots[best][1]) : this.L.start.clone();
           }
         }
         // touch things on the way
-        st.it.forEach((on, i) => { if (on && Math.hypot(TICKET_SPOTS[i][0] - b.pos.x, TICKET_SPOTS[i][1] - b.pos.z) < PICK_R) this.handle({ q: 'pick', i, w: id }); });
-        CAGES.forEach((c, i) => { if (Math.hypot(c.lever.x - b.pos.x, c.lever.z - b.pos.z) < 0.9 && Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i)) { this.handle({ q: 'lever', i, w: id }); b.help = -1; } });
-        if (st.open && Math.abs(b.pos.x) < 1.6 && b.pos.z < Z0 + 1.0) { this.handle({ q: 'out', w: id }); continue; }
+        st.it.forEach((on, i) => { if (on && Math.hypot(this.L.spots[i][0] - b.pos.x, this.L.spots[i][1] - b.pos.z) < PICK_R) this.handle({ q: 'pick', i, w: id }); });
+        this.L.cages.forEach((c, i) => { if (Math.hypot(c.lever.x - b.pos.x, c.lever.z - b.pos.z) < 0.9 && Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i)) { this.handle({ q: 'lever', i, w: id }); b.help = -1; } });
+        if (st.open && Math.abs(b.pos.x) < 1.6 && b.pos.z < this.L.b.z0 + 1.0) { this.handle({ q: 'out', w: id }); continue; }
         // human clowns catching bots
         for (const c of clowns) if (!c.bot && Math.hypot(c.p.x - b.pos.x, c.p.z - b.pos.z) < CATCH_R) { this.handle({ q: 'caught', by: c.id, w: id }); break; }
       }
@@ -905,7 +939,7 @@ export class Carnival {
       if (!r || !r.bot || (!this.isLeader && !st.bp?.[id])) { b.model?.removeFrom(this.h.scene); this.bots.delete(id); continue; }
       if (b.look !== r.rl) {
         b.model?.removeFrom(this.h.scene);
-        b.model = r.rl === 'c' ? makeClown(1) : this.h.makeSurvivor?.(Math.abs([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % 8);
+        b.model = r.rl === 'c' ? this.L.makeMonster() : this.h.makeSurvivor?.(Math.abs([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % 8);
         b.model?.addTo(this.h.scene); b.look = r.rl;
         b.shown.copy(this.w.W(b.pos.x, 0, b.pos.z));
       }
@@ -923,7 +957,7 @@ export class Carnival {
       if (!this.isClown(o.id)) continue;
       seen.add(o.id);
       let m = this.clowns.get(o.id);
-      if (!m) { m = makeClown(1); m.addTo(this.h.scene); m.last = o.head.clone(); this.clowns.set(o.id, m); }
+      if (!m) { m = this.L.makeMonster(); m.addTo(this.h.scene); m.last = o.head.clone(); this.clowns.set(o.id, m); }
       const feet = o.head.clone(); feet.y = this.w.O.y;
       const v = o.head.clone().sub(m.last).setY(0); const sp = v.length() / Math.max(dt, 1e-3); m.last.copy(o.head);
       m.update(dt, feet, new THREE.Vector3(Math.sin(o.yaw || 0), 0, Math.cos(o.yaw || 0)), Math.min(4, sp));
@@ -957,16 +991,6 @@ export class Carnival {
     if (key === this.signKey) return;
     this.signKey = key;
     const clock = `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}`;
-    this.w.signs.forEach((sg, si) => {
-      const g = sg.ctx, Wd = sg.c.width, Hd = sg.c.height;
-      g.fillStyle = '#1a0a10'; g.fillRect(0, 0, Wd, Hd);
-      g.strokeStyle = '#d0a030'; g.lineWidth = 8; g.strokeRect(4, 4, Wd - 8, Hd - 8);
-      for (let k = 0; k < 22; k++) { g.fillStyle = ['#ffd040', '#ff4060', '#40c0ff'][k % 3]; g.beginPath(); g.arc(14 + k * (Wd - 28) / 21, 14, 4, 0, 7); g.fill(); g.beginPath(); g.arc(14 + k * (Wd - 28) / 21, Hd - 14, 4, 0, 7); g.fill(); }
-      g.textAlign = 'center';
-      g.font = 'bold 34px serif'; g.fillStyle = '#ffd040'; g.fillText(si ? '★ THE BIG TOP ★' : st.open ? '★ THE GATE IS OPEN ★' : '★ EXIT ★', Wd / 2, 56);
-      g.font = 'bold 46px sans-serif'; g.fillStyle = '#ffffff';
-      g.fillText(st.ph === 'warm' ? `STARTS IN ${clock}` : st.ph === 'play' ? `TICKETS ${Math.min(st.tk, NEED)}/${NEED}  ·  ${clock}` : st.wn === 's' ? 'SOMEONE ESCAPED!' : 'THE CLOWN WINS', Wd / 2, 112);
-      sg.tex.needsUpdate = true;
-    });
+    this.w.signs.forEach((sg, si) => { this.L.drawSign(sg, si, st, clock, this.L); sg.tex.needsUpdate = true; });
   }
 }

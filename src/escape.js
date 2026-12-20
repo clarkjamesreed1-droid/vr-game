@@ -1,6 +1,6 @@
 // HUSH: ESCAPE THE MONSTERS (build 71). One hub portal for every mode where
 // you can only run from AI monsters (nobody plays the monster):
-// the Forest, Escape the Lab, Escape the Carnival and the Haunted Elevator.
+// the Forest, Escape the Carnival and (build 72) Escape Grandma's House.
 //
 // Flow:  stand in the portal -> 10 s countdown (friends who step in come
 //        along, 4 players max) -> the VOTE ROOM: poke a poster (10 s) ->
@@ -21,9 +21,8 @@ const SEEN_FOR = 1.5;     // a boarder counts this long after their last 'in'
 const LATE = 2;           // no word from the leader this long after 0: go anyway
 export const ESC_MODES = [
   { id: 'forest', label: 'THE FOREST', icon: 'forest' },
-  { id: 'lab', label: 'ESCAPE THE LAB', icon: 'lab' },
   { id: 'carn', label: 'THE CARNIVAL', icon: 'carnival' },
-  { id: 'elev', label: 'HAUNTED ELEVATOR', icon: 'elevator' },
+  { id: 'granny', label: "GRANDMA'S HOUSE", icon: 'granny' },
 ];
 
 // ---- Pure helpers (unit-tested) ---------------------------------------------------

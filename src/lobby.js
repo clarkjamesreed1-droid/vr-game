@@ -159,6 +159,17 @@ const ICONS = {
     g.strokeStyle = '#806090'; g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx - 45, cy + 92); g.moveTo(cx, cy - 10); g.lineTo(cx + 45, cy + 92); g.stroke();
     g.fillStyle = '#e01010'; g.beginPath(); g.arc(cx + 80, cy + 60, 18, 0, Math.PI * 2); g.fill();
   },
+  granny(g, cx, cy) {
+    // A dark house with one lit window, and grandma's silhouette in it.
+    g.fillStyle = '#0c0a10'; g.fillRect(cx - 115, cy - 95, 230, 190);
+    g.fillStyle = '#2a2420'; g.fillRect(cx - 80, cy - 20, 160, 110);
+    g.fillStyle = '#1a1412'; g.beginPath(); g.moveTo(cx - 95, cy - 20); g.lineTo(cx, cy - 85); g.lineTo(cx + 95, cy - 20); g.fill();
+    g.fillStyle = '#e8a040'; g.fillRect(cx - 55, cy + 5, 40, 40);
+    g.fillStyle = '#1a0c08'; g.beginPath(); g.arc(cx - 35, cy + 20, 8, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(cx - 35, cy + 11, 5, 0, Math.PI * 2); g.fill(); g.fillRect(cx - 44, cy + 26, 18, 19);
+    g.fillStyle = '#ff2010'; g.fillRect(cx - 38, cy + 18, 2, 2); g.fillRect(cx - 33, cy + 18, 2, 2);
+    g.fillStyle = '#3a2010'; g.fillRect(cx + 15, cy + 35, 30, 55);
+    g.fillStyle = '#c8c0b0'; g.beginPath(); g.arc(cx + 70, cy - 60, 14, 0, Math.PI * 2); g.fill();
+  },
   elevator(g, cx, cy) {
     // Elevator doors cracked open on darkness, a red eye, and the floor arrow.
     g.fillStyle = '#5a5a5a'; g.fillRect(cx - 80, cy - 80, 160, 170);

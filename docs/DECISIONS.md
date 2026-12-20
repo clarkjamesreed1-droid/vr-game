@@ -299,3 +299,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Vote room at ESC_ORIGIN (-400, 0, -1000): 4 posters (reusing the lobby's `makePoster`). Each player broadcasts their vote (`{t:'ev', k:'v', o}`, repeated every 0.5 s); only votes from the group count. The leader runs the 10 s clock, ends early once everyone has voted, and sends `k:'pick'`; ties are random. After 2.5 s of "GET READY" everyone calls that mode's goX(). Walking out of the back door leaves the group (`k:'out'`).
 - The elevator's hub door decoration is gone with its portal.
 
+## Build 72
+- Escape Grandma's House (`src/grandma.js`) at GRANNY_ORIGIN (1000, 0, 1000). It runs the carnival's game: `Carnival` now takes a level object (`CARN_LEVEL` in carnival.js, `GRANDMA_LEVEL` in grandma.js) with the bounds, walking grid, item spots, cells, gate, start, monster home, speeds, monster model, texts, sounds and sign drawing. main.js makes both from one host (`carnHost(state, winKey)`). Network type `gm`; game state `granny`.
+- House: 40 x 30 m, one floor, wallpapered rooms off a 7.4 m wide hallway. Walls and furniture are plain data (`WALLS`, `FURN`) so the tests can check them. Doorways are 2 m gaps centred on x.5, because the AI's 1 m grid needs 0.8 m clear each side of a cell centre (whole-metre doors read as walls and the bots froze). The front door is 3 m. 16 key spots, 10 needed, 5 minute rounds, door open for 1 minute. Grandma chases within 14 m (the clown: 22 m; the house is smaller and has walls).
+- Tests: every key, start spot, lever, grandma's room and the front door must be on open floor a body can walk to (0.25 m flood fill), AND reachable on the AI's own walking grid (`buildNav` + `fieldTo`).
+- Grandma is an original design (very tall, bent over, white bun, round glasses with red eyes, purple flowery nightdress, green shawl, pink slippers, meat cleaver). No player can be her.
+- Escape the Monsters now offers The Forest, The Carnival and Grandma's House; Escape the Lab and the Haunted Elevator got their own portals (and the elevator's hub door) back.
+

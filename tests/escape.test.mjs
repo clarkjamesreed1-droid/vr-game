@@ -10,12 +10,12 @@ test('group: first 4 ids in order, no repeats', () => {
 
 test('votes: only the group counts; ties are random among the top', () => {
   const v = new Map([['a', 0], ['b', 2], ['c', 2], ['x', 1]]);
-  assert.deepEqual(tally(v, ['a', 'b', 'c']), [1, 0, 2, 0]);
+  assert.deepEqual(tally(v, ['a', 'b', 'c']), [1, 0, 2]);
   assert.equal(winnerOf([1, 0, 2, 0]), 2);
   assert.equal(winnerOf([1, 1, 0, 0], () => 0), 0);
   assert.equal(winnerOf([1, 1, 0, 0], () => 0.99), 1);
-  assert.equal(ESC_MODES.length, 4);
-  assert.deepEqual(ESC_MODES.map((m) => m.id), ['forest', 'lab', 'carn', 'elev']);
+  assert.equal(ESC_MODES.length, 3);
+  assert.deepEqual(ESC_MODES.map((m) => m.id), ['forest', 'carn', 'granny']);
 });
 
 // Two players on a fake network: both step in, the leader's countdown takes
@@ -40,13 +40,13 @@ test('two players board together, vote, and go to the same mode', () => {
   assert.equal(B.q.phase, 'vote');
   assert.deepEqual(A.q.group, ['a', 'b']);
   assert.deepEqual(B.q.group, ['a', 'b']);
-  // Both poke the LAB poster.
+  // Both poke the CARNIVAL poster.
   for (const p of [A, B]) p.room.posterAt = () => 1;
   for (let t = 0; t < 12 && log.filter((l) => l.includes(':go:')).length < 2; t += 0.1) {
     A.q.updateVote(0.1, [{ pos: {}, r: 0.05 }], {}); B.q.updateVote(0.1, [{ pos: {}, r: 0.05 }], {}); deliver();
   }
-  assert.ok(log.includes('a:go:lab'), log.join(' '));
-  assert.ok(log.includes('b:go:lab'), log.join(' '));
+  assert.ok(log.includes('a:go:carn'), log.join(' '));
+  assert.ok(log.includes('b:go:carn'), log.join(' '));
 });
 
 test('a fifth player is left out (FULL)', () => {
