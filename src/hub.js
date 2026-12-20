@@ -304,7 +304,7 @@ export function buildHub(scene, portalDefs) {
 
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
   const doorXs = [-6.2, 6.2]; // the blast door is in the middle
-  const back = portalDefs.filter((d) => d.wall !== 'left' && d.wall !== 'right');
+  const back = portalDefs.filter((d) => d.wall !== 'left' && d.wall !== 'right' && d.wall !== 'front');
   // A stone portal arch (rippling surface, glowing runes) at (x, z), turned ry.
   const arches = [];
   const arch = (def, x, z, ry) => {
@@ -337,7 +337,14 @@ export function buildHub(scene, portalDefs) {
     plane(2.6, 0.75, signTex(def.label), x - 0.05, def.bare ? 3.8 : 3.95, z, -Math.PI / 2);
     return { ...def, x, z, side: true, right: true, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
   });
-  portals.push(...sidePortals, ...rightPortals);
+  // Doors on the room's front wall (z = TZ, either side of the tunnel), facing back into the room (build 69).
+  const frontPortals = portalDefs.filter((d) => d.wall === 'front').map((def) => {
+    const x = def.x ?? -5.5, z = TZ;
+    arch(def, x, z - 0.02, Math.PI);
+    plane(2.6, 0.75, signTex(def.label), x, 3.95, z - 0.05, Math.PI);
+    return { ...def, x, z, front: true, world: new THREE.Vector3(O.x + x, 0, O.z + z) };
+  });
+  portals.push(...sidePortals, ...rightPortals, ...frontPortals);
   for (const x of doorXs.slice(back.length)) {
     box(x - 1.3, 0, RZ, x - 1.0, 3.0, RZ + 0.3, steel, false);
     box(x + 1.0, 0, RZ, x + 1.3, 3.0, RZ + 0.3, steel, false);
@@ -385,6 +392,7 @@ export function buildHub(scene, portalDefs) {
     // Which portal (if any) is the player's head inside?
     portalAt(headWorld) {
       for (const p of portals) {
+        if (p.front) { if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z > p.world.z - 0.6 && headWorld.z < p.world.z + 0.6) return p; continue; }
         if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
       }

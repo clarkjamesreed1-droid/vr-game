@@ -370,9 +370,16 @@ export class Marker {
     const eye = u.eyepiece.clone().applyMatrix4(this.model.matrixWorld);
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.model.quaternion);
     const toEye = head.clone().sub(eye);
-    this.scoped = !!this.rt && toEye.length() < SCOPE.eye && toEye.normalize().dot(fwd) < -0.55;
+    // Sticky: easy to get into, and it only lets go when you clearly lower the gun
+    // (a tiny wobble of your head or hand used to flip the lens back to black).
+    const dist = toEye.length(), dot = toEye.normalize().dot(fwd);
+    const inNow = dist < SCOPE.eye && dot < -0.55, stillIn = dist < SCOPE.eye + 0.2 && dot < -0.25;
+    if (inNow) this.lookingT = 0.4; else if (!stillIn) this.lookingT -= dt;
+    this.scoped = !!this.rt && this.lookingT > 0;
+    // Held near your face: keep the picture fresh (a cheap refresh) so it's never stale or black.
+    this.frameN = (this.frameN || 0) + 1;
     if (this.scoped) this.renderScope();
-    else if (this.lensWasOn) { u.lens.material.map = null; u.lens.material.color.setHex(0x0c1418); u.lens.material.needsUpdate = true; this.lensWasOn = false; }
+    else if (this.rt && dist < 1.0 && this.frameN % 6 === 0) this.renderScope();
     if (!hand.trigger || !canFire || this.cool > 0) return null;
     this.cool = FIRE_GAP; this.flashT = 0.05; this.kick = 1;
     const o = u.muzzle.clone().applyMatrix4(this.model.matrixWorld);

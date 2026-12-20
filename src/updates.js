@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [69, 'Escape the Carnival', 'Grab 8 tickets to open the gate. A knife clown on a tricycle hunts you. Caught? Caged till a friend frees you. Scope fixed.'],
   [68, 'Paintball Wars', 'Red vs blue in a junkyard with two forts. Your paintball gun has a REAL scope: bring it to your eye to zoom in.'],
   [67, 'The update board', 'This board! Every update ever, newest at the top. Poke the arrows to scroll.'],
   [66, 'Secret developer room', 'A hidden handprint opens a room only the creator can enter, with a trophy wall and fun control buttons.'],

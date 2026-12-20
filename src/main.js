@@ -38,6 +38,7 @@ import { buildLab, Lab } from './lab.js';
 import { buildMvm, Mvm } from './mvm.js';
 import { buildGravTag, GravTag, DRIFT } from './gravtag.js';
 import { buildPaintball, Paintball, makeMarkerModel } from './paintball.js';
+import { buildCarnival, Carnival } from './carnival.js';
 import { buildUpdateBoard } from './updates.js';
 import { buildDevRoom } from './devroom.js';
 import { buildElevator, Elevator, decorateHubDoor } from './elevator.js';
@@ -68,7 +69,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Paintball wars - build 68';
+export const BUILD = 'Escape the carnival - build 69';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -149,6 +150,7 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, bare: true },
   { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'right', z: -33.5 },
   { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -42.5 },
+  { id: 'carn', label: 'ESCAPE THE CARNIVAL', color: 0xc040ff, wall: 'front', x: -5.5 },
 ]);
 // The forest (its own mode: campers vs one AI monster). Hidden until you go in.
 const forestWorld = TEST_ROOM ? null : buildForest(scene);
@@ -165,6 +167,7 @@ const elevHubDoor = hub && !TEST_ROOM ? decorateHubDoor(hub.group, 9, -38) : nul
 const gravWorld = TEST_ROOM ? null : buildGravTag(scene);
 // Paintball Wars: the junkyard with two forts (hidden until you go in).
 const pbWorld = TEST_ROOM ? null : buildPaintball(scene);
+const carnWorld = TEST_ROOM ? null : buildCarnival(scene);
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
 let baseBodyLength = Number.isFinite(saved) ? saved : 0.75; // before body size is applied
 const loco = new Locomotion(
@@ -959,7 +962,7 @@ function updateRemote(remote, dt) {
   const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
   const sameForest = gameState !== 'forest' || (remote.sp === forest.place && (forest.place !== 'run' || (forest.rid && remote.rid === forest.rid)));
   const sameHotel = gameState !== 'hotel' || (remote.sp === hotel.place && (hotel.place !== 'run' || (hotel.rid && remote.rid === hotel.rid)));
-  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && gameState !== 'idle' && (!remote.dead || remote.ghost);
+  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && gameState !== 'idle' && (!remote.dead || remote.ghost) && !(gameState === 'carn' && carn?.isClown(remote.id));
   updateRemoteGun(remote, show && remote.gun);
   remote.hear = show;   // voice chat: only players you can see (same place)
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
@@ -1768,9 +1771,68 @@ function goPb() {
   pb.enter();
 }
 function leavePb() {
+  leaveCarn();
   if (!pb?.active) return;
   pb.leave();
   if (pbSaved) { setFog(pbSaved.near, pbSaved.ffar); scene.fog.color.setHex(pbSaved.color); scene.background.copy(scene.fog.color); pbSaved = null; }
+}
+// ---- Escape the Carnival (tickets, an original creepy clown, cages + levers) ----------
+const carn = TEST_ROOM ? null : new Carnival(carnWorld, {
+  hud, sound, scene, pulse: (i, s, ms) => pulse(i, s, ms),
+  earn: (n, why) => earnCoins(n, why),
+  teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); },
+  goHub: () => goHub(),
+  send: (m) => { if (mpOn()) net.send(m); },
+  myId: () => net.id || 'me',
+  players: () => (mpOn() ? [...remotes.values()].filter((r) => r.state === 'carn' && r.seen).map((r) => ({ id: r.id, head: r.head, yaw: r.yaw })) : []),
+  setLook: (l) => setPlayerLook(l),
+  setBoxes: (b) => { loco.boxes = b; },
+  makeSurvivor: (ci) => makeSurvivor(ci, SIZE.survivor),
+  caughtFx: () => { sound.growl(); pulseBoth(1, 700); deathFx.material.color.setHex(0x8a0000); deathFade = 0.9; },
+  colorOf: (id) => (id === (net.id || 'me') ? myColor : remotes.get(id)?.color),
+  // The clown's knife: the body is cut apart where they were caught and stays there
+  // (blood, guts, a pool) until the next round.
+  cutUp: (at, yaw, color, mine) => {
+    if (!gore) return;
+    const body = makeSurvivor(color ?? 0, SIZE.survivor);
+    body.addTo(scene);
+    body.update(0.016, at, _V(Math.sin(yaw), 0, Math.cos(yaw)), 0, 'walk');
+    const piece = gore.tear(body, Math.random() < 0.5 ? 'head' : 'lower');
+    gore.drop(piece, _V((Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2), 0.1);
+    gore.drop(body.root, _V(-Math.sin(yaw) * 0.8, 0.4, -Math.cos(yaw) * 0.8), 0.02);
+    const chest = at.clone().setY(at.y + 1.0);
+    for (let k = 0; k < 3; k++) setTimeout(() => gore.splash(chest, 45, 2.6, _V(-Math.sin(yaw + (k - 1) * 0.6), 0.3, -Math.cos(yaw + (k - 1) * 0.6)), 0.6), k * 130);   // three slashes
+    gore.pool(at.clone().add(_V(Math.random() - 0.5, 0, Math.random() - 0.5)), 0.6, 4);
+    if (mine) { gore.splash(loco.rig.clone().add(headLocal), 60, 1.8, null); }
+  },
+  clearGore: () => gore?.clear(),
+  onEvent: (ev) => { if (ev === 'win') addWin('carn'); },
+});
+net.on('cv', (m) => carn?.onMessage(m));
+let carnSaved = null;
+function goCarn() {
+  clearAI();
+  vents?.leave(0);
+  if (survival?.active) survival.leave();
+  if (forest?.active) forest.leave();
+  leaveHotel();
+  leaveLab();     // (also leaves every other mode)
+  showSurvivalPlaces(false);
+  gameState = 'carn';
+  sound.stopSiren();
+  scrolls.clear();
+  useMap(null);
+  loco.boxes = carnWorld.colliders;
+  showPlace(null);
+  if (!carnSaved) carnSaved = { near: scene.fog.near, ffar: scene.fog.far, color: scene.fog.color.getHex() };
+  setFog(6, 40); scene.fog.color.setHex(0x1a0c26); scene.background.copy(scene.fog.color);
+  carn.enter();
+}
+function leaveCarn() {
+  if (!carn?.active) return;
+  carn.leave();
+  setPlayerLook('survivor');
+  if (carnSaved) { setFog(carnSaved.near, carnSaved.ffar); scene.fog.color.setHex(carnSaved.color); scene.background.copy(scene.fog.color); carnSaved = null; }
 }
 // Another player's gun in their right hand (the hotel seeker, or a paintball gun).
 function updateRemoteGun(remote, on) {
@@ -2561,6 +2623,7 @@ function frame(time) {
     if (portal?.id === 'elev') { pulseBoth(0.5, 100); sound.chime(); goElev(); }
     if (portal?.id === 'grav') { pulseBoth(0.5, 100); sound.chime(); goGrav(); }
     if (portal?.id === 'pb') { pulseBoth(0.5, 100); sound.chime(); goPb(); }
+    if (portal?.id === 'carn') { pulseBoth(0.5, 100); sound.chime(); goCarn(); }
     // The blast door rumbles open when you come close; walk in to go.
     if (hub.nearBlastDoor(headWorld) && !hub.blastDoor.isOpen) { hub.blastDoor.open(); sound.growl(); pulseBoth(0.4, 600); }
     if (hub.inBlastDoorway(headWorld)) { pulseBoth(0.5, 100); goSurvival(); }
@@ -2668,6 +2731,12 @@ function frame(time) {
   // Paintball Wars.
   if (gameState === 'pb') {
     const out = pb.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i), trigger: pressed(i, BTN.trigger) } : null)) });
+    if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
+  }
+  // Escape the Carnival.
+  if (gameState === 'carn') {
+    const out = carn.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i) } : null)) });
+    gore.update(dt);
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
   // Monster vs Monster.
@@ -2922,6 +2991,7 @@ function frame(time) {
     scene.background.copy(scene.fog.color);
   }
   if (gameState === 'pb') { scene.fog.color.setHex(0x9aa4ac); setFog(30, 95); scene.background.copy(scene.fog.color); }   // an overcast afternoon
+  if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(6, 40); scene.background.copy(scene.fog.color); }   // a purple foggy night
   hub?.tick(t);
   renderer.render(scene, camera);
 }
@@ -2960,4 +3030,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };

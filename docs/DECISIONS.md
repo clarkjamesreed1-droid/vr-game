@@ -276,3 +276,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Hits: you decide your own hit (ask the leader), the leader decides hits on AI. Leader validates (play phase, different teams, not in the 2 s safe time).
 - Leader handover: when a player with a smaller id joins, the old leader keeps sending the round for up to 2 s and the new leader adopts it while it is still "joining" (so the round isn't reset).
 - The world's own fog update runs every frame (`world.tick`), so the paintball sky colour is set again after it, like the hotel.
+
+## Build 69
+- Escape the Carnival (`src/carnival.js`) at CARN_ORIGIN (-800, 0, 0), same arena size as MvM so the AI reuses its walking grid. Network type `cv` (field `f` is still off-limits).
+- Hub: first portal on the FRONT wall of the game modes room (`wall: 'front'`, x -5.5); `portalAt` checks a 0.6 m band on each side of the wall so the hall behind it doesn't trigger it.
+- Rules: 8 of 12 golden tickets open the gate; once it opens the round ends in 60 s. A human on the purple pad during warmup replaces the AI clown. The gate stays closed for the clown (a clown-only collider swap through `setBoxes`).
+- Caught = the clown's knife: the leader records the kill spot (`kx/kz`) and killer (`kb`) on the roster with a kill counter (`kn`); every client spots the free -> cage change and cuts a survivor body apart there with the existing gore (`gore.tear`), which stays until the next warmup. The victim then wakes up in the emptiest cage; any free survivor pulls that cage's lever to free everyone in it.
+- The clown is an original design (white face, diamond-painted eyes, toothy grin, green tufts, harlequin suit, red shoes). It rides a too-small tricycle whenever it moves faster than 3 m/s (chasing), with a bell you hear within 16 m. A human clown sees a knife in their right hand; other players see the clown model in place of that player's body.
+- Paintball scope fix: the scope used to drop out (and the lens went black) on any tiny wobble. Now it's sticky (it lets go only once your eye is well away for 0.4 s), and when the gun is near your face it keeps refreshing the picture 1 frame in 6, so the lens is never black.
