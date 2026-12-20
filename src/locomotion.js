@@ -36,6 +36,8 @@ export const DEFAULTS = {
   maxFallSpeed: 20,        // m/s
   groundFriction: 8,       // how fast body sliding stops when resting on floor
   respawnBelowY: -20,
+  airDrag: 0,              // zero gravity (build 65): drifting slows down this fast...
+  minDrift: 0,             // ...but never below this speed (m/s)
   gripNormalY: -2,         // surfaces facing up more than this grip; the rest are slippery (-2: every surface grips, walls too)
 };
 
@@ -161,6 +163,10 @@ export class Locomotion {
     //    (hands on walls don't hold you).
     if (!wasGrip) {
       this.velocity.y = Math.max(this.velocity.y - c.gravity * dt, -c.maxFallSpeed);
+      if (c.airDrag > 0) {
+        const sp = this.velocity.length();
+        if (sp > c.minDrift) this.velocity.setLength(Math.max(c.minDrift, sp * Math.exp(-c.airDrag * dt)));
+      }
       if (this.grounded) {
         const f = Math.exp(-c.groundFriction * dt);
         this.velocity.x *= f;
