@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [81, 'It sees you', 'Be the Monster themes: IT SEES YOU (stand still and the monster cannot see you) and NORMAL LIGHTING.'],
   [80, 'Capture the flag', 'Paintball is CAPTURE THE FLAG on a green village map with castles and a waterfall. Arms no longer cross.'],
   [79, 'Portal floor 2', 'The game modes room has a FLOOR 2 with 4 portals (stairs on the left wall). Grandma and the Shade walk now.'],
   [78, 'Grandmas 3 floors', "Grandma's house has an UPSTAIRS and a BASEMENT. Stairs at the back of the hall. Find 12 keys on 3 floors."],

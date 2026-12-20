@@ -344,3 +344,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - **AI**: the first bot on each team (by id) guards with the old cover-to-cover play; the rest go for the enemy flag, a carrier heads home, and anyone whose flag is taken chases it. Bots with a flag job shoot while they walk instead of stopping.
 - **Crossed arms.** The survivor body faces +z, so its left is +x, but arm `side` -1 (the left hand) sat at x = -0.235: every player's arms crossed in front of them. Moved the survivor's shoulders/stumps/idle hands to the right side; for the monster bodies (claws, so no handedness) each arm now follows the hand on its own side.
 
+## Build 81
+
+- **Two theme posters** (`sees`, `lit`) added to the vote; both count as survival rounds (`round.js` treats anything but `locate` as survive). The Labyrinth forces `locate`, so `mapRules` keeps the voted theme in `theme.extra` and `themeOn(id)` checks both.
+- **IT SEES YOU** is local only (no new messages): on the monster's own machine, a survivor (remote player or AI) whose speed is under `STILL_SPEED` (0.6 m/s, the hide & seek number) for 0.35 s is hidden, with their name tag and lights-out marker. Speed is body movement, so looking around and moving your hands is safe. Touching still kills if the monster bumps into you.
+- **NORMAL LIGHTING**: `map.setBright(true)` turns off the flicker, raises the lights, and fades the distance to a light haze (the map's light colour x 0.32) instead of near-black; fog 30-110 m instead of 3-16 m; no lights-out and no ghost flicker darkness.
+

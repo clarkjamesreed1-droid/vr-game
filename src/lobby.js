@@ -180,6 +180,20 @@ const ICONS = {
   },
   one(g, cx, cy) { paleFace(g, cx, cy, 1.3); },
   two(g, cx, cy) { paleFace(g, cx - 75, cy, 0.85); paleFace(g, cx + 75, cy, 0.85); },
+  eye(g, cx, cy) {
+    // A big staring eye with motion lines beside it: it sees you when you move.
+    g.fillStyle = '#f0ece0'; g.beginPath(); g.ellipse(cx, cy, 95, 55, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b01010'; g.beginPath(); g.arc(cx, cy, 42, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#000000'; g.beginPath(); g.ellipse(cx, cy, 10, 36, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#2a1a08'; g.lineWidth = 8; g.beginPath(); g.ellipse(cx, cy, 95, 55, 0, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#ffd040'; g.lineWidth = 7;
+    for (const dy of [-30, 0, 30]) { g.beginPath(); g.moveTo(cx - 150, cy + dy + 70); g.lineTo(cx - 115, cy + dy + 70); g.stroke(); }
+  },
+  sun(g, cx, cy) {
+    g.fillStyle = '#ffd040'; g.beginPath(); g.arc(cx, cy, 50, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffb020'; g.lineWidth = 10;
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.beginPath(); g.moveTo(cx + Math.cos(a) * 65, cy + Math.sin(a) * 65); g.lineTo(cx + Math.cos(a) * 95, cy + Math.sin(a) * 95); g.stroke(); }
+  },
   survival(g, cx, cy) {
     g.strokeStyle = '#2a1a08'; g.lineWidth = 10;
     g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.stroke();

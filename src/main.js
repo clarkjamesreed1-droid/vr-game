@@ -72,7 +72,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Capture the flag - build 80';
+export const BUILD = 'It sees you - build 81';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -127,7 +127,17 @@ const monsterSize = () => inRoundMap().monsterSize || SIZE.monster;
 const monsterLookFor = (skin) => inRoundMap().monsterLook || skin || 'pale';
 function mapRules(setup) {
   const def = MAPS[setup.map?.id];
-  return def?.keys ? { ...setup, theme: { id: 'locate', label: 'FIND THE KEYS', icon: 'scroll' } } : setup;
+  return def?.keys ? { ...setup, theme: { id: 'locate', label: 'FIND THE KEYS', icon: 'scroll', extra: setup.theme?.id } } : setup;
+}
+// Build 81 themes (also kept on the Labyrinth, where the theme becomes "find the keys").
+const themeOn = (id) => gameState === 'round' && (round.theme === id || roundSetup?.theme?.extra === id);
+const litRound = () => themeOn('lit');                        // NORMAL LIGHTING
+const seesRound = () => themeOn('sees');                      // IT SEES YOU
+// IT SEES YOU: is this survivor hidden from the monster (standing still)?
+// A short grace keeps them from flickering in and out.
+function stillHidden(o, speed, dt) {
+  if (speed > STILL_SPEED) o.seenT = 0.35; else o.seenT = Math.max(0, (o.seenT || 0) - dt);
+  return o.seenT <= 0;
 }
 function useMap(id) {
   if (id) { world = worlds[id] || worlds.backrooms1; grid = grids[id] || grids.backrooms1; }
@@ -1018,6 +1028,8 @@ function updateRemote(remote, dt) {
   if (remote.ghost) ghostShimmer(remote.model, performance.now() / 1000, remote.color);
   else dressModel(remote.model, remote.ac);
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
+  // IT SEES YOU: as the monster, a survivor standing still is invisible to you (and so is their name tag).
+  if (seesRound() && role === 'monster' && remote.look !== 'monster' && !remote.dead && stillHidden(remote, remote.speed || 0, dt)) { remote.model.root.visible = false; if (remote.tag) remote.tag.visible = false; }
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
   remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * (remote.model.size || SIZE.monster) : 0) + (remote.model.size > SIZE.monster ? 0.4 : 0) : 0.35;
   if (remote.ac?.creator) remote.tag.position.y += remote.look === 'monster' ? 0.8 : 0.5;   // name tag above the CREATOR cone
@@ -1985,6 +1997,8 @@ function startRound(setup, mp = null, local = false) {
   if (hideMode && grid) decoys = placeDecoys(scene, grid, setup.seed ?? Math.floor(Math.random() * 1e9));
   gameState = 'round';
   setFog(3, 16);
+  for (const w of Object.values(worlds)) w.setBright?.(false);
+  if (litRound()) { setFog(30, 110); world.setBright?.(true); }   // NORMAL LIGHTING: see right down the halls
   world.setMode('normal');
   sound.stopSiren();
   releaseIn = MONSTER_RELEASE_DELAY;
@@ -2001,13 +2015,13 @@ function startRound(setup, mp = null, local = false) {
       loco.setSpawn(randomSpawn());
       const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : round.theme === 'hide' ? 'HIDE! A/X turns you into a prop' : 'Survive for 2:30';
       if (infection) hud.announce(['INFECTION!', `${names(monsterIds)} is infected`, 'One touch and you turn into a monster', `Last humans standing win ${INFECT_COINS} coins`], 6, '#8aff60');
-      else hud.announce(['YOU ARE A SURVIVOR', goal, `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
+      else hud.announce(['YOU ARE A SURVIVOR', goal, seesRound() ? "IT SEES YOU: freeze and it can't see you" : `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
     } else {
       const k = monsterIds.indexOf(net.id);
       loco.setSpawn(world.monsterSpawn.clone().add(DROP).add(new THREE.Vector3(k * 1.2, 0, 0)));
       frozenAt = loco.rig.clone();
       if (infection) hud.announce(['YOU ARE PATIENT ZERO', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to infect`, 'Just TOUCH them with a hand'], 6, '#8aff60');
-      else hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, 'Grab them, then rip them apart'], 6, '#ff5040');
+      else hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, seesRound() ? 'IT SEES YOU: you only see them when they MOVE' : 'Grab them, then rip them apart'], 6, '#ff5040');
     }
     return;
   }
@@ -2028,7 +2042,7 @@ function startRound(setup, mp = null, local = false) {
     if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots, round.needed), world.def.keys ? 'key' : 'scroll');
     else scrolls.clear();
     const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : round.theme === 'hide' ? 'HIDE! A/X turns you into a prop' : 'Survive for 2:30';
-    hud.announce(['YOU ARE A SURVIVOR', goal, 'DO NOT let the monster touch you'], 5, '#f2e6b0');
+    hud.announce(['YOU ARE A SURVIVOR', goal, seesRound() ? 'IT SEES YOU: stand still and it loses you' : 'DO NOT let the monster touch you'], 5, '#f2e6b0');
   } else {
     // You are the monster: start at the monster spawn, held until released.
     loco.setSpawn(world.monsterSpawn.clone().add(DROP));
@@ -2039,7 +2053,7 @@ function startRound(setup, mp = null, local = false) {
     // The AI can't climb, so its scrolls are on the floor.
     if (round.theme === 'locate') scrolls.spawn(pickScrollSpots(world.scrollSpots.filter((sp) => !sp.high), round.needed), world.def.keys ? 'key' : 'scroll');
     else scrolls.clear();
-    hud.announce(['YOU ARE THE MONSTER', 'Grab the survivor (trigger), pull off', 'its head or rip it in half with your other hand'], 6, '#ff5040');
+    hud.announce(seesRound() ? ['YOU ARE THE MONSTER', 'IT SEES YOU: the survivor is invisible', 'when it stands still. Watch for movement'] : ['YOU ARE THE MONSTER', 'Grab the survivor (trigger), pull off', 'its head or rip it in half with your other hand'], 6, '#ff5040');
   }
 }
 const COUNTDOWN_PLUS_RELEASE = () => Math.ceil(round.countdown + releaseIn);
@@ -2191,6 +2205,15 @@ net.on('reveal', (m) => {
 // An AI monster can't tell a still prop from a real one: it wanders between
 // the props until you move (or it bumps right into you).
 function aiTarget(m, headWorld, dt) {
+  // IT SEES YOU: it goes where it last saw you move, then wanders until you move again.
+  if (seesRound()) {
+    if (mySpeed > STILL_SPEED) { m.lastSeen = headWorld.clone(); m.wanderTo = null; return headWorld; }
+    if (m.lastSeen && Math.hypot(m.ai.pos.x - m.lastSeen.x, m.ai.pos.z - m.lastSeen.z) > 0.8) return m.lastSeen;
+    m.lastSeen = null;
+    m.wanderT = (m.wanderT || 0) - dt;
+    if (!m.wanderTo || m.wanderT < 0 || Math.hypot(m.ai.pos.x - m.wanderTo.x, m.ai.pos.z - m.wanderTo.z) < 1) { m.wanderTo = randomSpawn(); m.wanderT = 7; }
+    return m.wanderTo;
+  }
   if (!hideMode || disguise < 0 || mySpeed > STILL_SPEED) { m.wanderTo = null; return headWorld; }
   m.wanderT = (m.wanderT || 0) - dt;
   if (!m.wanderTo || m.wanderT < 0 || Math.hypot(m.ai.pos.x - m.wanderTo.x, m.ai.pos.z - m.wanderTo.z) < 1) {
@@ -2589,7 +2612,7 @@ const _mk = new THREE.Vector3();
 let blackoutNow = false;
 function updateBlackout(t, live) {
   const elapsed = ROUND_SECONDS - round.timeLeft;
-  const dark = gameState === 'round' && live && elapsed >= BLACKOUT_EVERY && (elapsed % BLACKOUT_EVERY) < BLACKOUT_LEN;
+  const dark = gameState === 'round' && live && !litRound() && elapsed >= BLACKOUT_EVERY && (elapsed % BLACKOUT_EVERY) < BLACKOUT_LEN;
   // The Watcher (level 3) is immune to lights out: the lights stay on for you.
   const immune = role === 'monster' && mySkin().seeDark;
   if (dark !== blackoutNow) {
@@ -2608,8 +2631,8 @@ function updateBlackout(t, live) {
       for (const m of monsters) targets.push(_mk.copy(m.ai.pos).setY(m.ai.pos.y + 1.0 * m.model.size).clone());
       for (const r of remotes.values()) if (r.model && r.look === 'monster' && !r.dead && !r.iv) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
     } else {
-      if (bot) targets.push(bot.model.worldPoint('head').add(new THREE.Vector3(0, 0.25, 0)));
-      for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out && !(r.disguise >= 0)) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
+      if (bot && bot.model.root?.visible !== false) targets.push(bot.model.worldPoint('head').add(new THREE.Vector3(0, 0.25, 0)));
+      for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out && !(r.disguise >= 0) && r.model.root.visible) targets.push(r.shownHead.clone().setY(r.shownHead.y + 0.3));
     }
   }
   const list = role === 'survivor' ? markers.monster : markers.survivor;
@@ -3020,6 +3043,7 @@ function frame(time) {
     if (bot) {
       let busy = false;
       if (bot.stun > 0) { bot.stun -= dt; bot.ai.moving = 0; }
+      else if (live && !bot.held && seesRound() && role === 'monster' && (() => { const d = Math.hypot(bot.ai.pos.x - headWorld.x, bot.ai.pos.z - headWorld.z); return d < 7 && d > 2.2; })()) bot.ai.moving = 0;   // IT SEES YOU: it freezes when you come near (and runs if you get too close)
       else if (live && !bot.held) {
         const r = bot.ai.update(dt, {
           monster: shadowT > 0 ? shadowFrom : headWorld, scrolls: scrolls.available(), alarm: round.state === 'escape',
@@ -3030,6 +3054,8 @@ function frame(time) {
         if (round.state === 'escape' && world.gate.isOpen && Math.hypot(bot.ai.pos.x - world.gate.pos.x, bot.ai.pos.z - world.gate.pos.z) < 0.9) handleEvents(round.escaped());
       } else bot.ai.moving = 0;
       bot?.model.update(dt, bot.ai.pos, bot.ai.heading, bot.ai.moving, bot.held ? 'held' : busy ? 'collect' : 'walk');
+      // IT SEES YOU: you (the monster) can't see it while it stands still (unless you're holding it)
+      if (bot?.model.root) bot.model.root.visible = !(seesRound() && role === 'monster' && !bot.held && stillHidden(bot, bot.ai.moving || 0, dt));
     }
     if (role === 'monster') updateGrab(dt, loose, headWorld);
     // Frozen by a scream: let go after a moment.
@@ -3120,7 +3146,7 @@ function frame(time) {
   if (!updateScare(dt)) deathFx.material.opacity = deathFade * 0.85;
   {
     const immune = role === 'monster' && mySkin().seeDark; // the Watcher sees in the dark
-    const fd = gameState === 'round' && !immune ? flickerDark(t - flickerAt) * (myDead ? 0.5 : 0.97) : 0;
+    const fd = gameState === 'round' && !immune && !litRound() ? flickerDark(t - flickerAt) * (myDead ? 0.5 : 0.97) : 0;
     flickFx.visible = fd > 0; flickFx.material.opacity = fd;
   }
   updateBlur(dt, t);
