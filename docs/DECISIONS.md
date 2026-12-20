@@ -262,3 +262,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Coins from the rain are local per player (each grabs their own), so nothing has to sync.
 - Tiny = size x 0.4 through `setPlayerLook`; sent in the pose as `tn` so others see you small.
 - MvM and Gravity Tag wins are now counted in localStorage (`hush.wins.<mode>`) for the trophies.
+
+## Build 67
+- Update board: data lives in `src/updates.js` (`UPDATES`, newest first). Builds 1-12 are one entry (they predate the README log). 5 per page, poke arrows (hand within 0.2 m), local to each player (nothing synced).
+- `tests/updates.test.mjs` fails if the newest entry doesn't match `BUILD` in main.js, so every future build must add a line.
+- Paintball moved to build 68, carnival to 69.

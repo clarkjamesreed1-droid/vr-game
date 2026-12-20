@@ -37,6 +37,7 @@ import { makeHotelProp } from './hotel/hotelprops.js';
 import { buildLab, Lab } from './lab.js';
 import { buildMvm, Mvm } from './mvm.js';
 import { buildGravTag, GravTag, DRIFT } from './gravtag.js';
+import { buildUpdateBoard } from './updates.js';
 import { buildDevRoom } from './devroom.js';
 import { buildElevator, Elevator, decorateHubDoor } from './elevator.js';
 import { makeShotgunModel } from './survival/shotgun.js';
@@ -66,7 +67,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Secret room - build 66';
+export const BUILD = 'Update board - build 67';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -188,6 +189,7 @@ const monsterRooms = TEST_ROOM ? [] : [
 const zip = hub && !TEST_ROOM ? buildZipline(hub.group, HUB_ORIGIN, { top: new THREE.Vector3(14.3, 5.5, 3.2), bottom: new THREE.Vector3(1.0, 2.5, 11.2), sound, pulse: (i, s, ms) => pulse(i, s, ms) }) : null;
 // ITEM SHOP off the factory hall: accessories bought with coins.
 // The secret developer room behind the hall's front wall (build 66).
+const updateBoard = hub && !TEST_ROOM ? buildUpdateBoard(hub.group, HUB_ORIGIN) : null;
 const devRoom = hub && !TEST_ROOM ? buildDevRoom(hub.group, HUB_ORIGIN, hub.colliders, { wallMat: hub.wallMat }) : null;
 const shop = hub && !TEST_ROOM ? buildShop(hub.group, HUB_ORIGIN, hub.colliders, SHOP_ROOM, { makeModel: (c, sz) => makeSurvivor(c, sz) }) : null;
 shop?.refresh();
@@ -2547,6 +2549,7 @@ function frame(time) {
     updateHazards(dt, t, headWorld);
     updateOrgans(dt, !hubDeath);
     updateDevRoom(dt, t, headWorld);
+    if (updateBoard?.update([0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)))) { sound.beep(880, 0.05, 0.08); pulseBoth(0.3, 40); }
     gore?.update(dt);
   }
 
@@ -2903,4 +2906,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, devRoom, devButton, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
+window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; } };
