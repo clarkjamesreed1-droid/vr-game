@@ -1006,11 +1006,21 @@ export class Carnival {
       b.goal = goal;
       if (!goal || st.ro[id].st !== 'free') { b.mv = false; continue; }
       // close to the goal: walk straight at it (hidden tickets sit in tight spots the grid calls closed)
-      const np = Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 1.5 ? goal.clone().setY(0) : nextPoint(this.nav, b.pos, goal);
+      const np = Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 1.5 && this.clearTo(b.pos, goal) ? goal.clone().setY(0) : nextPoint(this.nav, b.pos, goal);
       const nx = stepToward(b.pos, np, speed, dt);
       if (nx.distanceTo(b.pos) > 1e-4) b.yaw = Math.atan2(nx.x - b.pos.x, nx.z - b.pos.z);
       b.mv = nx.distanceTo(b.pos) > 1e-4; b.speed = speed; b.pos.copy(nx);
     }
+  }
+
+  // Nothing tall (a wall, a wardrobe, a tree) between a bot and a point? (so they never walk through walls)
+  clearTo(a, b) {
+    const O = this.w.O;
+    for (let k = 1; k < 8; k++) {
+      const f = k / 8, x = O.x + a.x + (b.x - a.x) * f, z = O.z + a.z + (b.z - a.z) * f;
+      for (const c of this.w.colliders) if (c.max.y - O.y > 1.0 && c.min.y - O.y < 1.6 && x > c.min.x - 0.05 && x < c.max.x + 0.05 && z > c.min.z - 0.05 && z < c.max.z + 0.05) return false;
+    }
+    return true;
   }
 
   // Bots: the leader moves them; everyone else follows the snapshot.

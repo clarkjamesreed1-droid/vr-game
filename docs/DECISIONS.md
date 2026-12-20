@@ -315,3 +315,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 75
 - Tickets: `HIDE_SPOTS` is generated from the map (a spot just past each stall/tent/hay/bin, dead tree, every third pine, and beside the bodies), ≥0.5 m from anything solid and next to an open AI-grid cell. The level gets `hide: TICKET_SHOW (20)`; the engine's `st.it` is filled by `pickHidden` at round start, so the leader's snapshot already syncs which spots are live. Tickets are Lambert (dim), flat on the ground, no beam, no spin. Bots walk straight to a goal within 1.5 m because a hidden spot's own grid cell is often 'closed'.
 - Pines: `PINES` is seeded (same trees for everyone), 12 groves plus singles near the fence, kept clear of the start/gate/portal, the cages, the carousel and the big top. Merged geometry, one solid trunk box each. A test floods the AI grid from the start and checks every hiding spot is reachable.
+
+## Build 76
+- Grandma's keys use the same hidden-pool system as the carnival: `HIDE_KEYS` (≈68: table tops first, then the floor beside each piece of furniture, then along the walls), `hide: G_SHOW (16)`. Every spot needs an open AI-grid cell within reach with a clear straight line (`clearLine` against walls and tall furniture).
+- Engine: bots walk straight at a goal within 1.5 m only when `clearTo` finds nothing tall in between, so they never ghost through a wall to a key on the other side.
+- Bug fix: Grandma's BACK TO HUB trigger had no west limit, so the living room behind that wall (same z) sent players to the hub. It now only counts the 0.7 m in front of the arch.

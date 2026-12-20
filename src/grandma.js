@@ -74,6 +74,40 @@ export const KEY_SPOTS = [
   [10, 2], [17, 3],                         // bedroom
   [6, 7], [16, 7.5],                        // grandma's room
 ];
+// Build 76: keys are HIDDEN. A pool of spots beside (and on top of) the furniture and
+// tucked in along the walls; each round only G_SHOW of them get a key, picked at random.
+// [x, z, y]. Keys lie on the floor (or on a table top), no beam, no glint.
+export const G_SHOW = 16;
+const SOLID = [...WALLS, ...FURN.map(([x0, z0, x1, z1]) => [x0, z0, x1, z1]),
+  ...PANTRY.map((c) => [c.x - 1.1, c.z - 1.1, c.x + 1.1, c.z + 1.1]), ...PANTRY.map((c) => [c.lever.x - 0.15, c.lever.z - 0.1, c.lever.x + 0.15, c.lever.z + 0.1])];
+const TALL = [...WALLS, ...FURN.filter((f) => f[4] > 1.0).map(([x0, z0, x1, z1]) => [x0, z0, x1, z1])];
+const inBox = (x, z, r, list) => list.some(([x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r);
+// The AI's 1 m grid cell is open when nothing sits within 0.8 m of its centre.
+const navOpen = (cx, cz) => !inBox(cx, cz, 0.8, SOLID);
+export const clearLine = (ax, az, bx, bz, list = TALL) => { for (let k = 1; k < 10; k++) { const f = k / 10; if (inBox(ax + (bx - ax) * f, az + (bz - az) * f, 0.05, list)) return false; } return true; };
+export const HIDE_KEYS = (() => {
+  const out = [], near = (x, z) => out.some(([a, b]) => Math.hypot(a - x, b - z) < 1.6);
+  // somewhere the AI can step to and walk straight over to the spot from
+  const reachable = (x, z, rr = 1.3) => { for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++) for (let j = Math.floor(z) - 1; j <= Math.floor(z) + 1; j++) { const cx = i + 0.5, cz = j + 0.5; if (Math.hypot(cx - x, cz - z) < rr && navOpen(cx, cz) && clearLine(cx, cz, x, z)) return true; } return false; };
+  const okSpot = (x, z, walkTo = true) => x > HX0 + 0.4 && x < HX1 - 0.4 && z > HZ0 + 0.4 && z < HZ1 - 0.4 && !(Math.abs(x) < HALL && z < -8) && !near(x, z) && (!walkTo || reachable(x, z));
+  const floor = (x, z) => { if (okSpot(x, z) && !inBox(x, z, 0.35, SOLID)) { out.push([+x.toFixed(2), +z.toFixed(2), 0.02]); return true; } return false; };
+  // 2) on top of low tables, beds, counters, crates, chairs and cabinets, near an edge you can stand at
+  FURN.forEach(([x0, z0, x1, z1, h, kind]) => {
+    if (h > 1.2 || kind === 'sofa') return;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, e = Math.min(0.25, (x1 - x0) / 2, (z1 - z0) / 2);
+    for (const [x, z, sx, sz] of [[cx, z0 + e, cx, z0 - 0.35], [cx, z1 - e, cx, z1 + 0.35], [x0 + e, cz, x0 - 0.35, cz], [x1 - e, cz, x1 + 0.35, cz]]) {
+      if (sx > HX0 + 0.4 && sx < HX1 - 0.4 && sz > HZ0 + 0.4 && sz < HZ1 - 0.4 && !inBox(sx, sz, 0.3, SOLID) && okSpot(x, z, false) && reachable(x, z, 1.45)) { out.push([+x.toFixed(2), +z.toFixed(2), +(h + 0.02).toFixed(2)]); break; }
+    }
+  });
+  // 1) on the floor right beside each piece of furniture (the far side first: behind it)
+  FURN.forEach(([x0, z0, x1, z1]) => {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, g = 0.45;
+    for (const [x, z] of [[cx, z1 + g], [x1 + g, cz], [cx, z0 - g], [x0 - g, cz], [x0 + 0.3, z1 + g], [x1 - 0.3, z0 - g]]) if (floor(x, z)) break;
+  });
+  // 3) tucked into corners and along the walls
+  for (let x = HX0 + 0.5; x < HX1; x += 1) for (let z = HZ0 + 0.5; z < HZ1; z += 1) if (inBox(x, z, 0.6, WALLS) && !inBox(x, z, 0.4, WALLS)) floor(x, z);
+  return out;
+})();
 export const G_SPEED = { s: 2.5, c: 3.4, lunge: 4.4 };
 
 // ---- Drawing helpers ------------------------------------------------------------------
@@ -338,16 +372,14 @@ export function buildGrandmaHouse(scene) {
 
   for (const [mat, geos] of pending) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
 
-  // the keys: old brass keys that float and glint, with a faint beam
-  const keyM = new THREE.MeshLambertMaterial({ color: 0xd0a030, emissive: 0x5a3a08 });
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.06, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-  const tickets = KEY_SPOTS.map(([x, z]) => {
-    const g = new THREE.Group(); g.position.set(x, 1.0, z); group.add(g);
-    const k = new THREE.Group(); g.add(k);
+  // the keys: old brass keys, hidden (build 76): lying on the floor or a table top, dull, no beam
+  const keyM = new THREE.MeshLambertMaterial({ color: 0x9a7a30, emissive: 0x1a1004 });
+  const tickets = HIDE_KEYS.map(([x, z, y], i) => {
+    const g = new THREE.Group(); g.position.set(x, y + 0.015, z); group.add(g);
+    const k = new THREE.Group(); k.rotation.set(-Math.PI / 2, 0, (i * 1.9) % 6.28); g.add(k);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.015, 6, 14), keyM); ring.position.y = 0.1; k.add(ring);
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.02), keyM); shaft.position.y = -0.04; k.add(shaft);
-    for (const y of [-0.1, -0.06]) { const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.02), keyM); tooth.position.set(0.025, y, 0); k.add(tooth); }
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.15, 2.2, 8, 1, true), beamMat); beam.position.y = 1.0; g.add(beam);
+    for (const yy of [-0.1, -0.06]) { const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.02), keyM); tooth.position.set(0.025, yy, 0); k.add(tooth); }
     return g;
   });
   // signs: over the front door (inside) and on grandma's door
@@ -362,13 +394,12 @@ export function buildGrandmaHouse(scene) {
   let open = 0;
   return {
     O, W, group, colliders, gateBox, tickets, signs, levers, lights,
-    atHub(lh) { return Math.abs(lh.z - HUB_ARCH.z) < 0.9 && lh.x < HUB_ARCH.x + 0.45; },
+    atHub(lh) { return Math.abs(lh.z - HUB_ARCH.z) < 0.9 && lh.x < HUB_ARCH.x + 0.45 && lh.x > HUB_ARCH.x - 0.25; },   // build 76: hallway side only (the living room is behind this wall)
     pad: { visible: false, material: {} }, padSign: { m: { visible: false } },
     setGate(o) { this.gateTarget = o ? 1 : 0; },
     tick(t, dt) {
       open += ((this.gateTarget || 0) - open) * Math.min(1, dt * 1.5);
       frontDoor.rotation.y = -open * 1.6;
-      for (const tk of tickets) { tk.children[0].rotation.y = t * 1.5; tk.children[0].position.y = Math.sin(t * 2) * 0.06; }
       hubArch.tick(t);
       lights[4].intensity = Math.random() < 0.06 ? 0.4 : 5;      // the hallway lamp flickers
       lights[7].intensity = 3 + Math.sin(t * 1.3) * 1.5;         // grandma's red lamp breathes
@@ -390,13 +421,13 @@ function grannySign(sg, si, st, clock, Lv) {
 export const GRANDMA_LEVEL = {
   id: 'granny', net: 'gm',
   b: { x0: HX0, x1: HX1, z0: HZ0, z1: HZ1 }, nav: GRANNY_NAV,
-  spots: KEY_SPOTS, need: G_NEED, playTime: 300, gateTime: 60,
+  spots: HIDE_KEYS, hide: G_SHOW, need: G_NEED, playTime: 300, gateTime: 60,
   gate: FRONT_DOOR, outArea: YARD, start: G_START, home: G_HOME, cages: PANTRY,
   speed: G_SPEED, chase: 14, human: false, pad: new THREE.Vector3(0, 0, -100), padR: 0,
   makeMonster: () => makeGrandma(1), bells: false,
   text: {
     title: "ESCAPE GRANDMA'S HOUSE", short: "GRANDMA'S", place: "grandma's house", items: 'keys', door: 'the FRONT DOOR',
-    monster: 'GRANDMA', lair: 'Grandma is in her room... for now', hint: 'Find the keys. Be quiet.',
+    monster: 'GRANDMA', lair: 'Grandma is in her room... for now', hint: 'The keys are hidden. Be quiet.',
     caught: ['GRANDMA CHOPPED YOU UP!', 'You wake up locked in the pantry...', 'A friend can pull the lever to free you'],
   },
   // A cackle: "heh heh heh".

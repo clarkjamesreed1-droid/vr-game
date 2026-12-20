@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [76, 'Hidden keys', "Grandma's keys hide on the floor by furniture, on tables and in corners. 16 random spots each round."],
   [75, 'Hidden tickets', 'Carnival tickets hide behind stalls, tents and trees, 20 random spots each round. Pine forests grow in the carnival.'],
   [74, 'Hub portals', 'Blue BACK TO HUB portals in the Carnival and Grandma\'s House. The Forest red door now works during the hunt too.'],
   [73, 'Portal fix', 'ESCAPE THE MONSTERS is now the purple portal LEFT of the blast door (the open door hid it). BE THE MONSTER is by the tunnel.'],

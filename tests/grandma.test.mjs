@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WALLS, FURN, KEY_SPOTS, PANTRY, G_START, G_HOME, G_NEED, HX0, HX1, HZ0, HZ1, FRONT_DOOR, GRANDMA_LEVEL } from '../src/grandma.js';
+import { WALLS, FURN, KEY_SPOTS, HIDE_KEYS, G_SHOW, clearLine, PANTRY, G_START, G_HOME, G_NEED, HX0, HX1, HZ0, HZ1, FRONT_DOOR, GRANDMA_LEVEL } from '../src/grandma.js';
 import { startSpot } from '../src/carnival.js';
 
 const R = 0.3;   // a body
@@ -55,4 +55,41 @@ test("the AI's walking grid can get from the start to every key, every lever, gr
   for (const c of PANTRY) assert.ok(steps(c.lever.x + 0.8, c.lever.z) < 1e8, 'the AI can reach a lever');
   assert.ok(steps(G_HOME.x, G_HOME.z) < 1e8, "grandma's room");
   assert.ok(steps(0, HZ0 + 1.5) < 1e8, 'the front door');
+});
+
+test('build 76: keys hide in random spots - floor spots are clear, table-top keys can be grabbed, the AI reaches them all', async () => {
+  const THREE = await import('../lib/three/three.module.js');
+  const { buildNav, fieldTo, cellOf } = await import('../src/mvm.js');
+  const { GRANNY_NAV } = await import('../src/grandma.js');
+  const { pickHidden } = await import('../src/carnival.js');
+  assert.equal(GRANDMA_LEVEL.spots, HIDE_KEYS);
+  assert.equal(GRANDMA_LEVEL.hide, G_SHOW);
+  assert.ok(HIDE_KEYS.length >= G_SHOW * 3, `plenty of hiding places (${HIDE_KEYS.length})`);
+  assert.ok(G_SHOW >= G_NEED + 4);
+  const reach = walkable();
+  for (const [x, z, y] of HIDE_KEYS) {
+    if (y < 0.1) { assert.ok(!hit(x, z, 0.35), `key ${x},${z} inside something`); assert.ok([[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([dx, dz]) => reach(x + dx, z + dz)), `key ${x},${z} can't be walked to`); }
+    else {
+      // on a table: you can stand close enough (pick-up reach 0.65 m) on open floor
+      let ok = false;
+      for (let a = 0; a < 6.28; a += 0.2) { const px = x + Math.cos(a) * 0.62, pz = z + Math.sin(a) * 0.62; if (!hit(px, pz) && reach(px, pz)) ok = true; }
+      assert.ok(ok, `table key ${x},${z} can be grabbed`);
+      assert.ok(y < 1.3, 'within reach');
+    }
+  }
+  // the AI: an open cell it can walk to, with a clear straight line to the key
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const nav = buildNav(blocks.map(([x0, z0, x1, z1]) => ({ min: V(x0, 0, z0), max: V(x1, 2, z1) })), V(0, 0, 0), GRANNY_NAV);
+  const [si, sj] = cellOf(G_START.x, G_START.z, GRANNY_NAV);
+  const f = fieldTo(nav, si, sj);
+  for (const [x, z] of HIDE_KEYS) {
+    let ok = false;
+    for (let i = 0; i < GRANNY_NAV.nx; i++) for (let j = 0; j < GRANNY_NAV.nz; j++) {
+      const cx = HX0 + i + 0.5, cz = HZ0 + j + 0.5;
+      if (Math.hypot(cx - x, cz - z) < 1.5 && f[i + j * GRANNY_NAV.nx] < 1e8 && clearLine(cx, cz, x, z)) ok = true;
+    }
+    assert.ok(ok, `the AI can get to the key at ${x},${z}`);
+  }
+  const on = pickHidden(HIDE_KEYS.length, G_SHOW);
+  assert.equal(on.reduce((a, b) => a + b, 0), G_SHOW);
 });
