@@ -10,7 +10,7 @@ export const MONSTER_ROOM = { at: new THREE.Vector3(-8.3, 0, MONSTER_DOOR_Z), ro
 const HALF = 8;       // room is 16 x 16 m (4x the floor of the first lobby)
 const HEIGHT = 4.5;
 const T = 0.3;        // wall thickness
-const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
+export const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
 const SLOT_X = [-2.4, -0.8, 0.8, 2.4];   // up to 4 posters (spread out to fit how many there are)
 
 function canvasTex(w, h, draw) {
@@ -129,6 +129,44 @@ const ICONS = {
     g.fillStyle = '#8a0000'; g.fillRect(-6, -80, 12, 30);
     g.fillStyle = '#3a2010'; g.fillRect(-7, 0, 14, 34); g.restore();
   },
+  forest(g, cx, cy) {
+    // Night sky, a moon, black pine trees and two glowing eyes between them.
+    g.fillStyle = '#0c1420'; g.fillRect(cx - 115, cy - 95, 230, 190);
+    g.fillStyle = '#e8e4c8'; g.beginPath(); g.arc(cx + 60, cy - 55, 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#04080a';
+    for (const [x, s] of [[-85, 1], [-35, 1.3], [30, 1.15], [85, 0.95]]) {
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(cx + x, cy - 70 * s + k * 35 * s); g.lineTo(cx + x - 30 * s, cy - 20 * s + k * 35 * s); g.lineTo(cx + x + 30 * s, cy - 20 * s + k * 35 * s); g.fill(); }
+      g.fillRect(cx + x - 5, cy + 60, 10, 35);
+    }
+    g.fillStyle = '#ff2a10'; g.fillRect(cx - 6, cy + 40, 6, 5); g.fillRect(cx + 6, cy + 40, 6, 5);
+  },
+  lab(g, cx, cy) {
+    // A cracked glass tank with a pale shape inside, and a green flask.
+    g.fillStyle = '#163a2a'; g.fillRect(cx - 90, cy - 90, 110, 180);
+    g.strokeStyle = '#8ac0a0'; g.lineWidth = 6; g.strokeRect(cx - 90, cy - 90, 110, 180);
+    g.fillStyle = '#d8d4c4'; g.beginPath(); g.ellipse(cx - 35, cy - 30, 22, 28, 0, 0, Math.PI * 2); g.fill();
+    g.fillRect(cx - 50, cy - 5, 30, 70);
+    g.fillStyle = '#100'; g.fillRect(cx - 45, cy - 36, 7, 7); g.fillRect(cx - 30, cy - 36, 7, 7);
+    g.strokeStyle = '#e0f0e8'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 10, cy - 70); g.lineTo(cx - 30, cy - 40); g.lineTo(cx - 15, cy - 20); g.stroke();
+    g.fillStyle = '#40e080'; g.beginPath(); g.moveTo(cx + 55, cy - 10); g.lineTo(cx + 95, cy + 80); g.lineTo(cx + 15, cy + 80); g.fill();
+    g.fillStyle = '#8ac0a0'; g.fillRect(cx + 45, cy - 50, 20, 42);
+  },
+  carnival(g, cx, cy) {
+    // A ferris wheel against the night, and a clown's red nose.
+    g.fillStyle = '#1a0c26'; g.fillRect(cx - 115, cy - 95, 230, 190);
+    g.strokeStyle = '#c040ff'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy - 10, 70, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx + Math.cos(a) * 70, cy - 10 + Math.sin(a) * 70); g.stroke(); g.fillStyle = '#ffd040'; g.fillRect(cx + Math.cos(a) * 70 - 6, cy - 10 + Math.sin(a) * 70 - 4, 12, 10); }
+    g.strokeStyle = '#806090'; g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx - 45, cy + 92); g.moveTo(cx, cy - 10); g.lineTo(cx + 45, cy + 92); g.stroke();
+    g.fillStyle = '#e01010'; g.beginPath(); g.arc(cx + 80, cy + 60, 18, 0, Math.PI * 2); g.fill();
+  },
+  elevator(g, cx, cy) {
+    // Elevator doors cracked open on darkness, a red eye, and the floor arrow.
+    g.fillStyle = '#5a5a5a'; g.fillRect(cx - 80, cy - 80, 160, 170);
+    g.fillStyle = '#080404'; g.fillRect(cx - 18, cy - 70, 36, 160);
+    g.fillStyle = '#7a7a7a'; g.fillRect(cx - 76, cy - 70, 58, 160); g.fillRect(cx + 18, cy - 70, 58, 160);
+    g.fillStyle = '#ff2010'; g.beginPath(); g.arc(cx, cy, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffb040'; g.beginPath(); g.moveTo(cx, cy - 108); g.lineTo(cx + 16, cy - 88); g.lineTo(cx - 16, cy - 88); g.fill();
+  },
   one(g, cx, cy) { paleFace(g, cx, cy, 1.3); },
   two(g, cx, cy) { paleFace(g, cx - 75, cy, 0.85); paleFace(g, cx + 75, cy, 0.85); },
   survival(g, cx, cy) {
@@ -155,7 +193,7 @@ const ICONS = {
   },
 };
 
-function makePoster() {
+export function makePoster() {
   const { tex, canvas } = canvasTex(400, 550, () => {});
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(POSTER_W, POSTER_H),

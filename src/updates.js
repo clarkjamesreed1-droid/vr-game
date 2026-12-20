@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [71, 'Escape the Monsters', 'Forest, Lab, Carnival and Elevator are now one portal. Stand in it 10 s with up to 4 friends, then vote on where to go.'],
   [70, 'The Circus', 'New Circus map: monsters get a knife. Carnival is 2x bigger, foggy, with trees and bodies. Forest prisoner keeps up.'],
   [69, 'Escape the Carnival', 'Grab 8 tickets to open the gate. A knife clown on a tricycle hunts you. Caught? Caged till a friend frees you. Scope fixed.'],
   [68, 'Paintball Wars', 'Red vs blue in a junkyard with two forts. Your paintball gun has a REAL scope: bring it to your eye to zoom in.'],

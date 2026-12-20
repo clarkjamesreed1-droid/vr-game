@@ -291,3 +291,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Forest prisoner: follows on flat distance, speeds up when 6 m behind, walks straight at you when the grid has no path, and every 2.5 s teleports to the nearest walkable cell ~2 m behind you if it's stuck or more than 16 m away.
 - The Circus (`src/maps/circus.js`, style `circus`): 39 x 39 grid, round big top in the middle with 4 entrances, backstage rooms around the edge. `def.knife: true` gives monster players a knife: a fast swing (hand speed > 1.3 m/s) whose blade segment crosses a survivor's head/chest/hips cuts them apart (`tearApart` + `killSurvivor`). Other players see the knife in a monster's hand.
 - Lobby vote has 4 poster slots now.
+
+## Build 71
+- One hub portal, ESCAPE THE MONSTERS (`src/escape.js`), replaces the Forest, Lab, Carnival and Elevator portals. The modes themselves are unchanged and still run their own multiplayer; the portal only gathers a group and picks a mode.
+- What counts: modes where you only run from AI monsters. Be the Monster, Hotel Hide & Seek, Monster vs Monster, Gravity Tag and Paintball keep their own portals. Extreme Survival keeps the blast door (it has its own trains). The carnival clown is always the AI now (`HUMAN_CLOWN = false` in carnival.js hides the pad and ignores clown requests).
+- Boarding: the zone is 2.2 m wide and runs 1.8 m out from the portal. Players in it send `{t:'eb', k:'in'}` every 0.4 s (forgotten after 1.5 s). The group is the first 4 ids in sorted order; the smallest leads, sends the countdown (`k:'t'`) and then `k:'go'` with the group. A 5th player sees FULL. If the leader's 'go' never comes, a follower goes alone 2 s after 0.
+- Vote room at ESC_ORIGIN (-400, 0, -1000): 4 posters (reusing the lobby's `makePoster`). Each player broadcasts their vote (`{t:'ev', k:'v', o}`, repeated every 0.5 s); only votes from the group count. The leader runs the 10 s clock, ends early once everyone has voted, and sends `k:'pick'`; ties are random. After 2.5 s of "GET READY" everyone calls that mode's goX(). Walking out of the back door leaves the group (`k:'out'`).
+- The elevator's hub door decoration is gone with its portal.
+

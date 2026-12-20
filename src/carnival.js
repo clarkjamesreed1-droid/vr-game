@@ -39,6 +39,9 @@ export const OUT_AREA = { x0: -6, x1: 6, z0: Z0 - 8, z1: Z0 };
 export const START = new THREE.Vector3(0, 0, -54);
 export const CLOWN_HOME = new THREE.Vector3(0, 0, 53);
 export const PAD = new THREE.Vector3(9, 0, -55), PAD_R = 0.9;
+// Build 71: the carnival is an ESCAPE THE MONSTERS mode, so the clown is always the AI
+// (the pad is hidden). Set true to let a player stand on the pad and be the clown again.
+export const HUMAN_CLOWN = false;
 export const BIGTOP = { x0: -8, x1: 8, z0: 46, z1: Z1, door: 1.8 };
 // Cages along the left side; each lever is just outside, toward the middle.
 export const CAGES = [-14, -9, -4].map((z) => ({ x: -12, z, lever: new THREE.Vector3(-10.2, 1.0, z + 0.7) }));
@@ -535,7 +538,7 @@ export class Carnival {
     if (others.length) this.ask({ q: 'join' });
     if (this.isLeader && !this.joining) this.st.ro = fillRoster({}, [this.myId, ...others.map((p) => p.id)]);
     this.goStart();
-    this.h.hud.announce(['ESCAPE THE CARNIVAL', `Find ${NEED} golden tickets to open the EXIT gate`, 'Stand on the purple pad to be THE CLOWN'], 6, '#ffb040');
+    this.h.hud.announce(['ESCAPE THE CARNIVAL', `Find ${NEED} golden tickets to open the EXIT gate`, HUMAN_CLOWN ? 'Stand on the purple pad to be THE CLOWN' : 'Watch out for THE CLOWN'], 6, '#ffb040');
     this.musicT = 3;
   }
   leave() {
@@ -576,7 +579,7 @@ export class Carnival {
     if (m.q === 'join') { if (!st.ro[id]) st.ro = fillRoster(st.ro, [...Object.keys(st.ro).filter((k) => !st.ro[k].bot), id]); return; }
     const r = st.ro[id];
     if (!r) return;
-    if (m.q === 'clown') {
+    if (m.q === 'clown' && HUMAN_CLOWN) {
       if (st.ph !== 'warm' || Object.entries(st.ro).some(([k, o]) => !o.bot && o.rl === 'c' && k !== id)) return;
       for (const [k, o] of Object.entries(st.ro)) if (o.bot && o.rl === 'c') delete st.ro[k];
       r.rl = 'c';
@@ -651,7 +654,7 @@ export class Carnival {
     w.tick(s.t, s.dt);
     w.setGate(!!st.open);
     st.it.forEach((on, i) => { w.tickets[i].visible = !!on && st.ph === 'play'; });
-    w.pad.visible = w.padSign.m.visible = st.ph === 'warm';
+    w.pad.visible = w.padSign.m.visible = HUMAN_CLOWN && st.ph === 'warm';
 
     const me = this.me;
     if (!me) { this.joinT = (this.joinT || 0) - s.dt; if (this.joinT <= 0) { this.joinT = 1; this.ask({ q: 'join' }); } }
@@ -665,7 +668,7 @@ export class Carnival {
     // Phases.
     if (st.ph !== this.lastPhase) {
       const was = this.lastPhase; this.lastPhase = st.ph;
-      if (st.ph === 'warm' && was) { this.paid = false; this.goStart(); this.h.clearGore?.(); this.h.hud.announce(['NEXT ROUND IN 15 s', 'Stand on the purple pad to be THE CLOWN'], 4, '#ffb040'); }
+      if (st.ph === 'warm' && was) { this.paid = false; this.goStart(); this.h.clearGore?.(); this.h.hud.announce(['NEXT ROUND IN 15 s', HUMAN_CLOWN ? 'Stand on the purple pad to be THE CLOWN' : 'Get ready to run'], 4, '#ffb040'); }
       if (st.ph === 'play') {
         this.paid = false;
         if (iAmClown) { this.goTo(CLOWN_HOME); this.h.hud.announce(['YOU ARE THE CLOWN', 'Catch them all before they escape', 'Caught ones go in the cages'], 4, '#ff4040'); }
@@ -706,7 +709,7 @@ export class Carnival {
 
     const now = performance.now(), ok = (k, ms = 500) => { if (now - (this.askAt[k] || 0) < ms) return false; this.askAt[k] = now; return true; };
     const handsL = s.hands.filter(Boolean).map((hd) => hd.pos.clone().sub(w.O));
-    if (me && st.ph === 'warm' && me.rl !== 'c' && Math.hypot(lh.x - PAD.x, lh.z - PAD.z) < PAD_R && ok('pad', 1000)) this.ask({ q: 'clown' });
+    if (HUMAN_CLOWN && me && st.ph === 'warm' && me.rl !== 'c' && Math.hypot(lh.x - PAD.x, lh.z - PAD.z) < PAD_R && ok('pad', 1000)) this.ask({ q: 'clown' });
     if (me && st.ph === 'play' && me.rl === 's' && me.st === 'free') {
       // tickets
       st.it.forEach((on, i) => {
