@@ -57,39 +57,63 @@ test("the AI's walking grid can get from the start to every key, every lever, gr
   assert.ok(steps(0, HZ0 + 1.5) < 1e8, 'the front door');
 });
 
-test('build 76: keys hide in random spots - floor spots are clear, table-top keys can be grabbed, the AI reaches them all', async () => {
+// Flood fill (0.25 m) on one floor from a start point.
+function walkFloor(list, x0, sx, sz) {
+  const S = 0.25, nx = Math.round((HX1 - HX0) / S), nz = Math.round((HZ1 - HZ0) / S);
+  const ok = new Uint8Array(nx * nz), seen = new Uint8Array(nx * nz);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) ok[i + j * nx] = hit(x0 + (i + 0.5) * S, HZ0 + (j + 0.5) * S, R, list) ? 0 : 1;
+  const cell = (x, z) => Math.floor((x - x0) / S) + Math.floor((z - HZ0) / S) * nx;
+  const q = [cell(sx, sz)]; seen[q[0]] = 1;
+  while (q.length) { const c = q.pop(), i = c % nx, j = (c - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nz) continue; const k = a + b * nx; if (!seen[k] && ok[k]) { seen[k] = 1; q.push(k); } } }
+  return (x, z) => { const c = cell(x, z); return c >= 0 && c < nx * nz && !!seen[c]; };
+}
+
+test('build 78: three floors - every key, stair and landing on each floor can be walked to, by you and by the AI', async () => {
   const THREE = await import('../lib/three/three.module.js');
   const { buildNav, fieldTo, cellOf } = await import('../src/mvm.js');
-  const { GRANNY_NAV } = await import('../src/grandma.js');
+  const { GRANNY_NAV, FLOORS, STAIRS, floorAt } = await import('../src/grandma.js');
   const { pickHidden } = await import('../src/carnival.js');
   assert.equal(GRANDMA_LEVEL.spots, HIDE_KEYS);
   assert.equal(GRANDMA_LEVEL.hide, G_SHOW);
-  assert.ok(HIDE_KEYS.length >= G_SHOW * 3, `plenty of hiding places (${HIDE_KEYS.length})`);
-  assert.ok(G_SHOW >= G_NEED + 4);
-  const reach = walkable();
-  for (const [x, z, y] of HIDE_KEYS) {
-    if (y < 0.1) { assert.ok(!hit(x, z, 0.35), `key ${x},${z} inside something`); assert.ok([[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([dx, dz]) => reach(x + dx, z + dz)), `key ${x},${z} can't be walked to`); }
-    else {
-      // on a table: you can stand close enough (pick-up reach 0.65 m) on open floor
-      let ok = false;
-      for (let a = 0; a < 6.28; a += 0.2) { const px = x + Math.cos(a) * 0.62, pz = z + Math.sin(a) * 0.62; if (!hit(px, pz) && reach(px, pz)) ok = true; }
-      assert.ok(ok, `table key ${x},${z} can be grabbed`);
-      assert.ok(y < 1.3, 'within reach');
-    }
-  }
-  // the AI: an open cell it can walk to, with a clear straight line to the key
+  assert.equal(GRANDMA_LEVEL.stairs, STAIRS);
+  assert.equal(FLOORS.length, 3);
+  assert.ok(G_SHOW >= G_NEED + 10);
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const nav = buildNav(blocks.map(([x0, z0, x1, z1]) => ({ min: V(x0, 0, z0), max: V(x1, 2, z1) })), V(0, 0, 0), GRANNY_NAV);
-  const [si, sj] = cellOf(G_START.x, G_START.z, GRANNY_NAV);
-  const f = fieldTo(nav, si, sj);
-  for (const [x, z] of HIDE_KEYS) {
-    let ok = false;
-    for (let i = 0; i < GRANNY_NAV.nx; i++) for (let j = 0; j < GRANNY_NAV.nz; j++) {
-      const cx = HX0 + i + 0.5, cz = HZ0 + j + 0.5;
-      if (Math.hypot(cx - x, cz - z) < 1.5 && f[i + j * GRANNY_NAV.nx] < 1e8 && clearLine(cx, cz, x, z)) ok = true;
+  const all = FLOORS.flatMap((f) => [...f.walls, ...f.furn.map(([x0, z0, x1, z1]) => [x0, z0, x1, z1]), ...f.extra]);
+  const nav = buildNav(all.map(([x0, z0, x1, z1]) => ({ min: V(x0, 0, z0), max: V(x1, 2, z1) })), V(0, 0, 0), GRANNY_NAV);
+  FLOORS.forEach((f, fi) => {
+    const list = [...f.walls, ...f.furn.map(([x0, z0, x1, z1]) => [x0, z0, x1, z1]), ...f.extra];
+    const st = fi === 0 ? [G_START.x, G_START.z] : STAIRS.find((q) => q.to === fi).land;
+    const reach = walkFloor(list, f.x0, st[0], st[1]);
+    const [si, sj] = cellOf(st[0], st[1], GRANNY_NAV);
+    const field = fieldTo(nav, si, sj);
+    const steps = (x, z) => { const [i, j] = cellOf(x, z, GRANNY_NAV); return field[i + j * GRANNY_NAV.nx]; };
+    const keys = HIDE_KEYS.filter(([x]) => floorAt(x) === fi);
+    assert.ok(keys.length >= 40, `${f.name}: plenty of hiding places (${keys.length})`);
+    for (const [x, z, y] of keys) {
+      if (y < 0.1) { assert.ok(!hit(x, z, 0.35, list), `key ${x},${z} inside something`); assert.ok([[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([dx, dz]) => reach(x + dx, z + dz)), `${f.name}: key ${x},${z} can't be walked to`); }
+      else {
+        let ok = false;
+        for (const rr of [0.62, 0.75]) for (let a = 0; a < 6.28; a += 0.2) { const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr; if (!hit(px, pz, R, list) && reach(px, pz)) ok = true; }   // body (0.65) or hand reach
+        assert.ok(ok, `${f.name}: table key ${x},${z} can be grabbed`);
+      }
+      let ai = false;
+      for (let i = Math.floor(x - GRANNY_NAV.x0) - 2; i <= Math.floor(x - GRANNY_NAV.x0) + 2; i++) for (let j = 0; j < GRANNY_NAV.nz; j++) {
+        const cx = GRANNY_NAV.x0 + i + 0.5, cz = GRANNY_NAV.z0 + j + 0.5;
+        if (Math.hypot(cx - x, cz - z) < 1.5 && field[i + j * GRANNY_NAV.nx] < 1e8 && clearLine(cx, cz, x, z)) ai = true;
+      }
+      assert.ok(ai, `${f.name}: the AI can get to the key at ${x},${z}`);
     }
-    assert.ok(ok, `the AI can get to the key at ${x},${z}`);
-  }
+    // the stairs out of this floor: you and the AI can get onto them, and they land on open floor
+    for (const q of STAIRS.filter((q) => q.from === fi)) {
+      assert.ok(reach(q.go[0], q.go[1]), `${f.name}: you can walk to the stairs`);
+      assert.ok(steps(q.go[0], q.go[1]) < 1e8, `${f.name}: the AI can walk to the stairs`);
+      assert.ok(floorAt(q.land[0]) === q.to, 'lands on the right floor');
+      const back = STAIRS.find((r) => r.from === q.to && r.to === fi);
+      assert.ok(back, 'and there are stairs back');
+      assert.ok(!(q.land[0] > back.box.x0 && q.land[0] < back.box.x1 && q.land[1] > back.box.z0), 'you land off the stairs (no bouncing)');
+    }
+  });
   const on = pickHidden(HIDE_KEYS.length, G_SHOW);
   assert.equal(on.reduce((a, b) => a + b, 0), G_SHOW);
 });

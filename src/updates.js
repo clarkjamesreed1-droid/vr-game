@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [78, 'Grandmas 3 floors', "Grandma's house has an UPSTAIRS and a BASEMENT. Stairs at the back of the hall. Find 12 keys on 3 floors."],
   [77, 'Grandmas woods', "Pine trees in Grandma's front yard and a thick dark forest all around her house."],
   [76, 'Hidden keys', "Grandma's keys hide on the floor by furniture, on tables and in corners. 16 random spots each round."],
   [75, 'Hidden tickets', 'Carnival tickets hide behind stalls, tents and trees, 20 random spots each round. Pine forests grow in the carnival.'],

@@ -323,3 +323,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 77
 - `YARD_TREES` (4, solid trunks) sit in the yard's corners, kept off the path and ≥1.15 m from every escape spot. `WOODS` (seeded, 170) are scenery only: outside the picket fence and the house, thickest close to the yard because the fog hides everything past ~12 m. A big grass floor sits just under the yard's grass so the woods have ground.
+
+## Build 78
+- The user chose "add floors" for "3 times bigger". The AI walks a flat 1 m grid and the whole engine works in x/z, so the upstairs and basement are built side by side (x +120 and x -120) at the same height, not stacked. The stairs are triggers: walk past the first step and you're moved to the landing on the other floor. Nobody can see the floors aren't stacked (every floor is enclosed).
+- Engine (carnival.js, generic): `L.floors` + `L.stairs` → `floorOf(x)`, `route()` sends a bot whose goal is on another floor to the stairs (ground is the middle floor), and it hops to the landing on arrival. Flee goals are clamped to the bot's own floor. The local player's stairs are checked every frame; `world.setFloor` moves the 9 lights to your floor (same light count, so no shader recompiles/stutter).
+- Keys: `hideSpots()` per floor, now also requiring the AI grid cell to be *connected* (flood from the stairs) — the doll room had a pocket the grid couldn't reach. 226 spots, `G_SHOW` 30, `G_NEED` 12, play time 420 s.
+- Test: per floor, flood from the landing; every key reachable by you and the AI, stairs reachable both ways, landings off the stairs.

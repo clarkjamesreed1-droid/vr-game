@@ -856,6 +856,16 @@ export class Carnival {
     // levers wobble when someone's caged (so you notice)
     this.L.cages.forEach((c, i) => { const caged = Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i); w.levers[i].arm.rotation.z = caged ? 0.5 + Math.sin(s.t * 6) * 0.08 : -0.5; w.levers[i].knob.material.color.setHex(caged ? 0xff3020 : 0x30ff60); });
 
+    // build 78: stairs (levels with more than one floor). Walk onto the steps to change floors.
+    if (this.L.stairs) {
+      const sl = this.L.stairs.find((q) => lh.x > q.box.x0 && lh.x < q.box.x1 && lh.z > q.box.z0 && lh.z < q.box.z1);
+      if (sl && ok('stair', 1200)) {
+        this.goTo(new THREE.Vector3(sl.land[0], 0, sl.land[1]));
+        for (let k = 0; k < 4; k++) setTimeout(() => this.h.sound.beep?.(70 + k * 6, 0.12, 0.08, 'triangle'), k * 140);   // creaky steps
+        this.h.hud.announce([sl.name], 1.5, '#d8b070');
+      }
+      w.setFloor?.(this.floorOf(lh.x));
+    }
     // BACK TO HUB portal (any time)
     if (w.atHub?.(lh)) { this.h.goHub(); return null; }
     // EXIT back to the hub: from the outside area, walk to its far end
@@ -982,7 +992,7 @@ export class Carnival {
         for (const c of clowns) { const d = Math.hypot(c.p.x - b.pos.x, c.p.z - b.pos.z); if (d < td) { td = d; th = c; } }
         if (th && td < 6.5) {
           const away = b.pos.clone().sub(th.p).setY(0); if (away.lengthSq() < 1e-4) away.set(1, 0, 0);
-          goal = b.pos.clone().addScaledVector(away.normalize(), 6); goal.x = THREE.MathUtils.clamp(goal.x, this.L.b.x0 + 1, this.L.b.x1 - 1); goal.z = THREE.MathUtils.clamp(goal.z, this.L.b.z0 + 1, this.L.b.z1 - 1);
+          goal = b.pos.clone().addScaledVector(away.normalize(), 6); const fb = this.L.floors ? this.L.floors[this.floorOf(b.pos.x)] : this.L.b; goal.x = THREE.MathUtils.clamp(goal.x, fb.x0 + 1, fb.x1 - 1); goal.z = THREE.MathUtils.clamp(goal.z, this.L.b.z0 + 1, this.L.b.z1 - 1);
           speed = this.L.speed.s * 1.1; b.think = 0.4;
         } else if (b.think <= 0 || !goal) {
           b.think = 1 + Math.random();
@@ -1006,13 +1016,27 @@ export class Carnival {
       b.goal = goal;
       if (!goal || st.ro[id].st !== 'free') { b.mv = false; continue; }
       // close to the goal: walk straight at it (hidden tickets sit in tight spots the grid calls closed)
-      const np = Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z) < 1.5 && this.clearTo(b.pos, goal) ? goal.clone().setY(0) : nextPoint(this.nav, b.pos, goal);
+      const sub = this.route(b, goal);
+      if (!sub) { b.mv = false; continue; }   // just took the stairs
+      const np = Math.hypot(sub.x - b.pos.x, sub.z - b.pos.z) < 1.5 && this.clearTo(b.pos, sub) ? sub.clone().setY(0) : nextPoint(this.nav, b.pos, sub);
       const nx = stepToward(b.pos, np, speed, dt);
       if (nx.distanceTo(b.pos) > 1e-4) b.yaw = Math.atan2(nx.x - b.pos.x, nx.z - b.pos.z);
       b.mv = nx.distanceTo(b.pos) > 1e-4; b.speed = speed; b.pos.copy(nx);
     }
   }
 
+  // Which floor an x position is on (levels with floors side by side; 0 otherwise).
+  floorOf(x) { const F = this.L.floors; if (!F) return 0; const i = F.findIndex((f) => x > f.x0 - 15 && x < f.x1 + 15); return i < 0 ? 0 : i; }
+  // A goal on another floor: head for the stairs instead (and take them when you get there).
+  route(b, goal) {
+    if (!this.L.stairs) return goal;
+    const fa = this.floorOf(b.pos.x), fg = this.floorOf(goal.x);
+    if (fa === fg) return goal;
+    const link = this.L.stairs.find((q) => q.from === fa && q.to === fg) || this.L.stairs.find((q) => q.from === fa && q.to === 0) || this.L.stairs.find((q) => q.from === fa);
+    if (!link) return goal;
+    if (Math.hypot(link.go[0] - b.pos.x, link.go[1] - b.pos.z) < 0.6) { b.pos.set(link.land[0], 0, link.land[1]); b.think = 0; return null; }
+    return new THREE.Vector3(link.go[0], 0, link.go[1]);
+  }
   // Nothing tall (a wall, a wardrobe, a tree) between a bot and a point? (so they never walk through walls)
   clearTo(a, b) {
     const O = this.w.O;
