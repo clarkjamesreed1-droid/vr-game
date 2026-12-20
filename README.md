@@ -153,6 +153,8 @@ Build 71: **ESCAPE THE MONSTERS.** The Forest, Escape the Lab, Escape the Carniv
 
 Build 72: **ESCAPE GRANDMA'S HOUSE.** A new mode in the ESCAPE THE MONSTERS vote: an old, dark house at night (a long hallway, living room, kitchen, pantry, dining room, a bedroom and GRANDMA'S ROOM at the back). Find 10 of the 16 old brass keys to unlock the FRONT DOOR, then get out before it slams shut (1 minute). Grandma is an AI: a very tall, bent-over old woman with red eyes behind her glasses and a bloody meat cleaver. She shuffles around humming; when she spots you she scuttles after you, bent right down. Caught: she chops you up (your body stays) and you wake up locked in the pantry until a friend pulls the lever. The vote now has 3 posters: The Forest, The Carnival and Grandma's House. Escape the Lab and the Haunted Elevator have their own portals again.
 
+Build 77: **GRANDMA'S WOODS.** Four pine trees grow in Grandma's front yard (solid, you can hide behind them) and about 170 dark pines fill the woods all around the yard and the house.
+
 Build 76: **HIDDEN KEYS.** Grandma's keys no longer float with a beam: they lie on the floor beside furniture, on low tables and in corners. There are about 70 hiding places and each round 16 random ones get a key. Also fixed: walking along the living room near the sofa could send you back to the hub (the BACK TO HUB portal's trigger reached through the wall).
 
 Build 75: **HIDDEN TICKETS + CARNIVAL FOREST.** Golden tickets no longer float with a light beam: they lie in the dirt behind stalls, tents, hay, bins, trees and bodies. There are about 90 hiding places and each round 20 random ones get a ticket, so it's different every time. 140 dark pine trees grow through the carnival in groves.

@@ -108,6 +108,25 @@ export const HIDE_KEYS = (() => {
   for (let x = HX0 + 0.5; x < HX1; x += 1) for (let z = HZ0 + 0.5; z < HZ1; z += 1) if (inBox(x, z, 0.6, WALLS) && !inBox(x, z, 0.4, WALLS)) floor(x, z);
   return out;
 })();
+// Build 77: the woods around grandma's house. A few pines inside the front yard (solid, you
+// can hide behind them) and a thick dark forest all round the outside. Seeded: the same for everyone.
+export const YARD_TREES = [[-5.1, -16.6, 6.5], [5.0, -17.4, 7.2], [-5.35, -22.4, 5.8], [5.35, -22.3, 6.8]];
+export const YARD_TREE_R = 0.25;
+export const WOODS = (() => {
+  let seed = 77;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const out = [];
+  for (let k = 0; k < 900 && out.length < 170; k++) {
+    const x = -45 + rnd() * 90, z = -50 + rnd() * 85;
+    if (x > HX0 - 1.5 && x < HX1 + 1.5 && z > HZ0 - 1 && z < HZ1 + 1.5) continue;            // the house
+    if (x > YARD.x0 - 1.2 && x < YARD.x1 + 1.2 && z > YARD.z0 - 1.2) continue;              // the yard
+    const d = Math.min(Math.hypot(Math.max(0, Math.abs(x) - YARD.x1), Math.max(0, YARD.z0 - z)), 99);
+    if (z < HZ0 && rnd() > 0.35 + 0.65 * Math.exp(-d / 14)) continue;                          // thickest near the yard
+    if (out.some(([a, b]) => Math.hypot(a - x, b - z) < 2.2)) continue;
+    out.push([+x.toFixed(2), +z.toFixed(2), +(6 + rnd() * 6).toFixed(2)]);
+  }
+  return out;
+})();
 export const G_SPEED = { s: 2.5, c: 3.4, lunge: 4.4 };
 
 // ---- Drawing helpers ------------------------------------------------------------------
@@ -277,6 +296,16 @@ export function buildGrandmaHouse(scene) {
   box(YARD.x0 - 0.1, 0, YARD.z0, YARD.x0, 1.1, YARD.z1, picket); box(YARD.x1, 0, YARD.z0, YARD.x1 + 0.1, 1.1, YARD.z1, picket);
   box(YARD.x0 - 0.1, 0, YARD.z0 - 0.1, YARD.x1 + 0.1, 1.1, YARD.z0, picket);
   place(new THREE.BoxGeometry(1.6, 0.04, YARD.z1 - YARD.z0), L(0x5a5650), 0, 0.02, (YARD.z0 + YARD.z1) / 2);   // the path
+
+  // build 77: the woods. The forest floor (just under the yard's grass), then pines.
+  place(new THREE.BoxGeometry(100, 0.2, 100), L(0xffffff, { map: grass }), 0, -0.12, -12);
+  const trunkM = L(0x22180f), needlesA = L(0x0f1f14), needlesB = L(0x15281a);
+  const pine = (x, z, h, i) => {
+    place(new THREE.CylinderGeometry(0.12, 0.25, h * 0.5, 6), trunkM, x, h * 0.25, z);
+    for (let k = 0; k < 3; k++) { const r = (1.6 - k * 0.42) * (h / 7), ch = h * (0.42 - k * 0.06); place(new THREE.ConeGeometry(r, ch, 7), k % 2 ? needlesB : needlesA, x, h * (0.3 + k * 0.2) + ch / 2, z, 0, i + k, 0); }
+  };
+  YARD_TREES.forEach(([x, z, h], i) => { solid(x - YARD_TREE_R, 0, z - YARD_TREE_R, x + YARD_TREE_R, h, z + YARD_TREE_R); pine(x, z, h, i); });
+  WOODS.forEach(([x, z, h], i) => pine(x, z, h, i + 7));
 
   // walls (wallpaper inside, a dado rail)
   const wp = wallpaper();

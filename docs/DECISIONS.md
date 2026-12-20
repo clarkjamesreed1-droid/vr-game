@@ -320,3 +320,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Grandma's keys use the same hidden-pool system as the carnival: `HIDE_KEYS` (≈68: table tops first, then the floor beside each piece of furniture, then along the walls), `hide: G_SHOW (16)`. Every spot needs an open AI-grid cell within reach with a clear straight line (`clearLine` against walls and tall furniture).
 - Engine: bots walk straight at a goal within 1.5 m only when `clearTo` finds nothing tall in between, so they never ghost through a wall to a key on the other side.
 - Bug fix: Grandma's BACK TO HUB trigger had no west limit, so the living room behind that wall (same z) sent players to the hub. It now only counts the 0.7 m in front of the arch.
+
+## Build 77
+- `YARD_TREES` (4, solid trunks) sit in the yard's corners, kept off the path and ≥1.15 m from every escape spot. `WOODS` (seeded, 170) are scenery only: outside the picket fence and the house, thickest close to the yard because the fog hides everything past ~12 m. A big grass floor sits just under the yard's grass so the woods have ground.

@@ -93,3 +93,15 @@ test('build 76: keys hide in random spots - floor spots are clear, table-top key
   const on = pickHidden(HIDE_KEYS.length, G_SHOW);
   assert.equal(on.reduce((a, b) => a + b, 0), G_SHOW);
 });
+
+test('build 77: the yard trees leave the path, the front door and the escape spots clear', async () => {
+  const { YARD_TREES, YARD_TREE_R, WOODS, YARD } = await import('../src/grandma.js');
+  const { outSpot } = await import('../src/carnival.js');
+  for (const [x, z] of YARD_TREES) {
+    assert.ok(x > YARD.x0 + 0.6 && x < YARD.x1 - 0.6 && z > YARD.z0 + 0.5 && z < YARD.z1 - 0.5, 'inside the yard fence');
+    assert.ok(Math.abs(x) > 2.5, 'off the path');
+    for (let k = 0; k < 18; k++) { const p = outSpot(k, HZ0); assert.ok(Math.hypot(p.x - x, p.z - z) > YARD_TREE_R + 0.9, `escape spot ${k} clear`); }
+  }
+  for (const [x, z] of WOODS) assert.ok(!(x > YARD.x0 - 1 && x < YARD.x1 + 1 && z > YARD.z0 - 1 && z < YARD.z1) && !(x > HX0 && x < HX1 && z > HZ0 && z < HZ1), 'the woods stay outside');
+  assert.ok(WOODS.length > 100);
+});
