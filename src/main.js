@@ -57,7 +57,9 @@ import { Hud } from './hud.js';
 import { Sound } from './audio.js';
 import { buildLobby, LOBBY_ORIGIN, MONSTER_ROOM as LOBBY_MONSTER_ROOM } from './lobby.js';
 import { buildMonsterRoom } from './monsterroom.js';
-import { MONSTER_SKINS, skinById, escapes, addEscape, setEscapes, mySkin, selectSkin, isUnlocked } from './monsters.js';
+import { MONSTER_SKINS, skinById, escapes, addEscape, setEscapes, mySkin, selectSkin, isUnlocked, unlockedByLevel } from './monsters.js';
+import { progress, ESCAPE_XP, nameplateTier, TIER_COLOR } from './progress.js';
+import { Salvage, buildSalvage } from './salvage.js';
 import { buildLobbyFun } from './lobbyfun.js';
 import { buildHubFun } from './hubfun.js';
 import { VoteCycle, PHASES } from './vote.js';
@@ -76,7 +78,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Atrium is back - build 87';
+export const BUILD = 'The Salvage Maze - build 88';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -172,6 +174,8 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'left', z: -33.5, floor: 2 },
   { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'right', z: -33.5, floor: 2 },
   { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -38, floor: 2 },
+  // Build 88: the Salvage Maze (all the monsters, junk to smash, levels).
+  { id: 'salv', label: 'THE SALVAGE MAZE', color: 0xd0a020, wall: 'right', z: -33.5 },
 ]);
 // The forest (its own mode: campers vs one AI monster). Hidden until you go in.
 const forestWorld = TEST_ROOM ? null : buildForest(scene);
@@ -539,7 +543,7 @@ net.on('pose', (m) => {
   const now = performance.now();
   const r = getRemote(m.f);
   const prev = r.head.clone();
-  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv;
+  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1));
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
   r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
   r.hprop = m.s === 'hotel' && Number.isInteger(m.hz) ? m.hz : -1;
@@ -969,20 +973,22 @@ function makeNameTag() {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false, depthWrite: false }));
   sprite.scale.set(0.8, 0.2, 1);
   sprite.renderOrder = 5;
-  sprite.draw = (name, color, dev = false) => {
+  sprite.draw = (name, color, dev = false, lvl = 1) => {
     const g = c.getContext('2d');
     g.clearRect(0, 0, 512, 128);
+    // Build 88: the salvage level on top; the border goes bronze/silver/gold at 10/20/30.
+    const tier = nameplateTier(lvl), top = dev || lvl > 1;
     g.fillStyle = dev ? 'rgba(40,25,0,0.75)' : 'rgba(0,0,0,0.55)';
     g.beginPath(); g.roundRect(8, 14, 496, 100, 30); g.fill();
-    g.strokeStyle = dev ? '#ffc830' : color; g.lineWidth = dev ? 9 : 6; g.stroke();
+    g.strokeStyle = dev ? '#ffc830' : tier ? TIER_COLOR[tier] : color; g.lineWidth = dev || tier ? 9 : 6; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (dev) { // the maker of the game: a gold DEVELOPER label above the name
-      g.fillStyle = '#ffc830'; g.font = 'bold 30px sans-serif';
-      g.fillText('\u2605 DEVELOPER \u2605', 256, 38);
+    if (top) {
+      g.fillStyle = dev ? '#ffc830' : tier ? TIER_COLOR[tier] : '#d0c8b0'; g.font = 'bold 30px sans-serif';
+      g.fillText(dev ? `\u2605 DEVELOPER \u2605${lvl > 1 ? `  LV ${lvl}` : ''}` : `LEVEL ${lvl}`, 256, 38);
     }
     g.fillStyle = '#ffffff';
-    let f = dev ? 54 : 72; do { g.font = `bold ${f}px sans-serif`; f -= 4; } while (g.measureText(name).width > 460);
-    g.fillText(name, 256, dev ? 82 : 66);
+    let f = top ? 54 : 72; do { g.font = `bold ${f}px sans-serif`; f -= 4; } while (g.measureText(name).width > 460);
+    g.fillText(name, 256, top ? 82 : 66);
     tex.needsUpdate = true;
   };
   scene.add(sprite);
@@ -1013,8 +1019,8 @@ function updateRemote(remote, dt) {
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
-  const tagKey = `${remote.name}|${remote.color}|${remote.dev}`;
-  if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(remote.name || 'PLAYER', MONKEY_COLORS[remote.color].crack, remote.dev); }
+  const tagKey = `${remote.name}|${remote.color}|${remote.dev}|${remote.lvl}`;
+  if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(remote.name || 'PLAYER', MONKEY_COLORS[remote.color].crack, remote.dev, remote.lvl); }
   const k = 1 - Math.exp(-dt * 14);
   // A teleport (or any big jump): appear there at once, don't slide.
   if (remote.snap || remote.shownHead.distanceTo(remote.head) > 4) { remote.shownHead.copy(remote.head); remote.hands.forEach((h, i) => h && remote.shownHands[i].copy(h)); remote.snap = false; }
@@ -1060,7 +1066,7 @@ function sendPose(dt, headWorld, yaw) {
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: (gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0) || (gameState === 'pb' && pb.gun.model.visible) ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, lv: progress.level, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
@@ -1373,7 +1379,7 @@ function updateMonsterRoom(place, dt, t, head = null) {
     sound.beep(140, 0.3, 0.2, 'sawtooth');
     pulse(p.hand, 0.3, 300);
     const more = p.skin.need - escapes();
-    hud.announce([`LOCKED: ${p.skin.name}`, p.skin.ability, `${more} MORE ESCAPE${more === 1 ? '' : 'S'} TO UNLOCK (${escapes()}/${p.skin.need})`], 4, '#ff3030');
+    hud.announce([`LOCKED: ${p.skin.name}`, p.skin.ability, Number.isFinite(more) ? `${more} MORE ESCAPE${more === 1 ? '' : 'S'} OR SALVAGE LEVEL ${p.skin.lvl}` : `SALVAGE LEVEL ${p.skin.lvl} TO UNLOCK`], 4, '#ff3030');
   }
 }
 function pulse(slot, strength, ms) {
@@ -1641,11 +1647,62 @@ function goLab() {
   lab.enter();
 }
 function leaveLab() {
+  leaveSalv();
   leaveMvm();
   if (!lab?.active) return;
   lab.leave();
   if (labSaved) { setFog(labSaved.near, labSaved.ffar); scene.fog.color.setHex(labSaved.color); scene.background.copy(scene.fog.color); labSaved = null; }
 }
+// ---- The Salvage Maze (build 88): all the monsters, junk to smash, levels ---------
+const salvWorld = TEST_ROOM ? null : buildSalvage(scene, lighting);
+const salv = TEST_ROOM ? null : new Salvage(salvWorld, {
+  scene, sound, hud,
+  pulseBoth: (s, ms) => pulseBoth(s, ms),
+  makeMonster: (id) => makeMonsterModel(id, SIZE.monster),
+  freeze: (sec, lines) => frozenByScream(sec, lines),
+  blur: () => startBlur(),
+  teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
+  goHub: () => goHub(),
+  caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.5; },
+  onLevelUp: (ups) => levelUp(ups),
+});
+let salvSaved = null;
+function goSalv() {
+  clearAI();
+  vents?.leave(0);
+  if (survival?.active) survival.leave();
+  if (forest?.active) forest.leave();
+  leaveHotel();
+  leaveLab();
+  showSurvivalPlaces(false);
+  gameState = 'salv';
+  sound.stopSiren();
+  scrolls.clear();
+  useMap(null);
+  world = salvWorld.map; grid = salvWorld.grid;   // so the lights tick and flicker
+  showPlace(null);
+  if (!salvSaved) salvSaved = { near: scene.fog.near, ffar: scene.fog.far, color: scene.fog.color.getHex() };
+  setFog(...salvWorld.def.fog);
+  loco.boxes = salvWorld.colliders();
+  salv.enter();
+}
+function leaveSalv() {
+  if (!salv?.active) return;
+  salv.leave();
+  world = worlds.backrooms1; grid = grids.backrooms1;
+  if (salvSaved) { setFog(salvSaved.near, salvSaved.ffar); scene.fog.color.setHex(salvSaved.color); scene.background.copy(scene.fog.color); salvSaved = null; }
+}
+// Level ups (salvage XP, escapes): perks and monsters it unlocked.
+function levelUp(ups) {
+  const last = ups[ups.length - 1];
+  const perks = ups.flatMap((u) => u.perks);
+  const mons = ups.flatMap((u) => unlockedByLevel(u.level));
+  sound.chime(); setTimeout(() => sound.chime(), 250); pulseBoth(1, 300);
+  hud.announce([`LEVEL UP! LEVEL ${last.level}`, ...perks.slice(0, 2).map((p) => `NEW PERK: ${p.name}`)], 5, '#ffd020');
+  if (mons.length) setTimeout(() => hud.announce(['NEW MONSTER UNLOCKED!', `${mons[0].name}`, mons[0].ability], 6, '#ff5040'), 5200);
+  refreshMonsterRooms();
+}
+
 // ---- Monster vs Monster ------------------------------------------------------------
 const mvm = TEST_ROOM ? null : new Mvm(mvmWorld, {
   hud, sound, scene, pulse: (i, s, ms) => pulse(i, s, ms),
@@ -2144,6 +2201,8 @@ function iEscaped() {
   // Count it: escapes unlock new monsters.
   const unlocked = addEscape();
   earnCoins(COINS.escape, 'ESCAPED');
+  const xpUps = progress.addXp(ESCAPE_XP);   // build 88: escapes give a little XP too
+  if (xpUps.length) setTimeout(() => levelUp(xpUps), 3000);
   challenge('escape');
   refreshMonsterRooms();
   if (unlocked.length) setTimeout(() => hud.announce(['NEW MONSTER UNLOCKED!', `LEVEL ${unlocked[0].level}: ${unlocked[0].name}`, unlocked[0].ability], 6, '#ff5040'), 5200);
@@ -2735,7 +2794,9 @@ function updateFear(dt, t, headWorld, yaw) {
       if (r.head.distanceTo(headWorld) < SANITY.friendR) friends++;
     }
     for (const p of monsterSpots()) md = Math.min(md, Math.hypot(p.x - headWorld.x, p.z - headWorld.z) + Math.max(0, Math.abs(p.y - headWorld.y) - 2) * 3);
-    sanity = sanityStep(sanity, dt, { friends, monsterDist: md });
+    const sNext = sanityStep(sanity, dt, { friends, monsterDist: md });
+    sanity = sNext < sanity ? sanity - (sanity - sNext) * progress.sanityDrainMul() : sNext;
+    sanity = Math.max(sanity, progress.sanityFloor());   // build 88: HEART upgrades drain slower, level 15 keeps a floor
   }
   const hands = [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null));
   radio.update(dt, {
@@ -2874,7 +2935,7 @@ function frame(time) {
   // Respawn: A (right) or X (left).
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
-  if (respawnNow && !respawnLatch && radio.held < 0 && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn)) loco.respawn();
+  if (respawnNow && !respawnLatch && radio.held < 0 && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn) && gameState !== 'salv') loco.respawn();
   respawnLatch = respawnNow;
 
   // Hub: walk through a portal to enter that mode's lobby.
@@ -2888,6 +2949,7 @@ function frame(time) {
     if (portal?.id === 'mvm') { pulseBoth(0.5, 100); sound.chime(); goMvm(); }
     if (portal?.id === 'elev') { pulseBoth(0.5, 100); sound.chime(); goElev(); }
     if (portal?.id === 'grav') { pulseBoth(0.5, 100); sound.chime(); goGrav(); }
+    if (portal?.id === 'salv') { pulseBoth(0.5, 100); sound.chime(); goSalv(); }
     if (portal?.id === 'pb') { pulseBoth(0.5, 100); sound.chime(); goPb(); }
     if (portal?.id === 'carn') { pulseBoth(0.5, 100); sound.chime(); goCarn(); }
     // Build 79: the stairs between the two floors of the modes room.
@@ -3007,6 +3069,12 @@ function frame(time) {
         if (best && bd > 1.7) { loco.velocity.copy(best.sub(headWorld).setLength(1.2)); hud.toast('Drifting to the nearest thing...', 2, '#a0c8ff'); }
       }
     } else gravStill = 0;
+  }
+  // The Salvage Maze.
+  if (gameState === 'salv') {
+    loco.boxes = salvWorld.colliders();
+    const out = salv.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, by: pressed(i, BTN.by) } : null)) });
+    if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
   // Paintball Wars.
   if (gameState === 'pb') {
@@ -3319,4 +3387,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, salv, salvWorld, goSalv, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

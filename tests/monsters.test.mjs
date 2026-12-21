@@ -58,10 +58,29 @@ test('the Weaver unlocks at 200 and shoots webs', () => {
   assert.deepEqual(M.addEscape().map((s) => s.id), ['weaver']);
   assert.equal(M.selectSkin('weaver'), true);
   assert.equal(M.mySkin().web, true);
-  assert.equal(M.MONSTER_SKINS.length, 8);
+  assert.equal(M.MONSTER_SKINS.length, 9);   // + THE SCRAPPER (build 88)
 });
 test('a picked monster that is locked again falls back to the pale one', () => {
   M.setEscapes(5);
   assert.equal(M.mySkin().id, 'pale');
+});
+test('build 88: monsters also unlock by salvage level; the Scrapper only by level 30', async () => {});
+const P = (await import('../src/progress.js')).progress;
+test('level unlocks', () => {
+  M.setEscapes(0);
+  P.reset();
+  assert.equal(M.selectSkin('hag'), false);
+  P.reset({ xp: 450 });                    // level 4 (>= 3)
+  assert.ok(P.level >= 3);
+  assert.equal(M.selectSkin('hag'), true);
+  assert.equal(M.isUnlocked(M.skinById('scrapper')), false);
+  assert.deepEqual(M.unlockedByLevel(3).map((s) => s.id), ['hag']);
+  P.reset({ xp: 1e6 });                    // max level
+  assert.equal(P.level, 30);
+  assert.equal(M.selectSkin('scrapper'), true);
+  assert.equal(M.mySkin().junk, true);
+  // already unlocked by level: the escape doesn't announce it again
+  P.reset({ xp: 450 }); M.setEscapes(19);
+  assert.deepEqual(M.addEscape().map((s) => s.id), []);
 });
 console.log(`${passed} tests passed`);

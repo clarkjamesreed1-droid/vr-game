@@ -192,3 +192,11 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 87: Atrium is back
 - The top-right quarter of the Backrooms maze is now a small Atrium: a room three floors tall with a wide balcony, a narrow top balcony, bridges across the drop, four pillars and stairs, joined to the maze by several doorways. The map is still the same size.
+
+### Build 88: The Salvage Maze and levels
+- New portal in the hub's modes room (floor 1, right wall): **THE SALVAGE MAZE**. A rusty maze where ALL nine monsters roam, each using its ability on you (the Hollow screams, the Shade goes invisible, the Screecher blurs you, the Lurker teleports, the Weaver webs you...).
+- Swing your arms into junk (crates, lockers, TVs, vending machines, safes) to break it. It drops glowing parts (scrap, wires, circuits, cores) you pick up by touching. Smashing is loud: monsters come to the noise.
+- Yellow arrows on the floor lead to the **SALVAGE STATION** in the middle: a lit, safe room monsters can't enter. Walk in to bank your bag for XP. Its panel shows your level, parts and four gear upgrades (BAG, GLOVES, BOOTS, HEART) with buttons to press. Touch the supply crate for 3 flares (press B or Y to light one: monsters run from it).
+- Caught? You drop half your bag and wake up at the entrance (from level 9 you break free once per trip).
+- **Levels** (saved on the headset): perks at 2, 3, 4, 5, 6, 8, 9, 10, 12, 15 (part sight, bigger bag, quieter smashing, tougher junk, heartbeat, the back of the maze, second chance, crowbar, safes). Escaping a round gives 25 XP too. Your level shows on your name tag (bronze at 10, silver at 20, gold at 30).
+- **Monsters unlock by escapes OR level**, whichever comes first (Bog Hag 3, Watcher 6, Hollow 9, Shade 12, Screecher 15, Lurker 20, Weaver 25). New: **THE SCRAPPER**, a junk-covered monster that only unlocks at level 30 (junk throw pins a survivor).

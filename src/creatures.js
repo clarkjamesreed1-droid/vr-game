@@ -1454,7 +1454,28 @@ export function makeMonsterModel(id, size = 1) {
   if (id === 'lurker') return makeLurker(size);
   if (id === 'weaver') return makeWeaver(size);
   if (id === 'minotaur') return makeMinotaur(size);
+  if (id === 'scrapper') return makeScrapper(size);
   return makePaleMonster(size);
+}
+
+// Build 88: THE SCRAPPER (level 30, salvage only). The pale crawler wearing a
+// shell of junk: rusty plates bolted to its back, a TV for a hump, pipes
+// sticking out, and a glowing orange core in its chest.
+export function makeScrapper(size = 1) {
+  const m = makePaleMonster(size);
+  const rust = new THREE.MeshLambertMaterial({ color: 0x7a4a2a });
+  const steel = new THREE.MeshLambertMaterial({ color: 0x5a5e66 });
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff8a20 });
+  const junk = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); junk.add(o); return o; };
+  add(new THREE.BoxGeometry(0.42, 0.06, 0.5), rust, 0, 0.62, 0.05, 0.25, 0, 0.1);      // back plates
+  add(new THREE.BoxGeometry(0.36, 0.06, 0.4), steel, 0.05, 0.6, -0.25, -0.2, 0.3, -0.15);
+  add(new THREE.BoxGeometry(0.3, 0.24, 0.26), steel, -0.02, 0.72, -0.05, 0.1, 0.4, 0);   // a TV for a hump
+  add(new THREE.PlaneGeometry(0.22, 0.16), new THREE.MeshBasicMaterial({ color: 0x9ab0b8 }), -0.02, 0.72, 0.085, 0.1, 0.4, 0);
+  for (const [x, z, r] of [[0.18, 0.1, 0.6], [-0.2, -0.1, -0.5], [0.12, -0.3, 0.9]]) add(new THREE.CylinderGeometry(0.025, 0.025, 0.45, 6), rust, x, 0.75, z, 0.3, 0, r);   // pipes
+  add(new THREE.SphereGeometry(0.07, 10, 8), glow, 0, 0.42, 0.42);                    // the core
+  m.root.add(junk);
+  return m;
 }
 
 // Level 4: THE HOLLOW. A starved, soot-black thing that walks on all fours

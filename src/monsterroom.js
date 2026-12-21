@@ -10,6 +10,7 @@
 // turned by rotY (a multiple of 90 degrees, so colliders stay boxes).
 import * as THREE from '../lib/three/three.module.js';
 import { MONSTER_SKINS, isUnlocked } from './monsters.js';
+import { progress } from './progress.js';
 import { makeMonsterModel } from './creatures.js';
 
 const SLOT_GAP = 2.3;
@@ -132,7 +133,7 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
 
   function drawSign(s, esc, selected) {
     const unlocked = isUnlocked(s.skin, esc);
-    const state = `${unlocked}|${selected}|${esc}`;
+    const state = `${unlocked}|${selected}|${esc}|${progress.level}`;
     if (state === s.state) return;
     s.state = state;
     const g = s.sign.c.getContext('2d'), W = s.sign.c.width, Hh = s.sign.c.height;
@@ -161,14 +162,15 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     else if (unlocked) { g.fillStyle = '#f2e6b0'; g.font = 'bold 36px sans-serif'; g.fillText('PRESS THE BUTTON', W / 2, 262); }
     else {
       const more = s.skin.need - esc;
-      g.fillStyle = '#ff4040'; g.font = 'bold 34px sans-serif';
-      g.fillText(`LOCKED: ${more} MORE ESCAPE${more === 1 ? '' : 'S'}`, W / 2, 250);
+      g.fillStyle = '#ff4040'; g.font = 'bold 30px sans-serif';
+      // Build 88: escapes OR a salvage level, whichever comes first.
+      g.fillText(Number.isFinite(more) ? `LOCKED: ${more} MORE ESCAPE${more === 1 ? '' : 'S'} OR LEVEL ${s.skin.lvl}` : `LOCKED: SALVAGE LEVEL ${s.skin.lvl}`, W / 2, 250);
       // Progress bar.
       const bx = 40, bw = W - 80, by = 280, bh = 22;
       g.fillStyle = '#301010'; g.fillRect(bx, by, bw, bh);
-      g.fillStyle = '#c03030'; g.fillRect(bx, by, bw * Math.min(1, esc / s.skin.need), bh);
+      g.fillStyle = '#c03030'; g.fillRect(bx, by, bw * Math.min(1, Math.max(Number.isFinite(s.skin.need) ? esc / s.skin.need : 0, progress.level / s.skin.lvl)), bh);
       g.strokeStyle = '#802020'; g.lineWidth = 3; g.strokeRect(bx, by, bw, bh);
-      g.fillStyle = '#ffd0c0'; g.font = 'bold 18px sans-serif'; g.fillText(`${esc} / ${s.skin.need}`, W / 2, by + bh / 2 + 1);
+      g.fillStyle = '#ffd0c0'; g.font = 'bold 18px sans-serif'; g.fillText(Number.isFinite(s.skin.need) ? `${esc} / ${s.skin.need} escapes  ·  level ${progress.level} / ${s.skin.lvl}` : `level ${progress.level} / ${s.skin.lvl}`, W / 2, by + bh / 2 + 1);
     }
     s.sign.tex.needsUpdate = true;
     s.cage.visible = !unlocked;
@@ -184,7 +186,7 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     g.fillStyle = '#ff5040'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 46px sans-serif';
     g.fillText(`MONSTER SELECT  ·  YOUR ESCAPES: ${esc}`, W / 2, Hh / 2 - 10);
     g.fillStyle = '#c08070'; g.font = '34px sans-serif';
-    g.fillText('Escape as a survivor to unlock new monsters', W / 2, Hh / 2 + 52);
+    g.fillText('Escape as a survivor, or level up in the Salvage Maze, to unlock monsters', W / 2, Hh / 2 + 52);
     head.tex.needsUpdate = true;
   }
 

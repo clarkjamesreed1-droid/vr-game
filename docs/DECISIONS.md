@@ -383,3 +383,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 87: small Atrium in the Backrooms
 - Request: put the Atrium back in the (now one-copy) Backrooms, in place of part of the maze. atrium.js gained smallAtrium()/withAtrium(): it overwrites a box of cells (default x 18-32, y 0-16, the top-right quarter) with the room, adds floor 1 ('%' sealed ceiling over the maze) and floor 2 ('@'), and punches doorways wherever the maze outside is open. One survivor spawn in that quarter went with it (7 left).
+
+## Build 88: the Salvage Maze, levels, the Scrapper
+- Design (with the player): a maze off the hub full of all the monsters, junk to salvage, and a salvage area that isn't hard to find, where you level up and get supplies. Levels unlock monsters (or escapes, whichever first) and give perks; the yard idea became this maze.
+- progress.js holds XP/levels/parts/gear (localStorage `hush.salvage`), pure so it's tested in Node. Pace: 150 XP a level to 5, 450 to 10, 1200 to 20, 2700 to 30. Parts give 5/15/40/120 XP.
+- salvage.js: the layout (15x15-room maze, 31 cells at 2 m, loops, a 5x5 station in the middle with 4 doorways, a path of floor arrows from the entrance), built with buildMap (new `scrap` style). Monsters path on a second grid where the station is solid, so they never enter it. Junk is local to each player (not networked) and lies against walls so it doesn't block corridors much; monsters walk through it. The back half of the maze (more than 19 cells from the entrance) is locked until level 8.
+- The monsters' abilities are AI versions with cooldowns, using main.js effects through the host (frozenByScream, startBlur). The monsters are local to each player, so friends in the maze each see their own; players still see each other.
+- Hits: a hand moving faster than 2 m/s inside a piece of junk's box (0.3 s cooldown per hand).
+- The world variable points at the maze's map while you're in it so its lights tick; leaveSalv (called from leaveLab, so from goHub and every go*) puts it back.

@@ -60,6 +60,14 @@ const STYLES = {
     crate: 0x7d8582, ledge: 0x5f6a66, slab: 0x8d9490,
     light: 0xd4eee4, ambient: 0xb8d0c8, fog: 0x080b0a, panel: 0xdff3ea,
   },
+  scrap: {   // build 88: the Salvage Maze (rusty corrugated metal, oily concrete)
+    wall: () => rustWall(),
+    floor: () => noiseTexture('#5a5850', ['#4a4840', '#6a675e', '#3a3020'], 128, 0),
+    ceiling: () => noiseTexture('#2a2826', ['#1e1c1a', '#34302c'], 128, 4),
+    crate: 0x7a5030, ledge: 0x5a5e66, slab: 0x4a4a48,
+    light: 0xffe8c8, ambient: 0xd8d0c0, fog: 0x0a0806, panel: 0xfff0d0,
+    lit: true,
+  },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),
     floor: () => planks('#7a5530', '#5a3a1a', true),
@@ -120,6 +128,17 @@ function muralWall() {
   g.fillRect(0, 98, 256, 5);                                          // kick strip
   for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(20 + k * 44, 30 + (k % 2) * 22, 7, 0, 7); g.fill(); }   // stars-ish dots
   for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(30,20,10,${0.03 + Math.random() * 0.06})`; g.fillRect(Math.random() * 256, Math.random() * 128, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// Build 88: corrugated metal sheets, rusting at the seams and bottom.
+function rustWall() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  for (let x = 0; x < 128; x++) { const k = 0.5 + 0.5 * Math.sin(x / 128 * Math.PI * 16); g.fillStyle = `rgb(${92 + k * 30},${90 + k * 26},${84 + k * 22})`; g.fillRect(x, 0, 1, 128); }
+  for (let k = 0; k < 45; k++) { g.fillStyle = `rgba(${110 + Math.random() * 50},${50 + Math.random() * 25},20,${0.1 + Math.random() * 0.22})`; const y = Math.random() < 0.75 ? 100 + Math.random() * 28 : Math.random() * 128; g.beginPath(); g.ellipse(Math.random() * 128, y, 1 + Math.random() * 4, 1 + Math.random() * 6, 0, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(30,26,20,0.5)'; g.fillRect(0, 62, 128, 3);
+  for (let x = 6; x < 128; x += 20) { g.fillStyle = '#3a3630'; g.fillRect(x, 58, 3, 3); g.fillRect(x, 66, 3, 3); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 

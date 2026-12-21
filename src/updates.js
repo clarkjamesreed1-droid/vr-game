@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [88, 'The Salvage Maze', 'New hub portal: smash junk among ALL the monsters, find the station, level up, unlock monsters.'],
   [87, 'Atrium is back', 'The Backrooms top-right corner is now a small 3-floor Atrium: balconies, bridges, stairs.'],
   [86, 'Lights on', 'Be the Monster rounds are lit normally now. NORMAL LIGHTING theme is now DARK: fog and blackouts.'],
   [85, 'Smaller maps', 'Backrooms, Workshop, Labyrinth and Circus shrunk to about the Playplace size: no hiding far away.'],
