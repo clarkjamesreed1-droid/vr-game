@@ -77,9 +77,10 @@ const STYLES = {
   playplace: {
     wall: () => muralWall(),
     floor: () => playMat(),
-    ceiling: () => noiseTexture('#2a2e36', ['#1c2026', '#3a3f48'], 128, 4),
-    crate: 0xb8432e, ledge: 0xc8a030, slab: 0x3a5a8a, slabPlain: true,   // balconies: plain blue (a tiled texture stretches on long slabs)
-    light: 0xf0f4ff, ambient: 0xd8e0f0, fog: 0x0b0d12, panel: 0xeef4ff,
+    ceiling: () => skyCeiling(),
+    crate: 0xe0503a, ledge: 0xf0b830, slab: 0x4a8ad0, slabPlain: true,   // balconies: plain blue (a tiled texture stretches on long slabs)
+    light: 0xfff6e8, ambient: 0xf0f0ff, fog: 0x0b0d12, panel: 0xffffff,
+    lit: true,   // build 84: the lights are ON (bright haze, not black); they still flicker
   },
   circus: {
     wall: () => circusCanvas(),
@@ -103,15 +104,31 @@ function playMat() {
 }
 // Playplace walls: grey painted blocks with a faded rainbow stripe and a few scribbles.
 function muralWall() {
+  // Build 84: soft-play padding, big bright panels in primary colours with
+  // white seams (it used to be grey brick, which read as the Backrooms).
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  const cols = ['#e8402e', '#f4c020', '#2e7ae0', '#30b050'];
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = cols[i]; g.fillRect(i * 64, 0, 64, 128);
+    const gr = g.createLinearGradient(i * 64, 0, i * 64 + 64, 0);   // puffy padding
+    gr.addColorStop(0, 'rgba(0,0,0,0.18)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(0,0,0,0.18)');
+    g.fillStyle = gr; g.fillRect(i * 64, 0, 64, 128);
+  }
+  g.fillStyle = '#f4f4f0';
+  for (let i = 0; i <= 4; i++) g.fillRect(i * 64 - 2, 0, 4, 128);    // seams
+  g.fillRect(0, 98, 256, 5);                                          // kick strip
+  for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(20 + k * 44, 30 + (k % 2) * 22, 7, 0, 7); g.fill(); }   // stars-ish dots
+  for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(30,20,10,${0.03 + Math.random() * 0.06})`; g.fillRect(Math.random() * 256, Math.random() * 128, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// The Playplace ceiling: painted sky with clouds.
+function skyCeiling() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#8a8c90'; g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1;
-  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); for (let x = (y / 16) % 2 ? 0 : 16; x < 128; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
-  ['#9a4038', '#a07a30', '#4a7a48', '#3a5a8a'].forEach((col, i) => { g.fillStyle = col; g.globalAlpha = 0.75; g.fillRect(0, 70 + i * 9, 128, 9); });
-  g.globalAlpha = 1;
-  for (let k = 0; k < 500; k++) { g.fillStyle = `rgba(30,28,24,${0.05 + Math.random() * 0.12})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
-  g.strokeStyle = 'rgba(90,10,10,0.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(20, 30); for (let x = 20; x < 60; x += 6) g.lineTo(x, 30 + (Math.random() - 0.5) * 12); g.stroke();
+  g.fillStyle = '#8cc8f0'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 5; k++) { g.fillStyle = 'rgba(255,255,255,0.9)'; const x = Math.random() * 128, y = Math.random() * 128; for (let j = 0; j < 4; j++) { g.beginPath(); g.ellipse(x + j * 9 - 14, y + (j % 2) * 4, 10, 7, 0, 0, 7); g.fill(); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
@@ -493,6 +510,7 @@ export function buildMap(scene, def, lighting) {
       flickerUntil = t + FL.len[0] + Math.random() * (FL.len[1] - FL.len[0]);
       nextFlicker = t + FL.every[0] + Math.random() * (FL.every[1] - FL.every[0]);
     }
+    const lit = bright || style.lit;
     if (t < flickerUntil && !bright) k = Math.random() > 0.5 ? 1 : FL.dip;
     if (def.flicker?.fogFar && root.visible) {
       if (k < 1) { if (!fogFar) fogFar = scene.fog.far; scene.fog.far = def.flicker.fogFar; }
@@ -511,9 +529,9 @@ export function buildMap(scene, def, lighting) {
     } else {
       const dark = mode === 'dark' ? 0.15 : 1;
       hemi.color.copy(warm); ambient.color.setHex(style.ambient);
-      hemi.intensity = 2.0 * k * dark * (bright ? 1.35 : 1); ambient.intensity = 0.45 * k * dark * (bright ? 2 : 1);
+      hemi.intensity = 2.0 * k * dark * (lit ? 1.35 : 1); ambient.intensity = 0.45 * k * dark * (lit ? 2 : 1);
       panelMat.color.setHex(k * dark > 0.5 ? (style.noPanels && bright ? 0xfff0d0 : style.panel) : C.lightOff);
-      scene.fog.color.copy(bright ? brightFog : fogColor);
+      if (lit) scene.fog.color.copy(brightFog).multiplyScalar(k * dark); else scene.fog.color.copy(fogColor);
     }
     scene.background.copy(scene.fog.color);
     gate.tick(t, mode);

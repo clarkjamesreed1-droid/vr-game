@@ -78,8 +78,8 @@ export default {
   wallHeight: 3.4,
   ledgeHeight: 1.5,                // soft-play towers
   crateHeight: 0.9,                // foam blocks
-  fog: [8, 34],                    // you can see most of the building
-  flicker: { every: [2.5, 6], len: [0.2, 0.9], dip: 0.35, fogFar: 12 },
+  fog: [14, 46],                   // build 84: lit, you can see the whole building
+  flicker: { every: [2.5, 6], len: [0.2, 0.9], dip: 0.35, fogFar: 16 },
   noBlackout: true,
   floors: playplaceLayout(),
 };

@@ -369,3 +369,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Lighting: map defs can now set `fog: [near, far]` (used when a round starts; the Playplace: 8-34 m), `flicker: { every, len, dip, fogFar }` (Playplace: every 2.5-6 s, 0.2-0.9 s long, dims to 35%, fog pulls in to 12 m while dim) and `noBlackout` (no lights-out every minute).
 - Style `playplace`: foam play-mat floor, grey block walls with a faded rainbow band, plain blue balconies (`slabPlain`: a tiled texture stretches on long merged slabs), scattered play balls (look only), padded bands on the tower legs.
 - Lobby map vote has 5 poster slots now.
+
+## Build 84: Bright Playplace
+- Playtest feedback: the Playplace "is just the Backrooms" and the lighting didn't feel normal. Grey brick walls, a dark ceiling and black fog read as the Backrooms. The style now has `lit: true`: tick uses the bright light levels and a bright haze (scaled by the flicker, so dips still dim the room) without the NORMAL LIGHTING theme.
+- The intro page shows BUILD, because the play link can serve an old copy of some files for a while, which looks like a feature "not working".
