@@ -476,6 +476,8 @@ export function buildMap(scene, def, lighting) {
   const fogColor = new THREE.Color(style.fog);
   let mode = 'normal'; // normal | alarm | dark
   let blackout = false; // lights fully off (every minute or so)
+  let bright = false;   // build 81 NORMAL LIGHTING: steady, brighter lights and a light haze instead of black
+  const brightFog = new THREE.Color(style.light).multiplyScalar(0.32);
   let nextFlicker = 4;
   let flickerUntil = 0;
   const red = new THREE.Color(C.alarm);
@@ -491,7 +493,7 @@ export function buildMap(scene, def, lighting) {
       flickerUntil = t + FL.len[0] + Math.random() * (FL.len[1] - FL.len[0]);
       nextFlicker = t + FL.every[0] + Math.random() * (FL.every[1] - FL.every[0]);
     }
-    if (t < flickerUntil) k = Math.random() > 0.5 ? 1 : FL.dip;
+    if (t < flickerUntil && !bright) k = Math.random() > 0.5 ? 1 : FL.dip;
     if (def.flicker?.fogFar && root.visible) {
       if (k < 1) { if (!fogFar) fogFar = scene.fog.far; scene.fog.far = def.flicker.fogFar; }
       else if (fogFar) { scene.fog.far = fogFar; fogFar = 0; }
@@ -509,13 +511,13 @@ export function buildMap(scene, def, lighting) {
     } else {
       const dark = mode === 'dark' ? 0.15 : 1;
       hemi.color.copy(warm); ambient.color.setHex(style.ambient);
-      hemi.intensity = 2.0 * k * dark; ambient.intensity = 0.45 * k * dark;
-      panelMat.color.setHex(k * dark > 0.5 ? style.panel : C.lightOff);
-      scene.fog.color.copy(fogColor);
+      hemi.intensity = 2.0 * k * dark * (bright ? 1.35 : 1); ambient.intensity = 0.45 * k * dark * (bright ? 2 : 1);
+      panelMat.color.setHex(k * dark > 0.5 ? (style.noPanels && bright ? 0xfff0d0 : style.panel) : C.lightOff);
+      scene.fog.color.copy(bright ? brightFog : fogColor);
     }
     scene.background.copy(scene.fog.color);
     gate.tick(t, mode);
-    deco?.tick(t, k * (mode === 'dark' ? 0.15 : 1) * (blackout ? 0 : 1));
+    deco?.tick(t, (bright ? 1 : k) * (mode === 'dark' ? 0.15 : 1) * (blackout ? 0 : 1));
   }
 
   return {
@@ -537,6 +539,7 @@ export function buildMap(scene, def, lighting) {
       if (m === 'normal') { gate.close(); blackout = false; }
     },
     setBlackout(on) { blackout = on; },
+    setBright(on) { bright = !!on; },
     get blackout() { return blackout; },
   };
 }

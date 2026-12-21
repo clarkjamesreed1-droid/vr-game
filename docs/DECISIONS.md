@@ -309,8 +309,48 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 73
 - The back-right portal slot (x +6.2) is covered by the blast door once it rolls open, and the door opens as soon as you're in the modes room, so whatever stood there was effectively hidden (the old Forest portal, then ESCAPE THE MONSTERS). ESCAPE THE MONSTERS (now violet) moved to the back-left slot; BE THE MONSTER moved to the front wall at x +5.5 (right of the tunnel). The back-right slot is boarded up (COMING SOON). The CHOOSE A GAME MODE sign moved up so it doesn't overlap the countdown sign.
 
+## Build 74
+- Every escape map needs a way out mid-round. The Carnival and Grandma's House share the Carnival engine, so the world gets an optional `atHub(lh)` check that `Carnival.update` runs before anything else; each world places a blue arch (`makeArch`) and its own trigger box. Carnival arch: fence at x -8, away from the start spots (x -3..3). Grandma arch: west hallway wall at z -12.8, its trigger (x < -3.25) is clear of the start spots. The Forest red door now works in the 'run' phase too (it used to be lobby-only).
 
-## Build 74: walkie-talkies, sanity, haunted mirrors
+## Build 75
+- Tickets: `HIDE_SPOTS` is generated from the map (a spot just past each stall/tent/hay/bin, dead tree, every third pine, and beside the bodies), ≥0.5 m from anything solid and next to an open AI-grid cell. The level gets `hide: TICKET_SHOW (20)`; the engine's `st.it` is filled by `pickHidden` at round start, so the leader's snapshot already syncs which spots are live. Tickets are Lambert (dim), flat on the ground, no beam, no spin. Bots walk straight to a goal within 1.5 m because a hidden spot's own grid cell is often 'closed'.
+- Pines: `PINES` is seeded (same trees for everyone), 12 groves plus singles near the fence, kept clear of the start/gate/portal, the cages, the carousel and the big top. Merged geometry, one solid trunk box each. A test floods the AI grid from the start and checks every hiding spot is reachable.
+
+## Build 76
+- Grandma's keys use the same hidden-pool system as the carnival: `HIDE_KEYS` (≈68: table tops first, then the floor beside each piece of furniture, then along the walls), `hide: G_SHOW (16)`. Every spot needs an open AI-grid cell within reach with a clear straight line (`clearLine` against walls and tall furniture).
+- Engine: bots walk straight at a goal within 1.5 m only when `clearTo` finds nothing tall in between, so they never ghost through a wall to a key on the other side.
+- Bug fix: Grandma's BACK TO HUB trigger had no west limit, so the living room behind that wall (same z) sent players to the hub. It now only counts the 0.7 m in front of the arch.
+
+## Build 77
+- `YARD_TREES` (4, solid trunks) sit in the yard's corners, kept off the path and ≥1.15 m from every escape spot. `WOODS` (seeded, 170) are scenery only: outside the picket fence and the house, thickest close to the yard because the fog hides everything past ~12 m. A big grass floor sits just under the yard's grass so the woods have ground.
+
+## Build 78
+- The user chose "add floors" for "3 times bigger". The AI walks a flat 1 m grid and the whole engine works in x/z, so the upstairs and basement are built side by side (x +120 and x -120) at the same height, not stacked. The stairs are triggers: walk past the first step and you're moved to the landing on the other floor. Nobody can see the floors aren't stacked (every floor is enclosed).
+- Engine (carnival.js, generic): `L.floors` + `L.stairs` → `floorOf(x)`, `route()` sends a bot whose goal is on another floor to the stairs (ground is the middle floor), and it hops to the landing on arrival. Flee goals are clamped to the bot's own floor. The local player's stairs are checked every frame; `world.setFloor` moves the 9 lights to your floor (same light count, so no shader recompiles/stutter).
+- Keys: `hideSpots()` per floor, now also requiring the AI grid cell to be *connected* (flood from the stairs) — the doll room had a pocket the grid couldn't reach. 226 spots, `G_SHOW` 30, `G_NEED` 12, play time 420 s.
+- Test: per floor, flood from the landing; every key reachable by you and the AI, stairs reachable both ways, landings off the stairs.
+
+## Build 79
+
+- **Modes room floor 2.** A second room stacked on the modes room (floor at RH + 0.3 = 11.3 m, 6 m high). You stand on the first room's ceiling box. Portals with `floor: 2` get their arch, sign and `world.y` raised. `portalAt` skips portals on the other floor (head y above F2 - 0.3 means floor 2), and the Escape the Monsters 10-second portal ignores floor 2.
+- **Stairs are teleport doorways**, like Grandma's stairs: a doorway in the left wall at z -42.5 on both floors (`stairAt`). Landing 2.6 m in from the wall so you don't bounce straight back; 1.2 s cooldown. The respawn point stays the hub spawn.
+- **Split:** downstairs keeps Escape the Monsters, Be the Monster, Hotel and the Elevator (its doors are decorated at a fixed spot). Upstairs: Lab, Monster vs Monster, Gravity Tag, Paintball.
+- **Walking.** All monsters already had speed-driven leg animation, but Grandma's long skirt hid her legs so she seemed to glide. The skirt is now shorter, narrower and hangs from a hip pivot that swings; her steps are longer, the passing foot lifts, and her body rolls side to side. The Shade (no legs) bobs and sways in steps with alternating arm reaches.
+
+## Build 80
+
+- **Paintball map.** Same 30 x 60 m arena (the AI still shares the MvM walking grid), so `JUNK`/`FORTS` keep their names but now hold the village and the castles. Mirrored (x, z) -> (-x, -z) as before, so it's fair. The cliff + waterfall run down the x = -15 side (both teams share it). Look is our own low-poly style, not the blocky look of the reference picture.
+- **CTF rules** are a pure function, `stepFlags(fl, sc, people, dt)`, run by the leader and sent in the snapshot (`fl`). Pick-up/return radius 1 m from the head (works the same for players and AI), capture within 1.6 m of your flag's stand while your flag is home. A hit carrier drops it (their `dn` goes up). Everyone works out the announcements by comparing the flags to last frame, so no extra messages.
+- **AI**: the first bot on each team (by id) guards with the old cover-to-cover play; the rest go for the enemy flag, a carrier heads home, and anyone whose flag is taken chases it. Bots with a flag job shoot while they walk instead of stopping.
+- **Crossed arms.** The survivor body faces +z, so its left is +x, but arm `side` -1 (the left hand) sat at x = -0.235: every player's arms crossed in front of them. Moved the survivor's shoulders/stumps/idle hands to the right side; for the monster bodies (claws, so no handedness) each arm now follows the hand on its own side.
+
+## Build 81
+
+- **Two theme posters** (`sees`, `lit`) added to the vote; both count as survival rounds (`round.js` treats anything but `locate` as survive). The Labyrinth forces `locate`, so `mapRules` keeps the voted theme in `theme.extra` and `themeOn(id)` checks both.
+- **IT SEES YOU** is local only (no new messages): on the monster's own machine, a survivor (remote player or AI) whose speed is under `STILL_SPEED` (0.6 m/s, the hide & seek number) for 0.35 s is hidden, with their name tag and lights-out marker. Speed is body movement, so looking around and moving your hands is safe. Touching still kills if the monster bumps into you.
+- **NORMAL LIGHTING**: `map.setBright(true)` turns off the flicker, raises the lights, and fades the distance to a light haze (the map's light colour x 0.32) instead of near-black; fog 30-110 m instead of 3-16 m; no lights-out and no ghost flicker darkness.
+
+## Build 82: walkie-talkies, sanity, haunted mirrors
 - Creator's design: sanity + mirrors in "all the maps where you run from something"; "a walkie talkie on your side and you can talk to certain players. But the monster can hear you talking and the walkie talkie."
 - Run-from modes: `round` (survivors only, alive), `survival` (in the hospital), `forest` (after camp), `carn`, `granny`, `lab`, `elev`. Not the hotel, paintball, gravity tag or monster vs monster.
 - "Certain players" = 4 channels (A/X while holding the radio). Channel is saved on the headset.
@@ -322,7 +362,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Mirror haunts: when you walk up to a mirror, chance 0.12 + 0.22 x sanity stage: "behind" (65%, a shadow figure behind you until you turn round) or "freeze" (your reflection stops for 2.5-4 s). Cooldown 15-20 s.
 - Numbers are Claude's first tuning.
 
-## Build 75: The Playplace
+## Build 83: The Playplace
 - Creator asked for a map "big enough to have enough space and small enough not to hide in" (the layout of tag-style VR maps, not a copy of any), with "normal lighting but often flickering so you can see fine in front of you".
 - 21 x 21 cells of 2 m (42 m a side with walls), 2 floors of 3.4 m. Not expanded (no 3x L-shape). Built at (-1200, 1200).
 - Rules checked by tests/playplace.test.mjs: every open ground cell has 2+ open neighbours (no dead ends or closets), the AI reaches every scroll, spawn, the gate and the tower top, every stair has a hole above and open floor past its top.

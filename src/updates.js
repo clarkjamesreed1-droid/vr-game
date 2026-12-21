@@ -5,8 +5,16 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
-  [75, 'The Playplace', 'New small Be the Monster map: a play centre with a climbing tower and balcony. No hiding, lots of chasing.'],
-  [74, 'Radios, sanity and mirrors', 'Walkie-talkie on your hip (the monster hears it). Alone too long? You hallucinate. Mirrors lie.'],
+  [83, 'The Playplace', 'New small Be the Monster map: a play centre with a climbing tower and balcony. No hiding, lots of chasing.'],
+  [82, 'Radios, sanity and mirrors', 'Walkie-talkie on your hip (the monster hears it). Alone too long? You hallucinate. Mirrors lie.'],
+  [81, 'It sees you', 'Be the Monster themes: IT SEES YOU (stand still and the monster cannot see you) and NORMAL LIGHTING.'],
+  [80, 'Capture the flag', 'Paintball is CAPTURE THE FLAG on a green village map with castles and a waterfall. Arms no longer cross.'],
+  [79, 'Portal floor 2', 'The game modes room has a FLOOR 2 with 4 portals (stairs on the left wall). Grandma and the Shade walk now.'],
+  [78, 'Grandmas 3 floors', "Grandma's house has an UPSTAIRS and a BASEMENT. Stairs at the back of the hall. Find 12 keys on 3 floors."],
+  [77, 'Grandmas woods', "Pine trees in Grandma's front yard and a thick dark forest all around her house."],
+  [76, 'Hidden keys', "Grandma's keys hide on the floor by furniture, on tables and in corners. 16 random spots each round."],
+  [75, 'Hidden tickets', 'Carnival tickets hide behind stalls, tents and trees, 20 random spots each round. Pine forests grow in the carnival.'],
+  [74, 'Hub portals', 'Blue BACK TO HUB portals in the Carnival and Grandma\'s House. The Forest red door now works during the hunt too.'],
   [73, 'Portal fix', 'ESCAPE THE MONSTERS is now the purple portal LEFT of the blast door (the open door hid it). BE THE MONSTER is by the tunnel.'],
   [72, "Escape Grandma's House", "New: Escape Grandma's House! Find 10 keys, dodge Grandma's cleaver. Escape portal: Forest, Carnival, Grandma. Lab is back."],
   [71, 'Escape the Monsters', 'Forest, Lab, Carnival and Elevator are now one portal. Stand in it 10 s with up to 4 friends, then vote on where to go.'],

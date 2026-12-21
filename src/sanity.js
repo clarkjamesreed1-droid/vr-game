@@ -1,4 +1,4 @@
-// HUSH: sanity and hallucinations (build 74).
+// HUSH: sanity and hallucinations (build 82).
 //
 // In every mode where you run from something you have SANITY (0-100, shown on
 // your walkie-talkie's screen). It drains while you are alone (no friend

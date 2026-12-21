@@ -1,4 +1,4 @@
-// The Playplace (build 75): a SMALL chase map for Be the Monster.
+// The Playplace (build 83): a SMALL chase map for Be the Monster.
 //
 // An abandoned indoor play centre, about 40 x 40 m: big enough to run, too
 // small and too open to hide in. Made for chasing, not for sneaking:

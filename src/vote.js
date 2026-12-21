@@ -29,6 +29,9 @@ export const PHASES = [
     options: [
       { id: 'survival', label: 'SURVIVAL', icon: 'survival' },
       { id: 'locate', label: 'LOCATE', icon: 'scroll' },
+      // Build 81: both play like SURVIVAL (last 2:30), with a twist.
+      { id: 'sees', label: 'IT SEES YOU', icon: 'eye' },       // the monster only sees survivors who move
+      { id: 'lit', label: 'NORMAL LIGHTING', icon: 'sun' },    // no darkness: the lights are on, you can see far
     ],
   },
 ];

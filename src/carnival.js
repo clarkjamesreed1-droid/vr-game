@@ -22,6 +22,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildNav, nextPoint, stepToward } from './mvm.js';
 import { makeSurvivor } from './creatures.js';
+import { makeArch } from './portalarch.js';
 
 export const CARN_ORIGIN = new THREE.Vector3(-800, 0, 0);
 export const X0 = -30, X1 = 30, Z0 = -60, Z1 = 60;   // 60 x 120 m (build 70: twice as big)
@@ -42,15 +43,13 @@ export const PAD = new THREE.Vector3(9, 0, -55), PAD_R = 0.9;
 // Build 71: the carnival is an ESCAPE THE MONSTERS mode, so the clown is always the AI
 // (the pad is hidden). Set true to let a player stand on the pad and be the clown again.
 export const HUMAN_CLOWN = false;
+// Build 74: a BACK TO HUB portal inside the fence, left of the gate (works any time).
+export const HUB_ARCH = { x: -8, z: Z0 };
 export const BIGTOP = { x0: -8, x1: 8, z0: 46, z1: Z1, door: 1.8 };
 // Cages along the left side; each lever is just outside, toward the middle.
 export const CAGES = [-14, -9, -4].map((z) => ({ x: -12, z, lever: new THREE.Vector3(-10.2, 1.0, z + 0.7) }));
 export const CAGE_HALF = 1.1, CAGE_H = 2.3;
 const D2 = ([x, z]) => [x * 2, z * 2];
-export const TICKET_SPOTS = [
-  ...[[-12, -12], [-6, -10], [6, -16], [13, -6], [4, -4], [-4, 6], [7, 7], [13, 16], [-13, 14], [0, 14.5], [-10, 22], [10, 26]].map(D2),
-  [-22, -40], [24, -50], [0, -30], [-25, 0], [26, 30], [-5, 40], [20, 46], [-26, 45],
-];
 // Stalls and stuff: [x0, z0, x1, z1, height, kind]. The first lot is the old map, spread twice as far apart.
 const spread = ([x0, z0, x1, z1, h, k]) => { const cx = x0 + x1, cz = z0 + z1, hx = (x1 - x0) / 2, hz = (z1 - z0) / 2; return [cx - hx, cz - hz, cx + hx, cz + hz, h, k]; };
 const tent = (x, z) => [x - 2, z - 2, x + 2, z + 2, 2.6, 'tent'];
@@ -70,6 +69,77 @@ export const TREES = [[-27, -54], [27, -52], [-27, -20], [28, -24], [-28, 12], [
 export const TREE_R = 0.35;
 // Bodies on the ground (just scenery, the clown's earlier victims): [x, z, yaw, head off?]
 export const BODIES = [[-6, -24, 0.4, 0], [16, -50, 2.1, 1], [-24, -12, 4.0, 0], [8, 4, 1.2, 1], [-12, 18, 5.3, 0], [22, 26, 0.9, 1], [-18, 40, 3.3, 0], [4, 36, 2.6, 0], [-2, -38, 5.8, 1], [20, -4, 3.9, 0]];
+// Build 75: pine groves, like a forest growing through the carnival. Seeded, so every
+// player gets the same trees. [x, z, height]
+export const PINE_R = 0.3;
+const avoidPine = (x, z) =>
+  (Math.abs(x) < 9 && z < Z0 + 12)                        // the start, the gate and the hub portal
+  || (Math.abs(x - PAD.x) < 2.5 && Math.abs(z - PAD.z) < 2.5)
+  || (Math.abs(x) < 5 && z > BIGTOP.z0 - 6 && z < BIGTOP.z0 + 1)   // in front of the big top door
+  || (z > BIGTOP.z0 - 2 && Math.abs(x) < BIGTOP.x1 + 2)          // the big top itself
+  || (x > -16 && x < -8 && z > -18 && z < 0)               // the cages and their levers
+  || Math.hypot(x, z) < 6;                                 // the carousel
+export const PINES = (() => {
+  let seed = 75;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const out = [];
+  const free = (x, z) => x > X0 + 1.5 && x < X1 - 1.5 && z > Z0 + 1.5 && z < Z1 - 1.5 && !avoidPine(x, z)
+    && !STUFF.some(([x0, z0, x1, z1]) => x > x0 - 2 && x < x1 + 2 && z > z0 - 2 && z < z1 + 2)
+    && !TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < 2.6)
+    && !BODIES.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 2)
+    && !out.some(([px, pz]) => Math.hypot(x - px, z - pz) < 2.6);
+  const groves = [[-22, -42], [22, -32], [-22, -10], [24, -4], [-20, 28], [22, 28], [-4, -28], [10, 16], [-12, 44], [20, 50], [-26, 50], [4, -50]];
+  for (const [gx, gz] of groves) for (let k = 0, n = 0; k < 60 && n < 9; k++) {
+    const a = rnd() * 6.283, r = 1 + rnd() * 6, x = gx + Math.cos(a) * r, z = gz + Math.sin(a) * r;
+    if (free(x, z)) { out.push([+x.toFixed(2), +z.toFixed(2), +(5 + rnd() * 4).toFixed(2)]); n++; }
+  }
+  for (let k = 0; k < 400 && out.length < 140; k++) {   // single trees dotted about, thicker near the fence
+    const edge = rnd() < 0.6, x = edge ? (rnd() < 0.5 ? X0 + 2 + rnd() * 5 : X1 - 2 - rnd() * 5) : X0 + 2 + rnd() * (X1 - X0 - 4), z = Z0 + 2 + rnd() * (Z1 - Z0 - 4);
+    if (free(x, z)) out.push([+x.toFixed(2), +z.toFixed(2), +(5 + rnd() * 4).toFixed(2)]);
+  }
+  return out;
+})();
+// Anything solid on the ground (for placing things and for the tests).
+export const blocked = (x, z, pad = 0.4) => STUFF.some(([x0, z0, x1, z1]) => x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad)
+  || Math.hypot(x, z) < 3.0 + pad
+  || CAGES.some((c) => Math.abs(x - c.x) < CAGE_HALF + pad && Math.abs(z - c.z) < CAGE_HALF + pad)
+  || TREES.some(([tx, tz]) => Math.abs(x - tx) < TREE_R + pad && Math.abs(z - tz) < TREE_R + pad)
+  || PINES.some(([tx, tz]) => Math.abs(x - tx) < PINE_R + pad && Math.abs(z - tz) < PINE_R + pad)
+  || (x > BIGTOP.x0 - pad && x < BIGTOP.x1 + pad && z > BIGTOP.z0 - pad && Math.abs(x) > BIGTOP.door - pad && z < BIGTOP.z0 + 0.3 + pad);
+// Build 75: tickets are HIDDEN. Every stall, tent, hay bale, bin, dead tree and pine gives a
+// tucked-away spot on the ground behind it; each round only TICKET_SHOW of them get a ticket,
+// picked at random. [x, z, y]
+export const TICKET_SHOW = 20;
+export const HIDE_SPOTS = (() => {
+  const out = [], near = (x, z) => out.some(([a, b]) => Math.hypot(a - x, b - z) < 2.5);
+  const tryAt = (x, z, y = 0.08) => {
+    if (x < X0 + 1 || x > X1 - 1 || z < Z0 + 1 || z > Z1 - 1 || blocked(x, z, 0.5) || near(x, z)) return false;
+    if (Math.abs(x) < 6 && z < Z0 + 8) return false;       // not right at the start
+    // the AI walks a 1 m grid (a cell is open if nothing is within 0.8 m): keep spots next to an open cell
+    let ok = false;
+    for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++) for (let j = Math.floor(z) - 1; j <= Math.floor(z) + 1; j++) if (Math.hypot(i + 0.5 - x, j + 0.5 - z) < 1.1 && !blocked(i + 0.5, j + 0.5, 0.8)) ok = true;
+    if (!ok) return false;
+    out.push([+x.toFixed(2), +z.toFixed(2), y]); return true;
+  };
+  STUFF.forEach(([x0, z0, x1, z1], i) => {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, g = 0.9;
+    const sides = [[cx, z1 + g], [cx, z0 - g], [x1 + g, cz], [x0 - g, cz], [x1 + g, z1 + g], [x0 - g, z0 - g]];
+    for (let k = 0; k < sides.length; k++) { const [x, z] = sides[(k + i) % sides.length]; if (tryAt(x, z)) break; }
+  });
+  [...TREES, ...PINES.filter((_, i) => i % 3 === 0)].forEach(([x, z], i) => {
+    for (let k = 0; k < 4; k++) { const a = i + k * 1.57; if (tryAt(x + Math.cos(a) * 1.0, z + Math.sin(a) * 1.0)) break; }
+  });
+  BODIES.forEach(([x, z, yaw]) => tryAt(x - Math.cos(yaw) * 1.1, z - Math.sin(yaw) * 1.1));
+  return out;
+})();
+// Which spots get a ticket this round: `show` of them, at random. 1 = there's a ticket.
+export const TICKET_SPOTS = HIDE_SPOTS;
+export function pickHidden(n, show, rnd = Math.random) {
+  const idx = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  const on = new Array(n).fill(0); for (const i of idx.slice(0, Math.min(show, n))) on[i] = 1;
+  return on;
+}
 
 
 // ---- Pure helpers (unit-tested) --------------------------------------------------
@@ -373,6 +443,16 @@ export function buildCarnival(scene) {
       place(new THREE.CylinderGeometry(0.03, 0.08, len, 5), barkM, x + Math.cos(a) * len * 0.4, y + len * 0.3, z + Math.sin(a) * len * 0.4, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
     }
   });
+  // build 75: pine groves (a trunk and three dark cones each)
+  const pineTrunk = L(0x2a1e14), pineA = L(0x13261a), pineB = L(0x1a301f);
+  PINES.forEach(([x, z, h], i) => {
+    solid(x - PINE_R, 0, z - PINE_R, x + PINE_R, h, z + PINE_R);
+    place(new THREE.CylinderGeometry(0.14, 0.26, h * 0.5, 6), pineTrunk, x, h * 0.25, z);
+    for (let k = 0; k < 3; k++) {
+      const r = (1.7 - k * 0.45) * (h / 7), ch = h * (0.42 - k * 0.06);
+      place(new THREE.ConeGeometry(r, ch, 7), k % 2 ? pineB : pineA, x, h * (0.3 + k * 0.2) + ch / 2, z, 0, i + k, 0);
+    }
+  });
   // the clown's earlier victims, lying in their own blood
   const poolM = new THREE.MeshLambertMaterial({ color: 0x4a0000, transparent: true, opacity: 0.92, depthWrite: false });
   const bodies = new THREE.Group(); group.add(bodies);
@@ -461,7 +541,7 @@ export function buildCarnival(scene) {
 
   for (const [mat, geos] of pending) group.add(new THREE.Mesh(mergeGeometries(geos), mat));
 
-  // the tickets (golden, spinning, with a faint beam so you can find them)
+  // the tickets: build 75 hides them - dull gold, lying in the dirt behind things, no beam
   const tTex = canvasTex(256, 128, (g, w, h) => {
     g.fillStyle = '#e8b830'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#7a4a10'; g.lineWidth = 6; g.setLineDash([10, 6]); g.strokeRect(8, 8, w - 16, h - 16);
@@ -469,12 +549,11 @@ export function buildCarnival(scene) {
     g.font = 'bold 22px serif'; g.fillText('★ EXIT ★', w / 2, 98);
   });
   tTex.wrapS = tTex.wrapT = THREE.ClampToEdgeWrapping;
-  const tMat = new THREE.MeshBasicMaterial({ map: tTex, side: THREE.DoubleSide });
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-  const tickets = TICKET_SPOTS.map(([x, z]) => {
-    const g = new THREE.Group(); g.position.set(x, 1.0, z); group.add(g);
-    g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.2), tMat));
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.2, 9, 8, 1, true), beamMat); beam.position.y = 4.4; g.add(beam);
+  const tMat = new THREE.MeshLambertMaterial({ map: tTex, side: THREE.DoubleSide, color: 0xb0a080, emissive: 0x181000 });
+  const tickets = HIDE_SPOTS.map(([x, z, y], i) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); group.add(g);
+    const tk = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.2), tMat);
+    tk.rotation.set(-Math.PI / 2 + 0.25, (i * 1.7) % 6.28, 0, 'YXZ'); g.add(tk);   // flat on the ground, a little crumpled up
     return g;
   });
 
@@ -487,9 +566,16 @@ export function buildCarnival(scene) {
   padSign.ctx.fillStyle = '#1a0a2a'; padSign.ctx.fillRect(0, 0, 256, 64); padSign.ctx.fillStyle = '#d090ff'; padSign.ctx.font = 'bold 30px sans-serif'; padSign.ctx.textAlign = 'center'; padSign.ctx.fillText('STAND HERE = CLOWN', 128, 42); padSign.tex.needsUpdate = true;
   padSign.m.position.set(PAD.x, 1.6, PAD.z + 1.2); padSign.m.rotation.y = Math.PI; group.add(padSign.m);
 
+  // BACK TO HUB: a portal arch against the fence, facing in
+  const hubArch = makeArch(0x4080ff); hubArch.group.position.set(HUB_ARCH.x, 0, HUB_ARCH.z + 0.05); group.add(hubArch.group);
+  const hubSign = canvasPlane(2.4, 0.6, 256);
+  hubSign.ctx.fillStyle = '#0a1020'; hubSign.ctx.fillRect(0, 0, 256, 64); hubSign.ctx.fillStyle = '#a0c8ff'; hubSign.ctx.font = 'bold 34px sans-serif'; hubSign.ctx.textAlign = 'center'; hubSign.ctx.fillText('BACK TO HUB', 128, 44); hubSign.tex.needsUpdate = true;
+  hubSign.m.position.set(HUB_ARCH.x, 3.6, HUB_ARCH.z + 0.1); group.add(hubSign.m);
+
   let gateOpen = 0;
   return {
     O, W, group, colliders, gateBox, tickets, signs, levers, pad, padSign, lights,
+    atHub(lh) { return Math.abs(lh.x - HUB_ARCH.x) < 1.0 && lh.z < HUB_ARCH.z + 0.6; },
     setGate(open) { this.gateTarget = open ? 1 : 0; },
     tick(t, dt) {
       carousel.rotation.y = t * 0.25;
@@ -498,9 +584,9 @@ export function buildCarnival(scene) {
       for (const c of wheel.children) if (c.userData.a !== undefined) c.rotation.z = -wheel.rotation.z;
       gateOpen += ((this.gateTarget || 0) - gateOpen) * Math.min(1, dt * 1.5);
       doors[0].position.x = -1 - gateOpen * 2; doors[1].position.x = 1 + gateOpen * 2;
-      for (const tk of tickets) { tk.rotation.y = t * 1.5; tk.children[0].position.y = Math.sin(t * 2) * 0.08; }
       lights.forEach((l, i) => { l.intensity = 9 * (Math.random() < 0.015 ? 0.2 : 1); });
       pad.material.opacity = 0.55 + Math.sin(t * 3) * 0.25;
+      hubArch.tick(t);
     },
   };
 }
@@ -520,13 +606,13 @@ function carnSign(sg, si, st, clock, L) {
 export const CARN_LEVEL = {
   id: 'carn', net: 'cv',
   b: { x0: X0, x1: X1, z0: Z0, z1: Z1 }, nav: CARN_NAV,
-  spots: TICKET_SPOTS, need: NEED, playTime: PLAY_TIME, gateTime: GATE_TIME,
+  spots: HIDE_SPOTS, hide: TICKET_SHOW, need: NEED, playTime: PLAY_TIME, gateTime: GATE_TIME,
   gate: GATE, outArea: OUT_AREA, start: START, home: CLOWN_HOME, cages: CAGES,
   speed: BOT_SPEED, chase: 22, human: HUMAN_CLOWN, pad: PAD, padR: PAD_R,
   makeMonster: () => makeClown(1), bells: true,
   text: {
     title: 'ESCAPE THE CARNIVAL', short: 'CARNIVAL', place: 'the carnival', items: 'golden tickets', door: 'the EXIT gate',
-    monster: 'THE CLOWN', lair: 'The clown lives in the big top...', hint: 'Find the golden tickets',
+    monster: 'THE CLOWN', lair: 'The clown lives in the big top...', hint: 'Tickets are hidden behind things',
     caught: ['THE CLOWN CUT YOU UP!', 'You wake up locked in a cage...', 'A friend can pull the lever to free you'],
   },
   laugh: (snd) => [0, 160, 320, 480].forEach((d, k) => setTimeout(() => snd.beep?.(420 - k * 40, 0.12, 0.12, 'sawtooth'), d)),
@@ -557,7 +643,7 @@ export class Carnival {
   get me() { return this.st.ro[this.myId]; }
   get leader() { return [this.myId, ...(this.h.players?.() || []).map((p) => p.id)].sort()[0]; }
   get isLeader() { return this.leader === this.myId; }
-  freshState() { return { ph: 'warm', tl: WARM_TIME, ro: {}, it: this.L.spots.map(() => 1), tk: 0, open: 0, bp: {}, wn: '', g: Date.now() }; }
+  freshState() { return { ph: 'warm', tl: WARM_TIME, ro: {}, it: (this.L.hide ? pickHidden(this.L.spots.length, this.L.hide) : this.L.spots.map(() => 1)), tk: 0, open: 0, bp: {}, wn: '', g: Date.now() }; }
   // Is this (remote) player the clown? (main.js hides their normal body; we draw a clown instead)
   isClown(id) { return this.active && this.st.ro[id]?.rl === 'c' && !this.st.ro[id]?.bot; }
 
@@ -749,7 +835,7 @@ export class Carnival {
       // tickets
       st.it.forEach((on, i) => {
         if (!on) return;
-        const tp = new THREE.Vector3(this.L.spots[i][0], 1.0, this.L.spots[i][1]);
+        const tp = new THREE.Vector3(this.L.spots[i][0], this.L.spots[i][2] ?? 1.0, this.L.spots[i][1]);
         if ((Math.hypot(lh.x - tp.x, lh.z - tp.z) < PICK_R || handsL.some((hp) => hp.distanceTo(tp) < 0.35)) && ok('t' + i)) { this.ask({ q: 'pick', i }); this.h.sound.beep?.(1320, 0.08, 0.1); setTimeout(() => this.h.sound.beep?.(1760, 0.12, 0.1), 90); this.h.pulse?.(1, 0.5, 80); }
       });
       // levers
@@ -770,6 +856,18 @@ export class Carnival {
     // levers wobble when someone's caged (so you notice)
     this.L.cages.forEach((c, i) => { const caged = Object.values(st.ro).some((o) => o.st === 'cage' && o.cg === i); w.levers[i].arm.rotation.z = caged ? 0.5 + Math.sin(s.t * 6) * 0.08 : -0.5; w.levers[i].knob.material.color.setHex(caged ? 0xff3020 : 0x30ff60); });
 
+    // build 78: stairs (levels with more than one floor). Walk onto the steps to change floors.
+    if (this.L.stairs) {
+      const sl = this.L.stairs.find((q) => lh.x > q.box.x0 && lh.x < q.box.x1 && lh.z > q.box.z0 && lh.z < q.box.z1);
+      if (sl && ok('stair', 1200)) {
+        this.goTo(new THREE.Vector3(sl.land[0], 0, sl.land[1]));
+        for (let k = 0; k < 4; k++) setTimeout(() => this.h.sound.beep?.(70 + k * 6, 0.12, 0.08, 'triangle'), k * 140);   // creaky steps
+        this.h.hud.announce([sl.name], 1.5, '#d8b070');
+      }
+      w.setFloor?.(this.floorOf(lh.x));
+    }
+    // BACK TO HUB portal (any time)
+    if (w.atHub?.(lh)) { this.h.goHub(); return null; }
     // EXIT back to the hub: from the outside area, walk to its far end
     if (lh.z < this.L.outArea.z0 + 1.2 && Math.abs(lh.x) < this.L.outArea.x1) { this.h.goHub(); return null; }
 
@@ -841,7 +939,7 @@ export class Carnival {
     if (st.ph === 'play' && freeCount(st.ro) === 0) { st.ph = 'end'; st.tl = END_TIME; st.wn = outCount(st.ro) > 0 ? 's' : 'c'; }
     if (st.tl <= 0) {
       if (st.ph === 'warm') {
-        st.ph = 'play'; st.tl = this.L.playTime; st.wn = ''; st.tk = 0; st.open = 0; st.it = this.L.spots.map(() => 1);
+        st.ph = 'play'; st.tl = this.L.playTime; st.wn = ''; st.tk = 0; st.open = 0; st.it = (this.L.hide ? pickHidden(this.L.spots.length, this.L.hide) : this.L.spots.map(() => 1));
         for (const r of Object.values(st.ro)) { r.st = 'free'; r.cg = -1; r.t = 0; }
         this.placeBots();
       } else if (st.ph === 'play') { st.ph = 'end'; st.tl = END_TIME; st.wn = outCount(st.ro) > 0 ? 's' : 'c'; }
@@ -884,7 +982,7 @@ export class Carnival {
       if (r.rl === 'c') {
         let prey = null, pd = 1e9;
         for (const p of free) { const d = Math.hypot(p.p.x - b.pos.x, p.p.z - b.pos.z); if (d < pd) { pd = d; prey = p; } }
-        // a walkie-talkie it can hear (build 74): go and look
+        // a walkie-talkie it can hear (build 82): go and look
         let heard = null, hd = 20;
         for (const n of this.h.radioNoises?.() || []) { const lp = n.pos.clone().sub(this.w.O); const d = Math.hypot(lp.x - b.pos.x, lp.z - b.pos.z); if (d < hd) { hd = d; heard = lp.setY(0); } }
         if (prey && pd < this.L.chase) { goal = prey.p; speed = pd < 4 ? this.L.speed.lunge : this.L.speed.c; }
@@ -898,7 +996,7 @@ export class Carnival {
         for (const c of clowns) { const d = Math.hypot(c.p.x - b.pos.x, c.p.z - b.pos.z); if (d < td) { td = d; th = c; } }
         if (th && td < 6.5) {
           const away = b.pos.clone().sub(th.p).setY(0); if (away.lengthSq() < 1e-4) away.set(1, 0, 0);
-          goal = b.pos.clone().addScaledVector(away.normalize(), 6); goal.x = THREE.MathUtils.clamp(goal.x, this.L.b.x0 + 1, this.L.b.x1 - 1); goal.z = THREE.MathUtils.clamp(goal.z, this.L.b.z0 + 1, this.L.b.z1 - 1);
+          goal = b.pos.clone().addScaledVector(away.normalize(), 6); const fb = this.L.floors ? this.L.floors[this.floorOf(b.pos.x)] : this.L.b; goal.x = THREE.MathUtils.clamp(goal.x, fb.x0 + 1, fb.x1 - 1); goal.z = THREE.MathUtils.clamp(goal.z, this.L.b.z0 + 1, this.L.b.z1 - 1);
           speed = this.L.speed.s * 1.1; b.think = 0.4;
         } else if (b.think <= 0 || !goal) {
           b.think = 1 + Math.random();
@@ -921,11 +1019,36 @@ export class Carnival {
       }
       b.goal = goal;
       if (!goal || st.ro[id].st !== 'free') { b.mv = false; continue; }
-      const np = nextPoint(this.nav, b.pos, goal);
+      // close to the goal: walk straight at it (hidden tickets sit in tight spots the grid calls closed)
+      const sub = this.route(b, goal);
+      if (!sub) { b.mv = false; continue; }   // just took the stairs
+      const np = Math.hypot(sub.x - b.pos.x, sub.z - b.pos.z) < 1.5 && this.clearTo(b.pos, sub) ? sub.clone().setY(0) : nextPoint(this.nav, b.pos, sub);
       const nx = stepToward(b.pos, np, speed, dt);
       if (nx.distanceTo(b.pos) > 1e-4) b.yaw = Math.atan2(nx.x - b.pos.x, nx.z - b.pos.z);
       b.mv = nx.distanceTo(b.pos) > 1e-4; b.speed = speed; b.pos.copy(nx);
     }
+  }
+
+  // Which floor an x position is on (levels with floors side by side; 0 otherwise).
+  floorOf(x) { const F = this.L.floors; if (!F) return 0; const i = F.findIndex((f) => x > f.x0 - 15 && x < f.x1 + 15); return i < 0 ? 0 : i; }
+  // A goal on another floor: head for the stairs instead (and take them when you get there).
+  route(b, goal) {
+    if (!this.L.stairs) return goal;
+    const fa = this.floorOf(b.pos.x), fg = this.floorOf(goal.x);
+    if (fa === fg) return goal;
+    const link = this.L.stairs.find((q) => q.from === fa && q.to === fg) || this.L.stairs.find((q) => q.from === fa && q.to === 0) || this.L.stairs.find((q) => q.from === fa);
+    if (!link) return goal;
+    if (Math.hypot(link.go[0] - b.pos.x, link.go[1] - b.pos.z) < 0.6) { b.pos.set(link.land[0], 0, link.land[1]); b.think = 0; return null; }
+    return new THREE.Vector3(link.go[0], 0, link.go[1]);
+  }
+  // Nothing tall (a wall, a wardrobe, a tree) between a bot and a point? (so they never walk through walls)
+  clearTo(a, b) {
+    const O = this.w.O;
+    for (let k = 1; k < 8; k++) {
+      const f = k / 8, x = O.x + a.x + (b.x - a.x) * f, z = O.z + a.z + (b.z - a.z) * f;
+      for (const c of this.w.colliders) if (c.max.y - O.y > 1.0 && c.min.y - O.y < 1.6 && x > c.min.x - 0.05 && x < c.max.x + 0.05 && z > c.min.z - 0.05 && z < c.max.z + 0.05) return false;
+    }
+    return true;
   }
 
   // Bots: the leader moves them; everyone else follows the snapshot.

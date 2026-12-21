@@ -57,7 +57,7 @@ export function levelStats(level) {
 }
 export const FLOOR_NAMES = hospitalDef.floorNames || [];
 const SIGHT_RANGE = 14;   // the Many-Eyed sees this far (same floor, no wall between)
-const RADIO_HEAR = 20;    // m: a walkie-talkie (or someone talking into one) is heard this far (build 74)
+const RADIO_HEAR = 20;    // m: a walkie-talkie (or someone talking into one) is heard this far (build 82)
 const HEAR_NEAR = 5;      // the Swallower always hears you this close...
 const HEAR_RUN = 20;      // ...and hears you moving fast (> RUN_SPEED) this far
 const RUN_SPEED = 1.6;    // m/s
@@ -706,7 +706,7 @@ export class Survival {
   brain(m, dt, prey, preySpd, head) {
     const pos = m.ai.pos;
     const noise = nearest(this.noises.map((n) => n.pos), pos, m.stats.hearing ? 45 : 30)
-      || nearest((this.h.radioNoises?.() || []).map((n) => n.pos), pos, RADIO_HEAR);   // walkie-talkies (build 74)
+      || nearest((this.h.radioNoises?.() || []).map((n) => n.pos), pos, RADIO_HEAR);   // walkie-talkies (build 82)
     let target = noise || nearest(prey, pos) || head, mult = 1;
     m.alert = 0;
     if (m.stats.gait === 'burst') {               // waddle 2.4 s, sprint 1.2 s

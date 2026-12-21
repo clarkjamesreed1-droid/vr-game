@@ -91,7 +91,7 @@ export class Voice {
       audio.setVolume(0);
       this.scene.add(audio);
       entry.audio = audio;
-      // The same voice coming out of a walkie-talkie (build 74): thin and
+      // The same voice coming out of a walkie-talkie (build 82): thin and
       // crackly (band-pass + a little distortion), from a radio, not a head.
       try {
         const radio = new THREE.PositionalAudio(this.listener);
@@ -128,7 +128,7 @@ export class Voice {
   dropAll() { for (const id of [...this.calls.keys()]) this.drop(id); }
 
   // Every frame. players: [{ id, head: Vector3, hear: bool, radio?: { mine, at, vol } }];
-  // me: your head. radio (build 74): how you hear that player's walkie-talkie
+  // me: your head. radio (build 82): how you hear that player's walkie-talkie
   // (see radioRoute in radio.js): through your own radio, or a nearby one.
   update(dt, players, me) {
     const net = this.net;

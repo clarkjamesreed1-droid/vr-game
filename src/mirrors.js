@@ -1,4 +1,4 @@
-// HUSH: haunted mirrors (build 74).
+// HUSH: haunted mirrors (build 82).
 //
 // Old mirrors hang on the walls of every map where you run from something.
 // Walk up to one and it really reflects: the room, your friends, the monster,

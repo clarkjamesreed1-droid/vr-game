@@ -1,4 +1,4 @@
-// HUSH: walkie-talkies (build 74).
+// HUSH: walkie-talkies (build 82).
 //
 // In every mode where you run from something, a walkie-talkie hangs on your
 // LEFT hip. Reach down to it and hold GRIP to take it; let go of GRIP and it

@@ -400,7 +400,7 @@ export class Forest {
     this.lastHead = head.clone();
     this.w.tick(t, dt);
     this.torch.intensity = this.phase !== 'off' ? 10 : 0;
-    if (this.w.atHubDoor(head) && this.phase !== 'run') { this.h.goHub(); return null; }
+    if (this.w.atHubDoor(head)) { this.h.goHub(); return null; }   // (build 74: works during the hunt too)
 
     if (this.phase === 'camp') {
       const before = Math.ceil(this.campT);
@@ -453,7 +453,7 @@ export class Forest {
       };
       if (!this.dead) add(this.myId, head, this.voice);
       for (const p of this.mp ? this.mp.players() : []) if (this.crew.includes(p.id) && this.alive.get(p.id) && p.head) add(p.id, p.head, p.voice || 0);
-      // Walkie-talkies (build 74): every radio playing someone's voice, and the talker.
+      // Walkie-talkies (build 82): every radio playing someone's voice, and the talker.
       for (const n of this.h.radioNoises?.() || []) prey.push({ id: n.id, pos: n.pos, spd: 0, voice: n.loud * 0.45 });
       // The prisoner tiptoes (they make the noise of a slow walk).
       if (pr && pr.state === 'free') { add('prisoner', pr.ai.pos.clone().setY(1.3), 0); prey[prey.length - 1].spd = Math.min(prey[prey.length - 1].spd, 1.2); }

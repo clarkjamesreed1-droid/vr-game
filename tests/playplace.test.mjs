@@ -1,4 +1,4 @@
-// The Playplace (build 75): a small chase map with no hiding holes.
+// The Playplace (build 83): a small chase map with no hiding holes.
 import assert from 'node:assert/strict';
 import def, { SIZE, FEATURES, playplaceLayout } from '../src/maps/playplace.js';
 import { Grid, gridFromDef } from '../src/ai.js';

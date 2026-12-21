@@ -1,4 +1,4 @@
-// Build 74: walkie-talkies, sanity, hallucination helpers, mirror placement.
+// Build 82: walkie-talkies, sanity, hallucination helpers, mirror placement.
 import assert from 'node:assert/strict';
 import * as THREE from '../lib/three/three.module.js';
 import { hipPos, radioNoises, radioRoute, SPEAKER_RANGE, CHANNELS } from '../src/radio.js';
@@ -107,4 +107,4 @@ test('no tall walls: no mirrors (an open field)', () => {
   assert.deepEqual(findMirrorSpots([box(-50, -1, -50, 50, 0, 50), box(3, 0, 3, 3.3, 6, 3.3)], 'forest'), []);
 });
 
-console.log(`build74: ${passed} passed`);
+console.log(`build82: ${passed} passed`);

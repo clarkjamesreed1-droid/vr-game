@@ -369,7 +369,7 @@ export function makeMinotaur(size = 1) {
     reach(handsWorld) {
       root.updateMatrixWorld(true);
       const inv = root.matrixWorld.clone().invert();
-      arms.forEach((A) => { const w = handsWorld[A.s < 0 ? 0 : 1]; A.target = w ? w.clone().applyMatrix4(inv) : null; });
+      arms.forEach((A) => { const w = handsWorld[A.s < 0 ? 1 : 0]; A.target = w ? w.clone().applyMatrix4(inv) : null; });
       pose(lastMoving);
     },
     addTo(scene) { scene.add(root); },

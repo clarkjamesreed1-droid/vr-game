@@ -1,4 +1,12 @@
-// HUSH: PAINTBALL WARS (build 68). RED vs BLUE in a junkyard: wrecked cars,
+// HUSH: PAINTBALL WARS (build 68; build 80: CAPTURE THE FLAG on a green
+// village map: a stone castle for each team at the ends, wooden huts, hay,
+// market stalls and trees in the middle, a cliff with a waterfall down one side).
+// Grab the other team's flag from their castle and bring it to yours (your own
+// flag must be at home). Get splatted while carrying it and you drop it; touch
+// your own dropped flag to send it home (it goes home by itself after 20 s).
+// First to 3 captures, or most captures after 5 minutes, wins.
+//
+// The original (build 68) notes: RED vs BLUE in a junkyard: wrecked cars,
 // shipping containers, tyre stacks and crates in the middle, a wooden fort at
 // each end. Everyone has a paintball gun in their RIGHT hand (TRIGGER shoots,
 // hold it for rapid fire). On top of the gun is a REAL SCOPE: bring it up to
@@ -20,7 +28,8 @@ import { buildNav, nextPoint, stepToward, NAV } from './mvm.js';
 export const PB_ORIGIN = new THREE.Vector3(800, 0, 0);
 export const X0 = NAV.x0, X1 = NAV.x0 + NAV.nx, Z0 = NAV.z0, Z1 = NAV.z0 + NAV.nz;   // -15..15, -30..30 (same as the MvM arena, so the AI can share its walking code)
 export const FENCE_H = 3.6;
-export const WARM_TIME = 10, PLAY_TIME = 180, END_TIME = 8;
+export const WARM_TIME = 10, PLAY_TIME = 300, END_TIME = 8;
+export const CAPS_TO_WIN = 3, FLAG_R = 1.0, CAP_R = 1.6, FLAG_RETURN = 20;
 export const TEAM_MIN = 3;                 // AI fills each team up to this
 export const SAFE_TIME = 2;                // after a hit: back at the fort, can't be hit
 export const BALL_SPEED = 34, BALL_GRAV = 5, BALL_LIFE = 2.2;
@@ -39,30 +48,40 @@ export const baseSign = (tm) => (tm === 'r' ? 1 : -1);
 export const other = (tm) => (tm === 'r' ? 'b' : 'r');
 // Spawn spots inside the fort (behind its front wall).
 // (the deck and its steps are on the right, x > 0, in the red fort; mirrored for blue)
-export const spawnFor = (tm, k = 0) => new THREE.Vector3(baseSign(tm) * (k >= 6 ? -7 + (k % 6) * 1.3 : -5.5 + (k % 6) * 1.6), 0, baseSign(tm) * (k >= 6 ? 27.6 : 25.4));
+export const spawnFor = (tm, k = 0) => new THREE.Vector3(baseSign(tm) * (k >= 6 ? -7 + (k % 6) * 1.3 : -5.5 + (k % 6) * 1.6), 0, baseSign(tm) * (k >= 6 ? 26.2 : 24.8));
+// Where each team's flag lives (inside its castle, at the back).
+export const flagHome = (tm) => [baseSign(tm) * -2.5, baseSign(tm) * 28.5];
 export const exitDoor = (tm) => new THREE.Vector3(-baseSign(tm) * (X1 - 0.25), 0, baseSign(tm) * 24.5);
 export const EXIT_R = 1.1;
 
-// The junk, for the red half (z > 0). The blue half is the same turned around
+// The village, for the red half (z > 0). The blue half is the same turned around
 // (x, z) -> (-x, -z), so it's fair.   [x0, z0, x1, z1, height, kind]
+// (JUNK / FORTS keep their old names: the AI cover spots and tests use them.)
 const HALF = [
-  [-11, 4, -9.2, 8.2, 1.05, 'car'], [5, 12, 9.2, 13.8, 1.05, 'car'], [-14.2, 11, -10.6, 12.8, 1.05, 'car'],
-  [8, 3, 10.4, 9, 2.6, 'cont'], [-6, 14, 0, 16.4, 2.6, 'cont'],
-  [-2, 6, -1, 7, 1.2, 'tire'], [3, 7.5, 4, 8.5, 0.9, 'tire'], [-13.4, 16, -12.4, 17, 1.2, 'tire'], [11.5, 17, 12.5, 18, 1.2, 'tire'],
-  [-8, 9.6, -6.6, 11, 1.4, 'crate'], [1.5, 3, 2.9, 4.4, 1.2, 'crate'], [10, 14.8, 11.4, 16.2, 1.4, 'crate'], [-12.6, 0.6, -11.1, 2.1, 1.2, 'crate'],
-  [-11, 19.2, -6.5, 19.5, 1.6, 'sheet'], [6.5, 19.2, 11, 19.5, 1.6, 'sheet'], [2, 16.8, 4.4, 17.1, 1.3, 'sheet'],
-  [5.4, 0.4, 6.2, 1.2, 1.0, 'barrel'], [-3.9, 10.4, -3.1, 11.2, 1.0, 'barrel'], [13, 8, 13.8, 8.8, 1.0, 'barrel'],
+  [-12, 6, -8.5, 9.5, 2.4, 'hut'], [8.5, 9, 12.5, 12.5, 2.4, 'hut'], [-4.5, 13.5, -1.5, 16.5, 2.4, 'hut'], [5, 3, 8, 6, 2.4, 'hut'],
+  [-7, 2.5, -4.5, 3.7, 1.1, 'stall'], [1.5, 9.5, 4, 10.7, 1.1, 'stall'],
+  [-2.9, 5, -1.9, 6, 1.0, 'hay'], [10.5, 16, 11.7, 17.2, 1.0, 'hay'], [-11.7, 14, -10.5, 15.2, 1.0, 'hay'], [3.5, 15.5, 4.7, 16.7, 1.0, 'hay'], [12.4, 3, 13.6, 4.2, 1.0, 'hay'],
+  [-8.5, 11.8, -6.5, 13, 1.05, 'cart'],
+  [-11, 18.8, -6.5, 19.1, 1.0, 'fence'], [6.5, 18.8, 11, 19.1, 1.0, 'fence'],
+  [-13.8, 2.4, -13.2, 3.0, 3.2, 'tree'], [13.2, 20, 13.8, 20.6, 3.2, 'tree'], [-13.8, 19.6, -13.2, 20.2, 3.2, 'tree'], [7.7, 15.5, 8.3, 16.1, 3.2, 'tree'], [-5.3, 8.2, -4.7, 8.8, 3.2, 'tree'],
 ];
-export const JUNK = [...HALF, ...HALF.map(([x0, z0, x1, z1, h, k]) => [-x1, -z1, -x0, -z0, h, k]), [-3, -1.2, 3, 1.2, 2.6, 'cont']];
-// The forts (red one; blue is turned around). Chest-high walls you shoot over,
-// a door gap in the middle, a raised deck in one corner with steps.
-// (Monkeys are small: your eyes are only about 0.7 m up, so the walls are 0.55 m.)
+export const JUNK = [...HALF, ...HALF.map(([x0, z0, x1, z1, h, k]) => [-x1, -z1, -x0, -z0, h, k]), [-1, -1, 1, 1, 1.2, 'well']];
+// Dirt paths on the grass (red half; mirrored): [xa, za, xb, zb, width]
+const PATH_HALF = [[0, 21.6, 0, 2.2, 2.2], [0, 8, 9.5, 7.6, 1.5], [0, 10.6, -9.5, 10.4, 1.5], [0, 18, 9, 20.4, 1.3], [0, 18, -9, 20.4, 1.3]];
+export const PATHS = [...PATH_HALF, ...PATH_HALF.map(([a, b, c, d, w]) => [-a, -b, -c, -d, w])];
+// The castles (red one; blue is turned around). The front wall is chest high
+// (you shoot over it) with a gate in the middle; tall stone side walls, towers
+// on the corners, a raised rampart in one corner with steps.
+// (Monkeys are small: your eyes are only about 0.7 m up, so the front wall is 0.55 m.)
 const FORT_HALF = [
-  [-8, 21.8, -1.3, 22.1, 0.55], [1.3, 21.8, 8, 22.1, 0.55],          // front wall (door in the middle)
-  [-8.3, 21.8, -8, 29.6, 0.55], [8, 21.8, 8.3, 29.6, 0.55],          // side walls
-  [3.4, 24.4, 8, 29.6, 1.5],                                       // the deck
-  [3.4, 24.1, 8, 24.4, 2.0],                                       // its railing (above the deck)
+  [-8, 21.8, -1.3, 22.1, 0.55], [1.3, 21.8, 8, 22.1, 0.55],          // front wall (gate in the middle)
+  [-8.3, 21.8, -8, 29.6, 1.8], [8, 21.8, 8.3, 29.6, 1.8],            // side walls (stone, tall)
+  [3.4, 24.4, 8, 29.6, 1.5],                                       // the rampart
+  [3.4, 24.1, 8, 24.4, 2.0],                                       // its parapet (above the rampart)
   [0.4, 26.4, 1.4, 29.6, 0.5], [1.4, 26.4, 2.4, 29.6, 1.0], [2.4, 26.4, 3.4, 29.6, 1.5],   // steps up
+  [-9.1, 21.2, -7.3, 23.0, 3.6], [7.3, 21.2, 9.1, 23.0, 3.6],        // front towers
+  [-9.1, 28.4, -7.3, 30, 3.6], [7.3, 28.4, 9.1, 30, 3.6],            // back towers
+  [-1.9, 21.7, -1.3, 22.2, 2.8], [1.3, 21.7, 1.9, 22.2, 2.8],        // gate posts
 ];
 export const FORTS = [...FORT_HALF, ...FORT_HALF.map(([x0, z0, x1, z1, h]) => [-x1, -z1, -x0, -z0, h])];
 
@@ -114,6 +133,35 @@ export function fillRoster(old, players) {
     for (let n = 0; want > 0; n++) { const id = `ai-${tm}${n}`; if (!ro[id]) { ro[id] = { tm, k: 0, dn: 0, bot: true }; want--; } }
   }
   return ro;
+}
+// ---- Capture the flag (pure; the leader runs it) ----
+// fl: { r: { s: 'h'|'c'|'d', x, z, by, t }, b: ... } (s: home / carried / dropped)
+export const freshFlags = () => Object.fromEntries(TEAMS.map((tm) => { const [x, z] = flagHome(tm); return [tm, { s: 'h', x, z, by: '', t: 0 }]; }));
+// people: [{ id, tm, dn, x, z }] (map coords). Changes fl and sc; returns events
+// [{ e: 'take'|'drop'|'back'|'cap', tm (the flag's team), by }].
+export function stepFlags(fl, sc, people, dt) {
+  const ev = [];
+  const home = (tm) => { const [x, z] = flagHome(tm); Object.assign(fl[tm], { s: 'h', x, z, by: '', t: 0 }); };
+  for (const tm of TEAMS) {
+    const F = fl[tm];
+    if (F.s === 'c') {
+      const p = people.find((q) => q.id === F.by);
+      if (!p || p.dn > 0) { F.s = 'd'; F.t = FLAG_RETURN; ev.push({ e: 'drop', tm, by: F.by }); F.by = ''; continue; }
+      F.x = p.x; F.z = p.z;
+      const [hx, hz] = flagHome(p.tm);
+      if (fl[p.tm].s === 'h' && Math.hypot(p.x - hx, p.z - hz) < CAP_R) {
+        sc[p.tm === 'r' ? 0 : 1]++; ev.push({ e: 'cap', tm, by: p.id }); home(tm);
+      }
+      continue;
+    }
+    if (F.s === 'd') { F.t -= dt; if (F.t <= 0) { home(tm); ev.push({ e: 'back', tm, by: '' }); continue; } }
+    for (const p of people) {
+      if (p.dn > 0 || Math.hypot(p.x - F.x, p.z - F.z) > FLAG_R) continue;
+      if (p.tm !== tm && !TEAMS.some((o) => fl[o].s === 'c' && fl[o].by === p.id)) { F.s = 'c'; F.by = p.id; F.t = 0; ev.push({ e: 'take', tm, by: p.id }); break; }
+      if (p.tm === tm && F.s === 'd') { home(tm); ev.push({ e: 'back', tm, by: p.id }); break; }
+    }
+  }
+  return ev;
 }
 export const winner = (sc) => (sc[0] > sc[1] ? 'r' : sc[1] > sc[0] ? 'b' : '');
 // Where the AI likes to stand: beside the junk, a step out from each side.
@@ -169,78 +217,204 @@ export function buildPaintball(scene) {
   const box = (x0, y0, z0, x1, y1, z1, mat, isSolid = true) => { if (isSolid) solid(x0, y0, z0, x1, y1, z1); if (mat) place(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); };
   const L = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
 
-  // ground: dusty dirt with oil stains
-  const dirt = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#6a5a44'; g.fillRect(0, 0, w, h);
-    for (let k = 0; k < 900; k++) { g.fillStyle = ['#5a4a36', '#7a6a52', '#4e4030', '#857560'][k % 4]; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 3); }
-    for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(20,16,12,0.35)'; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 20, 6 + Math.random() * 12, Math.random() * 3, 0, 7); g.fill(); }
-  }, [6, 12]);
-  box(X0 - 1, -1, Z0 - 1, X1 + 1, 0, Z1 + 1, L(0xffffff, { map: dirt }));
-  // the fence all round (corrugated metal)
-  const fenceTex = corrugated('#6e6a62', '#7a3a18'); fenceTex.repeat.set(8, 1);
-  const fence = L(0xffffff, { map: fenceTex });
-  box(X0 - 0.3, 0, Z0, X0, FENCE_H, Z1, fence); box(X1, 0, Z0, X1 + 0.3, FENCE_H, Z1, fence);
-  box(X0 - 0.3, 0, Z0 - 0.3, X1 + 0.3, FENCE_H, Z0, fence); box(X0 - 0.3, 0, Z1, X1 + 0.3, FENCE_H, Z1 + 0.3, fence);
-  // fence posts + barbed wire on top (looks only)
+  // ground: bright green grass (build 80), with dirt paths on it
+  const grassTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#3f9a32'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 2600; k++) { g.fillStyle = ['#358a2a', '#4cad3a', '#2f7d26', '#58b844', '#44a236'][k % 5]; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 4); }
+    for (let k = 0; k < 40; k++) { g.fillStyle = ['#f0f0f0', '#f8e040', '#e070c0'][k % 3]; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }   // little flowers
+  }, [10, 20]);
+  box(X0 - 1, -1, Z0 - 1, X1 + 1, 0, Z1 + 1, L(0xffffff, { map: grassTex }));
+  // the grass outside the walls (looks only)
+  place(new THREE.PlaneGeometry(160, 200), L(0xffffff, { map: (() => { const t = grassTex.clone(); t.repeat.set(40, 50); t.needsUpdate = true; return t; })() }), 0, -0.02, 0, -Math.PI / 2);
+  const dirtTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#8a6a44'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 500; k++) { g.fillStyle = ['#7a5c3a', '#9a7a52', '#6e5234', '#a5865c'][k % 4]; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 2 + Math.random() * 3); }
+  }, [1, 1]);
+  const pathM = L(0xffffff, { map: dirtTex });
+  for (const [xa, za, xb, zb, wd] of PATHS) {
+    const dx = xb - xa, dz = zb - za, len = Math.hypot(dx, dz);
+    place(new THREE.PlaneGeometry(len, wd), pathM, (xa + xb) / 2, 0.012, (za + zb) / 2, -Math.PI / 2, 0, Math.atan2(-dz, dx));
+    for (const [x, z] of [[xa, za], [xb, zb]]) place(new THREE.CircleGeometry(wd / 2, 14), pathM, x, 0.013, z, -Math.PI / 2);
+  }
+  place(new THREE.CircleGeometry(3.2, 24), pathM, 0, 0.011, 0, -Math.PI / 2);   // the plaza round the well
+
+  // the edges: a cliff with a waterfall down the left side (x = X0), a log wall on the other three
+  const cliffTex = canvasTex(128, 256, (g, w, h) => {
+    for (let y = 0; y < h; y += 16) { g.fillStyle = ['#6a4a2c', '#5a3e24', '#7a5634', '#655a50'][(y / 16 + (Math.random() * 2 | 0)) % 4]; g.fillRect(0, y, w, 16); }
+    for (let k = 0; k < 300; k++) { g.fillStyle = Math.random() < 0.5 ? '#4a3018' : '#8a8076'; g.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 6, 2 + Math.random() * 4); }
+    g.fillStyle = '#3f9a32'; g.fillRect(0, 0, w, 18);
+    for (let x = 0; x < w; x += 4) g.fillRect(x, 18, 4, 4 + Math.random() * 14);   // grass hanging over the top
+  }, [12, 1]);
+  const cliffM = L(0xffffff, { map: cliffTex });
+  box(X0 - 4, 0, Z0 - 1, X0, 7, Z1 + 1, cliffM);
+  place(new THREE.BoxGeometry(4, 0.2, Z1 - Z0 + 2), L(0x3f9a32), X0 - 2, 7.1, 0);
+  // steps in the cliff face (looks: it isn't a flat wall)
+  for (let z = Z0 + 2; z < Z1 - 2; z += 7) if (Math.abs(z) > 4) place(new THREE.BoxGeometry(0.8, 2 + (z * 7 % 3), 3 + (z % 2)), cliffM, X0 + 0.2, 1 + (z * 7 % 3) / 2, z);
+  // the waterfall + its pool (you can walk in the pool)
+  const fallTex = canvasTex(64, 256, (g, w, h) => {
+    g.fillStyle = '#4a9ad8'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 120; k++) { g.fillStyle = Math.random() < 0.5 ? '#c8e8ff' : '#2a70b0'; g.fillRect(Math.random() * w, Math.random() * h, 2, 10 + Math.random() * 30); }
+  }, [1, 2]);
+  const fall = new THREE.Mesh(new THREE.PlaneGeometry(3, 7.1), new THREE.MeshBasicMaterial({ map: fallTex }));
+  fall.position.set(X0 + 0.25, 3.55, 0); fall.rotation.y = Math.PI / 2; group.add(fall);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(2.6, 24), new THREE.MeshLambertMaterial({ color: 0x2a7ac8, emissive: 0x0a2a48, transparent: true, opacity: 0.85 }));
+  pool.rotation.x = -Math.PI / 2; pool.scale.set(1, 1.3, 1); pool.position.set(X0 + 0.4, 0.02, 0); group.add(pool);
+  const foam = new THREE.Mesh(new THREE.CircleGeometry(1.2, 16), new THREE.MeshBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.6 }));
+  foam.rotation.x = -Math.PI / 2; foam.position.set(X0 + 0.5, 0.03, 0); group.add(foam);
+  for (const [z, r] of [[-3.4, 0.5], [3.2, 0.6], [-2.6, 0.35], [2.4, 0.3]]) place(new THREE.DodecahedronGeometry(r, 0), L(0x7a7470), X0 + 1.4 + r, r * 0.4, z);
+  // log walls
+  const logTex = canvasTex(128, 64, (g, w, h) => {
+    for (let x = 0; x < w; x += 16) { g.fillStyle = ['#6a4826', '#5c3e20', '#76502c'][(x / 16) % 3]; g.fillRect(x, 0, 15, h); g.fillStyle = '#2a1a0c'; g.fillRect(x + 15, 0, 1, h); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x + 3, 0, 3, h); }
+  }, [16, 1]);
+  const logM = L(0xffffff, { map: logTex }), logEnd = L(0x6a4826);
+  box(X1, 0, Z0, X1 + 0.4, FENCE_H, Z1, logM);
+  box(X0 - 0.3, 0, Z0 - 0.4, X1 + 0.4, FENCE_H, Z0, logM); box(X0 - 0.3, 0, Z1, X1 + 0.4, FENCE_H, Z1 + 0.4, logM);
+  for (let z = Z0; z <= Z1; z += 0.8) place(new THREE.ConeGeometry(0.22, 0.5, 6), logEnd, X1 + 0.2, FENCE_H + 0.25, z);
+  for (let x = X0; x <= X1; x += 0.8) for (const z of [Z0 - 0.2, Z1 + 0.2]) place(new THREE.ConeGeometry(0.22, 0.5, 6), logEnd, x, FENCE_H + 0.25, z);
   const post = L(0x3a3632);
-  for (let z = Z0; z <= Z1; z += 4) for (const x of [X0 - 0.15, X1 + 0.15]) place(new THREE.BoxGeometry(0.18, FENCE_H + 0.5, 0.18), post, x, (FENCE_H + 0.5) / 2, z);
-  for (let x = X0; x <= X1; x += 4) for (const z of [Z0 - 0.15, Z1 + 0.15]) place(new THREE.BoxGeometry(0.18, FENCE_H + 0.5, 0.18), post, x, (FENCE_H + 0.5) / 2, z);
 
-  // the junk
-  const rustA = L(0x7a3a1e), rustB = L(0x5a4a3a), glass = L(0x1a2228), tireM = L(0x161616), crateM = L(0x8a6a3a), crateD = L(0x5a4020), sheetM = L(0x8a8a80, { side: THREE.DoubleSide });
-  const contCols = [0xa83020, 0x2a5aa0, 0x3a7a3a, 0xc08020].map((c) => { const t = corrugated('#' + c.toString(16).padStart(6, '0'), '#3a1a0a'); t.repeat.set(3, 1); return L(0xffffff, { map: t }); });
-  const barrelM = [L(0x2a5a9a), L(0xb03020), L(0x4a7a2a)];
-  JUNK.forEach(([x0, z0, x1, z1, h, k], i) => {
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wx = x1 - x0, wz = z1 - z0;
-    if (k === 'car') {
-      // a wrecked car: body, a smashed cabin, wheels gone
-      box(x0, 0.2, z0, x1, h, z1, i % 2 ? rustA : rustB); solid(x0, 0, z0, x1, 0.2, z1);
-      const along = wz > wx;
-      const cw = along ? wx * 0.86 : wx * 0.45, cd = along ? wz * 0.45 : wz * 0.86;
-      box(cx - cw / 2, h, cz - cd / 2, cx + cw / 2, h + 0.55, cz + cd / 2, glass);
-      place(new THREE.BoxGeometry(cw + 0.04, 0.06, cd + 0.04), i % 2 ? rustA : rustB, cx, h + 0.58, cz);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) place(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 8), tireM, cx + sx * (wx / 2 - 0.3), 0.14, cz + sz * (wz / 2 - 0.5), 0, 0, Math.PI / 2);
-    } else if (k === 'cont') {
-      box(x0, 0, z0, x1, h, z1, contCols[i % contCols.length]);
-      box(x0 - 0.02, h - 0.08, z0 - 0.02, x1 + 0.02, h, z1 + 0.02, post, false);
-    } else if (k === 'tire') {
-      solid(x0, 0, z0, x1, h, z1);
-      for (let y = 0.12; y < h; y += 0.24) place(new THREE.TorusGeometry(0.34, 0.13, 6, 12), tireM, cx, y, cz, Math.PI / 2, 0, 0);
-    } else if (k === 'crate') {
-      box(x0, 0, z0, x1, h, z1, crateM);
-      for (const y of [0.05, h - 0.05]) box(x0 - 0.01, y - 0.05, z0 - 0.01, x1 + 0.01, y + 0.05, z1 + 0.01, crateD, false);
-      if (h > 1.3 && i % 2 === 0) box(cx - 0.4, h, cz - 0.4, cx + 0.4, h + 0.7, cz + 0.4, crateM);
-    } else if (k === 'sheet') {
-      box(x0, 0, z0, x1, h, z1, sheetM);
-      for (let x = x0 + 0.3; x < x1; x += 1.4) place(new THREE.BoxGeometry(0.08, h + 0.2, 0.08), post, x, (h + 0.2) / 2, wz > wx ? cz : z0 - 0.06);
-    } else if (k === 'barrel') {
-      solid(x0, 0, z0, x1, h, z1);
-      place(new THREE.CylinderGeometry(wx / 2, wx / 2, h, 12), barrelM[i % 3], cx, h / 2, cz);
-    }
-  });
-
-  // the forts (planks)
+  // the village
   const plank = canvasTex(128, 128, (g, w, h) => {
-    for (let y = 0; y < h; y += 16) { g.fillStyle = ['#7a5a32', '#6a4c2a', '#86643a'][(y / 16) % 3]; g.fillRect(0, y, w, 15); g.fillStyle = '#2a1a0c'; g.fillRect(0, y + 15, w, 1); }
+    for (let y = 0; y < h; y += 16) { g.fillStyle = ['#8a6436', '#7a562e', '#966e40'][(y / 16) % 3]; g.fillRect(0, y, w, 15); g.fillStyle = '#2a1a0c'; g.fillRect(0, y + 15, w, 1); }
     for (let k = 0; k < 10; k++) { g.fillStyle = '#3a2614'; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
   });
   const wood = L(0xffffff, { map: plank }), woodD = L(0x4a3018);
-  for (const [x0, z0, x1, z1, h] of FORTS) {
-    const isRail = h === 2.0;
-    if (isRail) { box(x0, 1.5, z0, x1, h, z1, wood); continue; }
-    box(x0, 0, z0, x1, h, z1, wood);
+  // a triangle (the end of a pitched roof): base `w` wide along x, `rise` tall
+  const gable = (w, rise) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2, 0, 0, w / 2, 0, 0, 0, rise, 0], 3)); g.computeVertexNormals(); return g; };
+  const plasterDS = L(0xe8dcc0, { side: THREE.DoubleSide });
+  const plaster = L(0xe8dcc0), roofM = [L(0x8a3a24), L(0x5a5a62), L(0x6a4426)], darkM = L(0x1a120c), winM = L(0xffd880, { emissive: 0x6a4a10 });
+  const strawTex = canvasTex(64, 64, (g, w, h) => {
+    g.fillStyle = '#d8b850'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 220; k++) { g.fillStyle = ['#c8a038', '#e8cc68', '#b08a30'][k % 3]; g.fillRect(Math.random() * w, Math.random() * h, 1, 4 + Math.random() * 8); }
+  });
+  const strawM = L(0xffffff, { map: strawTex });
+  const awning = canvasTex(64, 64, (g, w, h) => { for (let x = 0; x < w; x += 16) { g.fillStyle = '#f0ece0'; g.fillRect(x, 0, 8, h); g.fillStyle = '#c8a020'; g.fillRect(x + 8, 0, 8, h); } }, [3, 1]);
+  const awnM = L(0xffffff, { map: awning, side: THREE.DoubleSide });
+  const leafM = [L(0x2e7a26, { flatShading: true }), L(0x3c8f2e, { flatShading: true }), L(0x24661e, { flatShading: true })], barkM = L(0x5a3e24);
+  const stoneTex = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, w, h);
+    for (let y = 0, row = 0; y < h; y += 16, row++) for (let x = (row % 2) * -16; x < w; x += 32) { const c = 120 + Math.random() * 50 | 0; g.fillStyle = `rgb(${c},${c},${c - 4})`; g.fillRect(x + 1, y + 1, 30, 14); }
+    for (let k = 0; k < 40; k++) { g.fillStyle = 'rgba(60,90,40,0.35)'; g.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 6, 2); }   // moss
+  });
+  const stoneM = L(0xffffff, { map: stoneTex });
+  const tree = (x, z, sc = 1, solidTrunk = false) => {
+    if (solidTrunk) solid(x - 0.3, 0, z - 0.3, x + 0.3, 3.2, z + 0.3);
+    place(new THREE.CylinderGeometry(0.18 * sc, 0.28 * sc, 2.4 * sc, 7), barkM, x, 1.2 * sc, z);
+    for (const [dx, dy, dz, r, k] of [[0, 2.9, 0, 1.4, 0], [0.7, 2.4, 0.3, 1.0, 1], [-0.6, 2.5, -0.4, 1.0, 2], [0.1, 3.6, -0.1, 0.9, 1]]) place(new THREE.IcosahedronGeometry(r * sc, 0), leafM[k], x + dx * sc, dy * sc, z + dz * sc);
+  };
+  JUNK.forEach(([x0, z0, x1, z1, h, k], i) => {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wx = x1 - x0, wz = z1 - z0;
+    const front = cz > 0 ? z0 : z1, fs = cz > 0 ? -1 : 1;   // the side facing the middle of the map
+    if (k === 'hut') {
+      box(x0, 0, z0, x1, h, z1, plaster);
+      for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) place(new THREE.BoxGeometry(0.2, h, 0.2), woodD, x, h / 2, z);   // corner beams
+      for (const y of [0.05, h - 0.1]) box(x0 - 0.04, y, z0 - 0.04, x1 + 0.04, y + 0.12, z1 + 0.04, woodD, false);
+      place(new THREE.BoxGeometry(0.9, 1.6, 0.06), darkM, cx, 0.8, front + fs * 0.02);                                     // door
+      for (const sx of [-1, 1]) place(new THREE.BoxGeometry(0.5, 0.45, 0.06), winM, cx + sx * wx * 0.3, 1.5, front + fs * 0.02);   // windows
+      // a pitched roof (two tilted slabs + gable ends)
+      const rm = roofM[i % 3], rise = 1.0;
+      if (wx >= wz) {
+        const hs = wz / 2 + 0.3, sw = Math.hypot(hs, rise), a = Math.atan2(rise, hs);
+        for (const sz of [-1, 1]) place(new THREE.BoxGeometry(wx + 0.5, 0.12, sw), rm, cx, h + rise / 2, cz + sz * hs / 2, sz * a);
+        for (const xx of [x0, x1]) place(gable(wz, rise), plasterDS, xx, h, cz, 0, Math.PI / 2);
+      } else {
+        const hs = wx / 2 + 0.3, sw = Math.hypot(hs, rise), a = Math.atan2(rise, hs);
+        for (const sx of [-1, 1]) place(new THREE.BoxGeometry(sw, 0.12, wz + 0.5), rm, cx + sx * hs / 2, h + rise / 2, cz, 0, 0, -sx * a);
+        for (const zz of [z0, z1]) place(gable(wx, rise), plasterDS, cx, h, zz);
+      }
+      place(new THREE.BoxGeometry(0.5, 0.9, 0.5), stoneM, cx + wx * 0.25, h + 0.8, cz);   // chimney
+    } else if (k === 'stall') {
+      box(x0, 0, z0, x1, h, z1, wood);
+      for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) place(new THREE.BoxGeometry(0.1, 2.3, 0.1), woodD, x, 1.15, z);
+      place(new THREE.BoxGeometry(wx + 0.5, 0.05, wz + 0.7), awnM, cx, 2.3, cz, fs * 0.18);
+      for (let n = 0; n < 4; n++) place(new THREE.SphereGeometry(0.12, 6, 5), [L(0xd03020), L(0x60b030), L(0xf0a020)][n % 3], x0 + 0.4 + n * (wx - 0.8) / 3, h + 0.1, cz);   // fruit
+    } else if (k === 'hay') {
+      box(x0, 0, z0, x1, h, z1, strawM);
+      for (const f of [0.3, 0.7]) place(new THREE.BoxGeometry(wx + 0.02, h + 0.02, 0.05), L(0x8a6a30), cx, h / 2, z0 + wz * f);
+    } else if (k === 'cart') {
+      solid(x0, 0, z0, x1, h, z1);
+      box(x0, 0.35, z0, x1, h, z1, wood, false);
+      place(new THREE.BoxGeometry(wx - 0.1, 0.25, wz - 0.1), strawM, cx, h + 0.05, cz);
+      for (const sx of [-1, 1]) place(new THREE.CylinderGeometry(0.4, 0.4, 0.08, 12), woodD, cx + sx * 0.4, 0.4, sx > 0 ? z1 + 0.05 : z0 - 0.05, Math.PI / 2);
+      place(new THREE.BoxGeometry(0.08, 0.08, 1.4), woodD, x1 + 0.6, 0.6, cz, 0, Math.PI / 2);
+    } else if (k === 'fence') {
+      solid(x0, 0, z0, x1, h, z1);
+      for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 4) place(new THREE.BoxGeometry(0.12, h + 0.1, 0.12), woodD, x, (h + 0.1) / 2, cz);
+      for (const y of [0.4, 0.85]) place(new THREE.BoxGeometry(wx, 0.1, 0.06), wood, cx, y, cz);
+    } else if (k === 'tree') {
+      tree(cx, cz, 1.15, true);
+    } else if (k === 'well') {
+      solid(x0, 0, z0, x1, h, z1);
+      place(new THREE.CylinderGeometry(0.95, 1.0, 0.85, 14), stoneM, cx, 0.425, cz);
+      place(new THREE.CircleGeometry(0.75, 14), L(0x14324a), cx, 0.7, cz, -Math.PI / 2);
+      for (const sx of [-1, 1]) place(new THREE.BoxGeometry(0.12, 2.2, 0.12), woodD, cx + sx * 0.85, 1.1, cz);
+      for (const sx of [-1, 1]) place(new THREE.BoxGeometry(0.9, 0.08, 1.7), roofM[0], cx + sx * 0.4, 2.35, cz, 0, 0, -sx * 0.6);
+      place(new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6), woodD, cx, 1.8, cz, 0, 0, Math.PI / 2);
+      place(new THREE.CylinderGeometry(0.15, 0.12, 0.25, 8), wood, cx, 1.3, cz);   // bucket
+    }
+  });
+  // big trees outside the walls (looks only)
+  for (let k = 0; k < 34; k++) {
+    const a = (k * 2.39996) % (Math.PI * 2), side = k % 3;
+    const x = side === 0 ? X1 + 3 + (k * 7 % 9) : side === 1 ? (k * 13 % 30) - 15 : X0 - 8 - (k * 5 % 8);
+    const z = side === 0 ? (k * 17 % 64) - 32 : side === 1 ? (k % 2 ? Z1 + 3 + (k * 3 % 6) : Z0 - 3 - (k * 3 % 6)) : (k * 11 % 64) - 32;
+    tree(x, z, 1.3 + (a % 0.6));
   }
-  // fort posts and team flags
+
+  // the castles (stone; team roofs and banners)
   const teamM = { r: L(TEAM_COLOR.r, { emissive: 0x400000 }), b: L(TEAM_COLOR.b, { emissive: 0x000a40 }) };
+  for (const [x0, z0, x1, z1, h] of FORTS) {
+    if (h === 2.0) { box(x0, 1.5, z0, x1, h, z1, stoneM); continue; }          // the rampart's parapet
+    if (h === 2.8) { box(x0, 0, z0, x1, h, z1, stoneM); continue; }           // gate posts
+    box(x0, 0, z0, x1, h, z1, stoneM);
+    // battlements along the top of the walls and towers (solid: they're cover)
+    const wx = x1 - x0, wz = z1 - z0, along = wx > wz;
+    if (h === 0.55 || h === 1.8) {
+      const len = along ? wx : wz;
+      for (let u = 0.15; u + 0.4 <= len; u += 0.8) {
+        if (along) box(x0 + u, h, z0, x0 + u + 0.4, h + 0.3, z1, stoneM); else box(x0, h, z0 + u, x1, h + 0.3, z0 + u + 0.4, stoneM);
+      }
+    }
+  }
   for (const tm of TEAMS) {
     const s = baseSign(tm);
-    for (const x of [-8.15, -1.4, 1.4, 8.15]) place(new THREE.BoxGeometry(0.2, 3.2, 0.2), woodD, x, 1.6, s * 21.95);
-    for (const x of [-4, 4]) {
-      place(new THREE.CylinderGeometry(0.04, 0.04, 4.6, 6), post, x, 2.3, s * 21.95);
-      place(new THREE.BoxGeometry(1.2, 0.7, 0.03), teamM[tm], x + 0.62, 4.1, s * 21.95);
+    place(new THREE.PlaneGeometry(16, 7.5), stoneM, 0, 0.01, s * 25.85, -Math.PI / 2);   // courtyard
+    // towers: battlements + a pointed team-coloured roof
+    for (const [tx, tz] of [[-8.2, 22.1], [8.2, 22.1], [-8.2, 29.2]].concat([[8.2, 29.2]])) {
+      const x = s * tx, z = s * tz;
+      for (const [dx, dz] of [[-0.75, -0.75], [0.75, -0.75], [-0.75, 0.75], [0.75, 0.75], [0, -0.75], [0, 0.75], [-0.75, 0], [0.75, 0]]) place(new THREE.BoxGeometry(0.34, 0.35, 0.34), stoneM, x + dx, 3.78, z + dz);
+      place(new THREE.ConeGeometry(1.15, 1.8, 4), teamM[tm], x, 4.75, z, 0, Math.PI / 4);
+      place(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), post, x, 6.0, z);
+      place(new THREE.BoxGeometry(0.5, 0.3, 0.03), teamM[tm], x + 0.25, 6.25, z);   // pennant
     }
-    // a big team stripe painted on the fort front (both sides)
-    for (const dz of [-0.17, 0.17]) place(new THREE.BoxGeometry(16, 0.18, 0.02), teamM[tm], 0, 0.36, s * 21.95 + dz);
+    // banners on the front towers and over the gate
+    for (const tx of [-8.2, 8.2]) place(new THREE.BoxGeometry(0.9, 1.6, 0.04), teamM[tm], s * tx, 2.3, s * (21.2 - 0.03));
+    box(-1.9, 2.8, s > 0 ? 21.7 : -22.2, 1.9, 3.4, s > 0 ? 22.2 : -21.7, stoneM);   // the arch over the gate
+    for (const x of [-1.6, 1.6]) place(new THREE.BoxGeometry(0.4, 1.7, 0.4), stoneM, x, 4.25, s * 21.95);   // sign posts
+    place(new THREE.BoxGeometry(2.6, 0.18, 0.02), teamM[tm], 0, 3.1, s * (21.7 - 0.01));
+    place(new THREE.BoxGeometry(2.6, 0.18, 0.02), teamM[tm], 0, 3.1, s * (22.2 + 0.01));
+  }
+  // the flags + their bases (moved every frame by the game)
+  const flags = {};
+  for (const tm of TEAMS) {
+    const [hx, hz] = flagHome(tm);
+    place(new THREE.CylinderGeometry(0.7, 0.75, 0.06, 16), stoneM, hx, 0.03, hz);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 24), new THREE.MeshBasicMaterial({ color: TEAM_COLOR[tm], transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(hx, 0.05, hz); group.add(ring);
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 6), new THREE.MeshLambertMaterial({ color: 0xd8d0c0 })); pole.position.y = 0.95; g.add(pole);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshLambertMaterial({ color: 0xffd040, emissive: 0x403000 })); knob.position.y = 1.92; g.add(knob);
+    const ft = canvasTex(128, 80, (c, w, h) => {
+      c.fillStyle = TEAM_CSS[tm]; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(w * 0.45, h / 2, 22, 0, 7); c.fill();
+      c.fillStyle = TEAM_CSS[tm]; c.beginPath(); c.arc(w * 0.45, h / 2, 12, 0, 7); c.fill();   // a target (reads the same from both sides)
+    });
+    const clothGeo = new THREE.PlaneGeometry(0.95, 0.6, 10, 1); clothGeo.translate(0.475, 0, 0);
+    const cloth = new THREE.Mesh(clothGeo, new THREE.MeshLambertMaterial({ map: ft, side: THREE.DoubleSide, emissive: TEAM_COLOR[tm], emissiveIntensity: 0.25 }));
+    cloth.position.set(0.03, 1.55, 0); g.add(cloth);
+    const base = clothGeo.attributes.position.array.slice();
+    g.position.set(hx, 0, hz); group.add(g);
+    flags[tm] = { g, cloth, base };
   }
   // EXIT doors (one by each fort, on the side fence)
   const exitM = new THREE.MeshBasicMaterial({ color: 0x40ff70, transparent: true, opacity: 0.75 });
@@ -265,9 +439,9 @@ export function buildPaintball(scene) {
     ex.m.rotation.y = p.x < 0 ? Math.PI / 2 : -Math.PI / 2;
     group.add(ex.m);
   }
-  // Light: an overcast afternoon.
-  group.add(new THREE.HemisphereLight(0xc8d4e0, 0x5a4a38, 1.5));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 1.2); sun.position.set(10, 30, 6); group.add(sun);
+  // Light: a sunny afternoon (build 80).
+  group.add(new THREE.HemisphereLight(0xdcefff, 0x4a7a3a, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff4dc, 1.6); sun.position.set(10, 30, 6); group.add(sun);
 
   // Paint splats (on walls, junk, the floor): one instanced mesh, the oldest gets reused.
   const SPLATS = 500;
@@ -296,7 +470,16 @@ export function buildPaintball(scene) {
   const BALLS = 160;
   const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), BALLS);
   balls.count = 0; balls.frustumCulled = false; scene.add(balls); balls.visible = false;
-  return { O, W, group, colliders, signs, addSplat, clearSplats, balls, BALLS, splats };
+  // waving flags + the waterfall running
+  const tick = (t) => {
+    fallTex.offset.y = (t * 1.6) % 1;
+    for (const tm of TEAMS) {
+      const f = flags[tm], pos = f.cloth.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) { const x = f.base[i * 3]; pos.array[i * 3 + 2] = Math.sin(x * 6 - t * 5 + (tm === 'r' ? 0 : 2)) * 0.08 * x; }
+      pos.needsUpdate = true;
+    }
+  };
+  return { O, W, group, colliders, signs, addSplat, clearSplats, balls, BALLS, splats, flags, tick };
 }
 
 // ---- The paintball gun (with its scope) --------------------------------------------
@@ -422,7 +605,7 @@ export class Paintball {
   get me() { return this.st.ro[this.myId]; }
   get leader() { return [this.myId, ...(this.h.players?.() || []).map((p) => p.id)].sort()[0]; }
   get isLeader() { return this.leader === this.myId; }
-  freshState() { return { ph: 'warm', tl: WARM_TIME, sc: [0, 0], ro: {}, bp: {}, wn: '', g: Date.now() }; }
+  freshState() { return { ph: 'warm', tl: WARM_TIME, sc: [0, 0], ro: {}, bp: {}, wn: '', g: Date.now(), fl: freshFlags() }; }
 
   enter() {
     this.active = true; this.w.group.visible = true; this.w.balls.visible = true;
@@ -435,7 +618,7 @@ export class Paintball {
     if (others.length) this.ask({ q: 'join' });
     if (this.isLeader && !this.joining) this.st.ro = fillRoster({}, [this.myId, ...others.map((p) => p.id)]);
     this.goHome();
-    this.h.hud.announce(['PAINTBALL WARS', 'TRIGGER (right hand) shoots · hold for rapid fire', 'Bring the SCOPE up to your eye to zoom'], 6, '#ffe070');
+    this.h.hud.announce(['PAINTBALL · CAPTURE THE FLAG', "Grab the other team's flag from their castle", 'and bring it to your flag · first to 3 wins', 'TRIGGER shoots · SCOPE up to your eye to zoom'], 7, '#ffe070');
   }
   leave() {
     this.active = false; this.w.group.visible = false; this.w.balls.visible = false;
@@ -479,8 +662,7 @@ export class Paintball {
       if (st.ph !== 'play' || !v || !by || v.tm === by.tm || v.dn > 0) return;
       // only the victim (or the leader, for AI) may say "I was hit"
       if (!(m.v === id || (v.bot && id === this.myId))) return;
-      v.dn = SAFE_TIME; by.k = (by.k || 0) + 1;
-      st.sc[by.tm === 'r' ? 0 : 1]++;
+      v.dn = SAFE_TIME; by.k = (by.k || 0) + 1;   // (build 80: hits don't score; captures do. A hit carrier drops the flag.)
       if (v.bot) { const b = this.bots.get(m.v); if (b) this.botHome(m.v, b); }
       this.h.onEvent?.('hit', m.by, m.v);
       this.sendT = 0;
@@ -490,11 +672,13 @@ export class Paintball {
     const bp = {};
     for (const [id, b] of this.bots) bp[id] = [+b.pos.x.toFixed(2), +b.pos.z.toFixed(2), +b.yaw.toFixed(2), b.mv ? 1 : 0];
     const st = this.st;
-    return { ph: st.ph, tl: +st.tl.toFixed(1), sc: st.sc, ro: st.ro, bp, wn: st.wn, g: st.g };
+    const fl = {}; for (const tm of TEAMS) { const F = st.fl[tm]; fl[tm] = { s: F.s, x: +F.x.toFixed(2), z: +F.z.toFixed(2), by: F.by, t: +F.t.toFixed(1) }; }
+    return { ph: st.ph, tl: +st.tl.toFixed(1), sc: st.sc, ro: st.ro, bp, wn: st.wn, g: st.g, fl };
   }
   applySnap(s) {
     const st = this.st;
     st.ph = s.ph; st.tl = +s.tl || 0; st.sc = s.sc || [0, 0]; st.ro = s.ro || {}; st.bp = s.bp || {}; st.wn = s.wn || ''; st.g = s.g;
+    if (s.fl?.r && s.fl?.b) st.fl = s.fl;
     this.joining = false;
   }
 
@@ -602,12 +786,12 @@ export class Paintball {
 
     // Phases.
     if (st.ph !== this.lastPhase) {
-      const was = this.lastPhase; this.lastPhase = st.ph;
+      const was = this.lastPhase; this.lastPhase = st.ph; this.prevFl = null;
       if (st.ph === 'warm' && was) { this.paid = false; this.goHome(); this.w.clearSplats(); this.h.hud.announce(['NEXT ROUND IN 10 s'], 3, '#ffe070'); }
       if (st.ph === 'play') {
         this.paid = false; this.goHome(); this.w.clearSplats();
         this.h.sound.gong?.(0.5);
-        this.h.hud.announce(['GO! SPLAT THE OTHER TEAM', `You are ${TEAM_NAME[me?.tm || 'r']} · 3 minutes`, 'Each hit = 1 point for your team'], 4, TEAM_CSS[me?.tm || 'r']);
+        this.h.hud.announce(['GO! CAPTURE THE FLAG', `You are ${TEAM_NAME[me?.tm || 'r']} · 5 minutes · first to ${CAPS_TO_WIN}`, "Splat a flag carrier to make them drop it"], 4, TEAM_CSS[me?.tm || 'r']);
       }
       if (st.ph === 'end' && was === 'play') {
         const win = st.wn && me && st.wn === me.tm;
@@ -626,7 +810,10 @@ export class Paintball {
     const shot = this.gun.update(s.dt, hand, s.head, canFire);
     if (shot && me) { this.fire(shot.o, shot.d, me.tm, this.myId); this.h.sound.beep?.(300, 0.05, 0.06, 'square'); this.h.pulse?.(s.hands[1] ? 1 : 0, 0.25, 30); }
 
+    this.flagNews(me);
     this.syncBots(s.dt);
+    this.drawFlags(s, others);
+    w.tick?.(s.t);
     this.flyBalls(s.dt, others);
     this.drawMarkers(s, others);
     this.drawSigns();
@@ -635,9 +822,53 @@ export class Paintball {
     for (const tm of TEAMS) { const e = exitDoor(tm); if (Math.hypot(lh.x - e.x, lh.z - e.z) < EXIT_R) { this.h.goHub(); return null; } }
 
     const tl = Math.max(0, Math.ceil(st.tl)), clock = `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}`;
-    const line1 = st.ph === 'warm' ? `PAINTBALL · starts in ${clock}` : st.ph === 'play' ? `RED ${st.sc[0]} - ${st.sc[1]} BLUE · ${clock}` : st.wn ? `${TEAM_NAME[st.wn]} WINS` : 'DRAW';
-    const line2 = !me ? 'Joining...' : `${TEAM_NAME[me.tm]} · your hits: ${me.k || 0}${this.gun.scoped ? ' · SCOPE' : ''}`;
+    const line1 = st.ph === 'warm' ? `CAPTURE THE FLAG · starts in ${clock}` : st.ph === 'play' ? `FLAGS RED ${st.sc[0]} - ${st.sc[1]} BLUE · ${clock}` : st.wn ? `${TEAM_NAME[st.wn]} WINS` : 'DRAW';
+    const carrying = TEAMS.some((tm) => st.fl[tm].s === 'c' && st.fl[tm].by === this.myId);
+    const line2 = !me ? 'Joining...' : carrying ? 'YOU HAVE THE FLAG! Take it home' : `${TEAM_NAME[me.tm]} · your hits: ${me.k || 0}${this.gun.scoped ? ' · SCOPE' : ''}`;
     return [line1, line2, me ? TEAM_CSS[me.tm] : '#ffffff'];
+  }
+
+  // Tell everyone what just happened to the flags (works the same for the leader and the others).
+  flagNews(me) {
+    const st = this.st, prev = this.prevFl, myTm = me?.tm;
+    this.prevFl = { sc: [...st.sc], r: { ...st.fl.r }, b: { ...st.fl.b } };
+    if (!prev || st.ph !== 'play') return;
+    const nm = (id) => (id === this.myId ? 'YOU' : this.st.ro[id]?.bot ? `${TEAM_NAME[this.st.ro[id].tm]} AI` : `A ${TEAM_NAME[this.st.ro[id]?.tm] || ''} PLAYER`);
+    for (const tm of TEAMS) {
+      const a = prev[tm], b = st.fl[tm], flag = `${TEAM_NAME[tm]} FLAG`, col = TEAM_CSS[other(tm)];
+      const capped = st.sc[0] + st.sc[1] > prev.sc[0] + prev.sc[1] && a.s === 'c' && b.s === 'h';
+      if (capped) {
+        const mine = myTm === other(tm);
+        this.h.hud.announce([`${TEAM_NAME[other(tm)]} CAPTURED THE ${flag}!`, `RED ${st.sc[0]} - ${st.sc[1]} BLUE`, a.by === this.myId ? '+2 coins' : ''], 4, col);
+        this.h.sound.gong?.(0.4); if (mine) this.h.pulse?.(1, 0.6, 200);
+        if (a.by === this.myId) this.h.earn?.(2, 'Captured a flag');
+        continue;
+      }
+      if (a.s !== 'c' && b.s === 'c') {
+        if (b.by === this.myId) { this.h.hud.announce([`YOU HAVE THE ${flag}!`, 'Run it back to YOUR flag', '(your flag must be at home)'], 3, col); this.h.sound.chime?.(); this.h.pulse?.(1, 0.6, 150); }
+        else if (myTm === tm) this.h.hud.announce(['THEY TOOK YOUR FLAG!', 'Splat the carrier to drop it'], 3, col);
+        else this.h.hud.announce([`${nm(b.by)} GRABBED THE ${flag}`, 'Cover them!'], 2.5, col);
+      } else if (a.s === 'c' && b.s === 'd') this.h.hud.announce([`${flag} DROPPED`, myTm === tm ? 'Touch it to send it home!' : 'Grab it again!'], 2.5, TEAM_CSS[tm]);
+      else if (a.s === 'd' && b.s === 'h') this.h.hud.announce([`${flag} RETURNED`], 2, TEAM_CSS[tm]);
+    }
+  }
+  // Put each flag where it is: on its stand, on the ground, or carried over someone's head.
+  drawFlags(s, others) {
+    const O = this.w.O;
+    for (const tm of TEAMS) {
+      const F = this.st.fl[tm], f = this.w.flags?.[tm];
+      if (!f) continue;
+      let x = F.x, z = F.z, y = 0, sc = 1;
+      if (F.s === 'c') {
+        sc = 0.55;
+        const b = this.bots.get(F.by);
+        if (F.by === this.myId && this.lastHead) { x = this.lastHead.x - O.x; z = this.lastHead.z - O.z; y = this.lastHead.y - O.y + 0.15; }
+        else if (b) { x = b.shown.x - O.x; z = b.shown.z - O.z; y = 1.2; }
+        else { const o = others.find((q) => q.id === F.by); if (o) { x = o.head.x - O.x; z = o.head.z - O.z; y = o.head.y - O.y + 0.15; } }
+      }
+      f.g.position.set(x, y, z); f.g.scale.setScalar(sc);
+      f.g.rotation.y = F.s === 'h' ? (tm === 'r' ? Math.PI / 2 : -Math.PI / 2) : s.t * 0.7;
+    }
   }
 
   // ---- The leader ----
@@ -649,9 +880,16 @@ export class Paintball {
     for (const r of Object.values(st.ro)) if (r.dn > 0) r.dn = Math.max(0, r.dn - s.dt);
     st.tl -= s.dt;
     if (st.tl <= 0) {
-      if (st.ph === 'warm') { st.ph = 'play'; st.tl = PLAY_TIME; st.sc = [0, 0]; st.wn = ''; for (const r of Object.values(st.ro)) { r.k = 0; r.dn = 0; } this.placeBots(); }
+      if (st.ph === 'warm') { st.ph = 'play'; st.tl = PLAY_TIME; st.sc = [0, 0]; st.wn = ''; st.fl = freshFlags(); for (const r of Object.values(st.ro)) { r.k = 0; r.dn = 0; } this.placeBots(); }
       else if (st.ph === 'play') { st.ph = 'end'; st.tl = END_TIME; st.wn = winner(st.sc); }
-      else { st.ph = 'warm'; st.tl = WARM_TIME; this.placeBots(); }
+      else { st.ph = 'warm'; st.tl = WARM_TIME; st.fl = freshFlags(); this.placeBots(); }
+    }
+    // Capture the flag (build 80): who's touching which flag; first to CAPS_TO_WIN ends it.
+    if (st.ph === 'play') {
+      const O = this.w.O;
+      const ppl = this.people(others).map((p) => ({ id: p.id, tm: p.r.tm, dn: p.r.dn, x: p.head.x - O.x, z: p.head.z - O.z }));
+      stepFlags(st.fl, st.sc, ppl, s.dt);
+      if (st.sc[0] >= CAPS_TO_WIN || st.sc[1] >= CAPS_TO_WIN) { st.ph = 'end'; st.tl = END_TIME; st.wn = winner(st.sc); }
     }
     this.brains(s.dt, others);
     this.sendT -= s.dt;
@@ -693,6 +931,10 @@ export class Paintball {
         }
       }
       const target = b.aimAt ? people.find((p) => p.id === b.aimAt) : null;
+      // Capture the flag (build 80): where does this bot want to be?
+      const fg = st.ph === 'play' ? this.flagGoal(id, r) : null;
+      b.runGun = !!fg?.run;
+      if (fg) { b.goal = fg.p; b.think = Math.max(b.think, 0.3); }
       if (target) {
         const to = target.head.clone().sub(head);
         b.yaw = Math.atan2(to.x, to.z);
@@ -708,24 +950,38 @@ export class Paintball {
           const o = head.clone().addScaledVector(d, 0.6); o.y -= 0.2;
           this.fire(o, d, r.tm, id);
         }
-        b.mv = false;
-        if (Math.random() < 0.5 * dt) b.think = 0;   // sometimes move on even while shooting
-        if (b.think > 0) continue;
+        if (!b.runGun) {
+          b.mv = false;
+          if (Math.random() < 0.5 * dt) b.think = 0;   // sometimes move on even while shooting
+          if (b.think > 0) continue;
+        }
       }
       // walking
-      if (!b.goal || b.think <= 0 || Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 0.4) {
+      if (!fg && (!b.goal || b.think <= 0 || Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 0.4)) {
         if (st.ph === 'play' && (b.think <= 0 || !b.goal)) b.goal = this.pickCover(r.tm);
         else if (st.ph !== 'play') b.goal = null;
         b.think = 4 + Math.random() * 6;
         if (b.goal && Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 0.4) b.goal = null;
       }
       if (b.goal && st.ph === 'play') {
-        const np = nextPoint(this.nav, b.pos, b.goal);
+        const np = Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 1.5 ? b.goal.clone().setY(0) : nextPoint(this.nav, b.pos, b.goal);
         const nx = stepToward(b.pos, np, BOT_SPEED, dt);
         if (!target) b.yaw = Math.atan2(nx.x - b.pos.x, nx.z - b.pos.z) || b.yaw;
         b.mv = nx.distanceTo(b.pos) > 1e-3; b.pos.copy(nx);
       } else b.mv = false;
     }
+  }
+  // A bot's flag job: carry it home, chase the thief, return a dropped flag, or go
+  // for the enemy flag (the first bot of each team mostly guards instead).
+  flagGoal(id, r) {
+    const st = this.st, mine = st.fl[r.tm], theirs = st.fl[other(r.tm)];
+    const P = (x, z, run = true) => ({ p: new THREE.Vector3(x, 0, z), run });
+    if (theirs.s === 'c' && theirs.by === id) { const [hx, hz] = flagHome(r.tm); return P(hx, hz); }
+    if (mine.s === 'c' || mine.s === 'd') return P(mine.x, mine.z);
+    const team = Object.keys(st.ro).filter((k) => st.ro[k].bot && st.ro[k].tm === r.tm).sort();
+    if (team.length > 1 && team[0] === id) return null;   // the guard: normal cover-to-cover play on our half
+    if (theirs.s === 'c') return null;                    // a team-mate has it: fight in the middle
+    return P(theirs.x, theirs.z);
   }
   pickCover(tm) {
     const s = baseSign(tm);
@@ -801,7 +1057,7 @@ export class Paintball {
       g.fillStyle = '#14110c'; g.fillRect(0, 0, Wd, Hd);
       g.strokeStyle = '#c8a040'; g.lineWidth = 8; g.strokeRect(4, 4, Wd - 8, Hd - 8);
       g.textAlign = 'center';
-      g.font = 'bold 34px sans-serif'; g.fillStyle = '#ffe070'; g.fillText('PAINTBALL WARS', Wd / 2, 42);
+      g.font = 'bold 34px sans-serif'; g.fillStyle = '#ffe070'; g.fillText(`CAPTURE THE FLAG · FIRST TO ${CAPS_TO_WIN}`, Wd / 2, 42);
       g.font = 'bold 70px sans-serif';
       if (st.ph === 'warm') { g.fillStyle = '#ffffff'; g.fillText(`STARTS IN ${clock}`, Wd / 2, 125); }
       else {
