@@ -74,9 +74,11 @@ export function salvageLayout(seed = 11) {
     }
     if (!joined) break;
   }
-  // Spawns (survivors) at the entrance, the exit portal in its corner, a monster marker far away.
+  // Spawns (survivors) at the entrance; a doorway in the outer wall to the
+  // mine elevator (build 89); a monster marker far away.
   for (const [x, y] of [[3, 3], [2, 3], [3, 2], [1, 3], [3, 1]]) g[y][x] = 'P';
-  const spawn = [3, 3], exit = [1, 1];
+  g[2][0] = '.';
+  const spawn = [3, 3], exit = [0, 2];
   g[W - 2][W - 2] = 'S';
   // Yellow arrows on the floor from the entrance to the station (every 3rd step).
   const path = pathBetween(g, spawn, [cc, r0 - 1]) || [];
@@ -106,6 +108,7 @@ export function salvageLayout(seed = 11) {
   // Monsters can't go into the station: its whole box is wall for them.
   const mg = g.map((row) => [...row]);
   for (let y = r0; y <= r1; y++) for (let x = r0; x <= r1; x++) mg[y][x] = '#';
+  mg[exit[1]][exit[0]] = '#';   // nor the elevator
   const monsterLayout = mg.map((row) => row.join('')).join('\n');
   return { layout, monsterLayout, junk, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc }, spawn, exit, arrows };
 }
@@ -166,7 +169,7 @@ export const halveBag = (bag) => Object.fromEntries(RARITIES.map((r) => [r, Math
 export function salvageDef(seed = 11) {
   const L = salvageLayout(seed);
   return {
-    name: 'The Salvage Maze',
+    name: 'The Junkyard',
     style: 'scrap',
     origin: { x: 2400, z: -2400 },
     cellSize: CELL,
@@ -231,6 +234,45 @@ export function buildSalvage(scene, lighting) {
     return { i, spot, j, group: g, cracks, lock, box, hp: j.hp, broken: false, respawnIn: 0, need: needLevel(spot) };
   });
 
+  // The junkyard look (build 89): heaps of junk on top of the walls (crushed
+  // cars, tyre stacks, barrels) so they read as piles, and floodlight poles.
+  {
+    const JR = rng(77), TOPY = def.wallHeight;
+    const cars = [], tyres = [], barrels = [], poles = [];
+    const rows = def.layout.split('\n');
+    const openAt = (x, y) => rows[y]?.[x] && rows[y][x] !== '#';
+    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[0].length; x++) {
+      if (rows[y][x] !== '#' || !N4.some(([dx, dy]) => openAt(x + dx, y + dy))) continue;
+      if (x === L.exit[0] && Math.abs(y - L.exit[1]) <= 1) continue;   // keep the elevator doorway clear
+      const c = C(x, y), n = 1 + Math.floor(JR() * 2);
+      for (let k = 0; k < n; k++) {
+        const r = JR(), px = c.x + (JR() - 0.5) * 1.1, pz = c.z + (JR() - 0.5) * 1.1;
+        if (r < 0.4) cars.push({ x: px, z: pz, y: TOPY + 0.35 + (JR() < 0.3 ? 0.7 : 0), ry: JR() * Math.PI, tilt: (JR() - 0.5) * 0.3, col: CAR_COLORS[Math.floor(JR() * CAR_COLORS.length)] });
+        else if (r < 0.7) { const h = 1 + Math.floor(JR() * 4); for (let q = 0; q < h; q++) tyres.push({ x: px + (JR() - 0.5) * 0.08, z: pz + (JR() - 0.5) * 0.08, y: TOPY + 0.12 + q * 0.25 }); }
+        else barrels.push({ x: px, z: pz, y: TOPY + 0.45, tip: JR() < 0.3, ry: JR() * 6.28, col: BARREL_COLORS[Math.floor(JR() * BARREL_COLORS.length)] });
+      }
+      if (JR() < 0.045) poles.push(c);
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+    const inst = (geo, mat, list, place) => {
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((it, i) => { place(it); im.setMatrixAt(i, m4.compose(new THREE.Vector3(it.x, it.y, it.z), q.setFromEuler(e), sc)); if (it.col != null) im.setColorAt(i, col.setHex(it.col)); });
+      root.add(im); return im;
+    };
+    inst(new THREE.BoxGeometry(1.7, 0.7, 0.9), new THREE.MeshLambertMaterial({ color: 0xffffff }), cars, (it) => e.set(it.tilt, it.ry, it.tilt * 0.5));
+    inst(new THREE.TorusGeometry(0.33, 0.13, 6, 14), new THREE.MeshLambertMaterial({ color: 0x1a1816 }), tyres, () => e.set(Math.PI / 2, 0, 0));
+    inst(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 10), new THREE.MeshLambertMaterial({ color: 0xffffff }), barrels, (it) => { e.set(it.tip ? Math.PI / 2 : 0, it.ry, 0); if (it.tip) it.y = TOPY + 0.3; });
+    // Floodlights: a pole on the junk, a lamp head and a faint beam (no real lights: too slow on a headset).
+    const poleMat = lam(0x3a3a3a), headMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    for (const c of poles) {
+      boxMesh(0.12, 6, 0.12, poleMat, c.x, TOPY + 3, c.z);
+      boxMesh(0.6, 0.2, 0.35, headMat, c.x, TOPY + 6.05, c.z);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(3.2, TOPY + 6, 18, 1, true), beamMat);
+      beam.position.set(c.x, (TOPY + 6) / 2, c.z); root.add(beam);
+    }
+  }
+
   // Yellow arrows on the floor: entrance -> station.
   const arrowShape = new THREE.Shape([new THREE.Vector2(0, 0.35), new THREE.Vector2(0.25, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.09, -0.3), new THREE.Vector2(-0.09, -0.3), new THREE.Vector2(-0.09, 0), new THREE.Vector2(-0.25, 0)]);
   const arrowGeo = new THREE.ShapeGeometry(arrowShape), arrowMat = new THREE.MeshBasicMaterial({ color: 0xffd020 });
@@ -279,15 +321,55 @@ export function buildSalvage(scene, lighting) {
     const s = signPlane('SALVAGE STATION', '#ffd020'); const c = C(x, y);
     s.position.set(c.x + ox * (CELL / 2 + 0.02), 2.75, c.z + oz * (CELL / 2 + 0.02)); s.rotation.y = ry; root.add(s);
   }
-  // The exit portal back to the hub, in the entrance corner.
-  const ec = C(L.exit[0], L.exit[1]);
-  const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.4), new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-  exitGlow.position.set(ec.x - 0.5, 1.2, ec.z - 0.5); exitGlow.rotation.y = Math.PI / 4; root.add(exitGlow);
-  const exitSign = signPlane('EXIT TO HUB', '#60ff90'); exitSign.position.set(ec.x - 0.45, 2.65, ec.z - 0.45); exitSign.rotation.y = Math.PI / 4; root.add(exitSign);
+  // The mine elevator (build 89): a cage that rides a 60 m shaft down from
+  // the hub to the doorway in the maze's outer wall, and back up.
+  const dc = C(L.exit[0], L.exit[1]);
+  const ex = dc.x - CELL, ez = dc.z;          // the cage's middle (one cell outside the maze)
+  const shaftMat = new THREE.MeshLambertMaterial({ map: rockTexture(), side: THREE.BackSide });
+  shaftMat.map.repeat.set(1, SHAFT_TOP / 4);
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.5, SHAFT_TOP + 6, CELL + 0.5), shaftMat);
+  shaft.position.set(ex, (SHAFT_TOP + 6) / 2 + 3.2, ez); root.add(shaft);   // starts above the maze's doorway
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffc060 });
+  for (let y = 6; y < SHAFT_TOP + 4; y += 6) for (const side of [-1, 1]) boxMesh(0.12, 0.25, 0.12, lampMat, ex + side * (CELL / 2 + 0.18), y, ez + (side > 0 ? 0.6 : -0.6));
+  const cage = new THREE.Group();
+  const iron = lam(0x4a4a4c), plate = lam(0x3a3632);
+  boxMesh(CELL, 0.12, CELL, plate, 0, -0.06, 0, cage);
+  boxMesh(CELL, 0.1, CELL, iron, 0, 2.9, 0, cage);
+  const bar = new THREE.CylinderGeometry(0.025, 0.025, 2.9, 6).translate(0, 1.45, 0);
+  for (let k = 0; k <= 8; k++) {
+    const u = -CELL / 2 + (k / 8) * CELL;
+    for (const [x, z] of [[-CELL / 2, u], [u, -CELL / 2], [u, CELL / 2]]) { const m = new THREE.Mesh(bar, iron); m.position.set(x, 0, z); cage.add(m); }
+  }
+  const door = new THREE.Group();   // a sliding grate on the maze side
+  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(bar, lam(0x6a5a30)); m.position.set(0, 0, -CELL / 2 + (k / 8) * CELL); door.add(m); }
+  door.position.x = CELL / 2; cage.add(door);
+  const cageLight = new THREE.PointLight(0xffd8a0, 3, 7); cageLight.position.set(0, 2.6, 0); cage.add(cageLight);
+  const upSign = signPlane('ELEVATOR: STAND INSIDE TO GO UP', '#60ff90', 1.9); upSign.position.set(-CELL / 2 + 0.05, 2.5, 0); upSign.rotation.y = Math.PI / 2; cage.add(upSign);
+  cage.position.set(ex, 0, ez); root.add(cage);
+  const outSign = signPlane('MINE ELEVATOR \u25b2 HUB', '#60ff90'); outSign.position.set(dc.x + CELL / 2 + 0.02, 2.75, dc.z); outSign.rotation.y = Math.PI / 2; root.add(outSign);
+  const elevator = { cage, door, x: ex, z: ez, doorOpen: 1 };
+  elevator.boxes = () => {
+    const y = cage.position.y, h = CELL / 2, X = ex, Z = ez;
+    const b = (x0, y0, z0, x1, y1, z1) => ({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+    const out = [b(X - h, y - 0.4, Z - h, X + h, y, Z + h), b(X - h - 0.1, y, Z - h, X - h, y + 3, Z + h), b(X - h, y, Z - h - 0.1, X + h, y + 3, Z - h), b(X - h, y, Z + h, X + h, y + 3, Z + h + 0.1), b(X - h, y + 2.9, Z - h, X + h, y + 3.1, Z + h)];
+    if (elevator.doorOpen < 0.6) out.push(b(X + h, y, Z - h, X + h + 0.1, y + 3, Z + h));
+    return out;
+  };
   const entrySign = signPlane('FOLLOW THE ARROWS TO THE SALVAGE STATION', '#ffd020', 3.2); const ent = C(2, 2); entrySign.position.set(ent.x, 2.7, ent.z - CELL * 1.5 + 0.03 - 0.0); root.add(entrySign);
 
-  const colliders = () => [...map.colliders, benchBox, supplyBox, ...junk.filter((k) => !k.broken).map((k) => k.box)];
-  return { def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, inner, spawn: C(...L.spawn), exit: ec, colliders };
+  const colliders = () => [...map.colliders, benchBox, supplyBox, ...elevator.boxes(), ...junk.filter((k) => !k.broken).map((k) => k.box)];
+  return { def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, inner, spawn: C(...L.spawn), elevator, colliders };
+}
+const CAR_COLORS = [0x7a2a1e, 0x2a4a6a, 0x3a5a2a, 0x8a7a50, 0x5a5a5a, 0x8a4a20, 0x4a2a4a, 0xb0a080];
+const BARREL_COLORS = [0x8a3a1a, 0x2a4a8a, 0xb09020, 0x3a6a3a, 0x5a4a3a];
+export const SHAFT_TOP = 60;     // how far up the hub is (m)
+function rockTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#4a4038'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 400; k++) { const v = 40 + Math.random() * 50; g.fillStyle = `rgba(${v + 20},${v + 10},${v},${0.3 + Math.random() * 0.5})`; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 9, 1 + Math.random() * 5, Math.random() * 3, 0, 7); g.fill(); }
+  for (let y = 0; y < 128; y += 32) { g.fillStyle = 'rgba(20,16,12,0.6)'; g.fillRect(0, y, 128, 3); }   // timber rings
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 function signPlane(text, color, w = 2.0) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -303,7 +385,7 @@ function signPlane(text, color, w = 2.0) {
 
 // ---- Playing it --------------------------------------------------------------
 // host: { scene, sound, hud, pulseBoth(s, ms), makeMonster(id), freeze(sec, lines),
-//         blur(), teleport(pos), goHub(), caughtFx(), onLevelUp(ups) }
+//         blur(), teleport(pos), moveBy(dy), goHub(), caughtFx(), onLevelUp(ups) }
 const SIGHT = 10, WATCHER_SIGHT = 16, CATCH = 1.0, MAZE_SPEED = 0.85, WANDER_SPEED = 0.5;
 const HIT_SPEED = 2.0;   // m/s: how fast a hand must swing to count as a hit
 export class Salvage {
@@ -341,12 +423,19 @@ export class Salvage {
       m.ai = new MonsterAI(this.w.mgrid, this.w.mgrid.center(x, y, 0));
       m.mode = 'wander'; m.target = null; m.stun = 0; m.invis = 0; m.model.root.visible = true;
     });
-    this.h.teleport(this.w.spawn);
+    // Ride the elevator down the mineshaft.
+    const E = this.w.elevator;
+    E.cage.position.y = SHAFT_TOP; E.doorOpen = 0; E.door.position.z = 0;
+    this.h.teleport(new THREE.Vector3(E.x, SHAFT_TOP, E.z));
+    this.ride = { from: SHAFT_TOP, to: 0, t: 0, dur: 12, up: false };
+    this.inCage = 0; this.rumble = 0; this.armed = false;
+    this.grace = 99;
     this.drawPanel(true);
-    this.h.hud.announce(['THE SALVAGE MAZE', 'Smash junk for parts. Follow the arrows to the SALVAGE STATION.', 'Smashing is loud: ALL the monsters are in here.'], 7, '#ffd020');
+    this.h.hud.announce(['GOING DOWN THE MINESHAFT...', 'The Junkyard is at the bottom'], 5, '#ffd020');
   }
   leave() {
     this.active = false;
+    this.ride = null; this.closing = false;
     this.w.root.visible = false;
     this.dropFlare();
   }
@@ -394,7 +483,7 @@ export class Salvage {
       const sb = this.w.supplyBox;
       if (safe && hd.pos.x > sb.min.x - 0.1 && hd.pos.x < sb.max.x + 0.1 && hd.pos.z > sb.min.z - 0.1 && hd.pos.z < sb.max.z + 0.1 && hd.pos.y < sb.max.y + 0.25 && this.flares < 3) {
         this.flares = 3; this.h.sound.chime(); this.h.pulseBoth(0.4, 80);
-        this.h.hud.announce(['SUPPLIES: 3 FLARES', 'Press B or Y to light one: monsters run from it'], 4, '#80ff60');
+        this.h.hud.announce(['SUPPLIES: 3 FLARES', 'Press B to light one: monsters run from it'], 4, '#80ff60');
       }
       if (hd.by && this.flares > 0 && !this.flare) this.lightFlare(hd.pos);
     });
@@ -414,12 +503,45 @@ export class Salvage {
     for (const k of this.w.junk) if (k.broken && (k.respawnIn -= dt) <= 0 && k.group.position.distanceTo(head) > 10) this.restore(k);
     this.updateFlare(dt);
     this.updateMonsters(dt, t, head, safe);
-    if (this.w.exit && Math.hypot(head.x - this.w.exit.x, head.z - this.w.exit.z) < 0.8) { this.h.goHub(); return null; }
+    if (this.updateElevator(dt, head)) return null;
     this.drawPanel();
     const P = levelFromXp(progress.xp);
     return [`BAG ${this.bagCount}/${progress.bagSize()}  ·  FLARES ${this.flares}`, `LEVEL ${P.level}  ·  ${P.need ? `${P.into}/${P.need} XP` : 'MAX'}`, safe ? '#80ff60' : '#ffd020'];
   }
 
+  // The mine elevator: riding (moves you with the cage), the door, and going
+  // back up when you stand inside it. Returns true once you're back at the hub.
+  updateElevator(dt, head) {
+    const E = this.w.elevator, R = this.ride;
+    if (R) {
+      R.t += dt;
+      const k = Math.min(1, R.t / R.dur), e = k * k * (3 - 2 * k);
+      const y = R.from + (R.to - R.from) * e, dy = y - E.cage.position.y;
+      E.cage.position.y = y;
+      this.h.moveBy(dy);
+      if ((this.rumble -= dt) <= 0) { this.rumble = 0.35 + Math.random() * 0.3; this.h.pulseBoth(0.15 + Math.random() * 0.2, 60); }
+      if (k >= 1) {
+        this.ride = null;
+        if (R.up) { this.h.goHub(); return true; }
+        this.h.sound.chime(); this.grace = 4;
+        this.h.hud.announce(['THE JUNKYARD', 'Smash junk for parts. Follow the arrows to the SALVAGE STATION.', 'Smashing is loud: ALL the monsters are in here.'], 7, '#ffd020');
+      }
+    }
+    // The door slides open at the bottom (and shut before a ride).
+    const want = !this.ride && E.cage.position.y < 0.01 && !this.closing ? 1 : 0;
+    E.doorOpen += Math.sign(want - E.doorOpen) * Math.min(Math.abs(want - E.doorOpen), dt * 1.2);
+    E.door.position.z = E.doorOpen * (CELL - 0.1);
+    // Stand in the cage for 1.5 s at the bottom: the door shuts and up you go.
+    const inside = Math.abs(head.x - E.x) < CELL / 2 - 0.1 && Math.abs(head.z - E.z) < CELL / 2 - 0.1 && head.y < E.cage.position.y + 3;
+    if (!this.ride && E.cage.position.y < 0.01) {
+      if (Math.abs(head.x - E.x) > CELL / 2 + 0.4 || Math.abs(head.z - E.z) > CELL / 2 + 0.4) this.armed = true;   // step out once before it takes you back up
+      this.inCage = inside && this.armed ? this.inCage + dt : 0;
+      if (this.closing) {
+        if (E.doorOpen <= 0) { this.closing = false; this.ride = { from: 0, to: SHAFT_TOP, t: 0, dur: 7, up: true }; this.grace = 99; this.h.hud.announce(['GOING UP...', 'Back to the hub'], 4, '#60ff90'); }
+      } else if (this.inCage > 1.5) { this.closing = true; this.h.sound.beep(520, 0.2, 0.15); }
+    }
+    return false;
+  }
   hit(k, hand, t) {
     const lvl = progress.level;
     if (lvl < k.need) {

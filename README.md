@@ -200,3 +200,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - Caught? You drop half your bag and wake up at the entrance (from level 9 you break free once per trip).
 - **Levels** (saved on the headset): perks at 2, 3, 4, 5, 6, 8, 9, 10, 12, 15 (part sight, bigger bag, quieter smashing, tougher junk, heartbeat, the back of the maze, second chance, crowbar, safes). Escaping a round gives 25 XP too. Your level shows on your name tag (bronze at 10, silver at 20, gold at 30).
 - **Monsters unlock by escapes OR level**, whichever comes first (Bog Hag 3, Watcher 6, Hollow 9, Shade 12, Screecher 15, Lurker 20, Weaver 25). New: **THE SCRAPPER**, a junk-covered monster that only unlocks at level 30 (junk throw pins a survivor).
+
+### Build 89: Headlights, the mine elevator, the Junkyard
+- **Headlight:** a lamp on your head, everywhere in the game. **Y** (left controller) turns it on and off (it remembers). Where Y already does something (your monster ability, a ghost's boo, disguises, the hotel) it does that instead. Other players see your lamp glow and a faint beam.
+- **Mine elevator:** the hub portal (JUNKYARD MINE ELEVATOR) puts you in a cage at the top of a 60 m mineshaft; it rumbles down past lamps on the rock and opens into the maze. To leave, step back into the cage and stand still: the door shuts and it takes you up to the hub.
+- **The Junkyard:** the Salvage Maze is now a junkyard in a huge cave: walls of piled-up junk (car doors, tyres, pipes, crates) with crushed cars, tyre stacks and barrels heaped on top, dirt underfoot, a dark cave roof far above, and floodlight poles.
+- Flares are now on **B** (right controller), since Y is the headlight.

@@ -78,7 +78,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The Salvage Maze - build 88';
+export const BUILD = 'Headlights + the Junkyard - build 89';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -113,6 +113,14 @@ camera.position.set(0, 1.6, 0); // only used outside VR; the headset drives it i
 const rig = new THREE.Group();   // moving this moves the player
 rig.add(camera);
 scene.add(rig);
+// Build 89: HEADLIGHT. A lamp on your head, everywhere in the game; Y (left
+// controller) turns it on and off (except where Y already does something:
+// monster abilities, ghost boo, disguises, the hotel). Saved on the headset.
+const headLamp = new THREE.SpotLight(0xfff2dc, 0, 24, 0.5, 0.45, 1.1);
+headLamp.position.set(0, 0.05, 0);
+headLamp.target.position.set(0, -0.15, -1);
+camera.add(headLamp, headLamp.target);
+let headLampOn = (() => { try { return localStorage.getItem('hush.headlamp') === '1'; } catch { return false; } })(), headLampLatch = false;
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
@@ -175,7 +183,7 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'right', z: -33.5, floor: 2 },
   { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -38, floor: 2 },
   // Build 88: the Salvage Maze (all the monsters, junk to smash, levels).
-  { id: 'salv', label: 'THE SALVAGE MAZE', color: 0xd0a020, wall: 'right', z: -33.5 },
+  { id: 'salv', label: 'JUNKYARD MINE ELEVATOR', color: 0xd0a020, wall: 'right', z: -33.5 },
 ]);
 // The forest (its own mode: campers vs one AI monster). Hidden until you go in.
 const forestWorld = TEST_ROOM ? null : buildForest(scene);
@@ -485,6 +493,7 @@ function removeRemote(id) {
   if (beingHeldBy === id) beingHeldBy = null;
   dropRemoteModel(r);
   if (r.tag) scene.remove(r.tag);
+  if (r.lamp) scene.remove(r.lamp);
   if (r.gunModel) scene.remove(r.gunModel);
   remotes.delete(id);
 }
@@ -543,7 +552,7 @@ net.on('pose', (m) => {
   const now = performance.now();
   const r = getRemote(m.f);
   const prev = r.head.clone();
-  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1));
+  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1)); r.hl = !!m.hl;
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
   r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
   r.hprop = m.s === 'hotel' && Number.isInteger(m.hz) ? m.hz : -1;
@@ -964,6 +973,17 @@ function hostStartRound(setup) {
 // Draw the other player where they are (smoothed between network updates).
 const PALE_HEAD = new THREE.Vector3(0, 0.66, 0.4).multiplyScalar(SIZE.monster), MONKEY_HEAD = new THREE.Vector3(0, 1.1, 0.06).multiplyScalar(SIZE.survivor);
 
+// Another player's headlight (build 89).
+const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfff4c0 });
+const lampBeamMat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+function makeRemoteLamp() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), lampGlowMat));
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 5, 20, 1, true).translate(0, -2.5, 0).rotateX(-Math.PI / 2 + 0.03), lampBeamMat);
+  beam.rotation.x = Math.PI; g.add(beam);
+  scene.add(g);
+  return g;
+}
 // Name tag floating above the other player's head.
 function makeNameTag() {
   const c = document.createElement('canvas');
@@ -1013,6 +1033,7 @@ function updateRemote(remote, dt) {
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show && !remote.iv && !(remote.disguise >= 0) && !(remote.hprop >= 0);
+  if (remote.lamp && !show) remote.lamp.visible = false;
   if (!show) return;
   if (!remote.model) {
     remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize() * (remote.tiny ? TINY : 1)) : makeSurvivor(remote.color, SIZE.survivor * (remote.tiny ? TINY : 1));
@@ -1027,6 +1048,13 @@ function updateRemote(remote, dt) {
   remote.shownHead.lerp(remote.head, k);
   const hands = remote.hands.map((h, i) => (h ? remote.shownHands[i].lerp(h, k) : null));
   _fwd.set(-Math.sin(remote.yaw), 0, -Math.cos(remote.yaw));
+  // Their headlight: a glowing lamp and a faint beam (no real light: too many lights would be slow).
+  if (remote.hl && !remote.lamp) remote.lamp = makeRemoteLamp();
+  if (remote.lamp) {
+    remote.lamp.visible = remote.hl && show;
+    remote.lamp.position.copy(remote.shownHead).addScaledVector(_fwd, 0.1).setY(remote.shownHead.y + 0.08);
+    remote.lamp.rotation.set(0, remote.yaw, 0);
+  }
   if (remote.model.isProp) {
     _rootPos.copy(remote.shownHead); _rootPos.y = gameState === 'hotel' ? hotelWorld.floorAt(remote.shownHead) : gore.floorUnder(remote.shownHead);
     if (gameState === 'hotel') { const room = Math.max(0.3, remote.shownHead.y - _rootPos.y - 0.3); remote.model.root.scale.set(1, Math.min(1, room / remote.model.height), 1); }
@@ -1066,7 +1094,7 @@ function sendPose(dt, headWorld, yaw) {
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: (gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0) || (gameState === 'pb' && pb.gun.model.visible) ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
-    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, lv: progress.level, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
+    ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, lv: progress.level, hl: headLampOn ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
     rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
@@ -1662,6 +1690,7 @@ const salv = TEST_ROOM ? null : new Salvage(salvWorld, {
   freeze: (sec, lines) => frozenByScream(sec, lines),
   blur: () => startBlur(),
   teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
+  moveBy: (dy) => { const v = new THREE.Vector3(0, dy, 0); loco.rig.add(v); for (const h of loco.hands) if (h.contact) h.anchor.add(v); rig.position.copy(loco.rig); },   // ride the elevator
   goHub: () => goHub(),
   caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.5; },
   onLevelUp: (ups) => levelUp(ups),
@@ -2933,6 +2962,17 @@ function frame(time) {
   }
 
   // Respawn: A (right) or X (left).
+  // HEADLIGHT toggle (Y), unless Y is busy here.
+  const yBusy = (gameState === 'round' && (role === 'monster' || myDead || hideMode)) || gameState === 'hotel';
+  const yNow = pressed(0, BTN.by);
+  if (yNow && !headLampLatch && !yBusy) {
+    headLampOn = !headLampOn;
+    try { localStorage.setItem('hush.headlamp', headLampOn ? '1' : '0'); } catch { /* private mode */ }
+    sound.beep(headLampOn ? 1200 : 700, 0.05, 0.1); pulse(0, 0.3, 40);
+    hud.toast?.(headLampOn ? 'HEADLIGHT ON' : 'HEADLIGHT OFF', 1, '#fff2c0');
+  }
+  headLampLatch = yNow;
+  headLamp.intensity = headLampOn ? 9 : 0;
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
   if (respawnNow && !respawnLatch && radio.held < 0 && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn) && gameState !== 'salv') loco.respawn();
@@ -3073,7 +3113,7 @@ function frame(time) {
   // The Salvage Maze.
   if (gameState === 'salv') {
     loco.boxes = salvWorld.colliders();
-    const out = salv.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, by: pressed(i, BTN.by) } : null)) });
+    const out = salv.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, by: i === 1 && pressed(1, BTN.by) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
   // Paintball Wars.

@@ -391,3 +391,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - The monsters' abilities are AI versions with cooldowns, using main.js effects through the host (frozenByScream, startBlur). The monsters are local to each player, so friends in the maze each see their own; players still see each other.
 - Hits: a hand moving faster than 2 m/s inside a piece of junk's box (0.3 s cooldown per hand).
 - The world variable points at the maze's map while you're in it so its lights tick; leaveSalv (called from leaveLab, so from goHub and every go*) puts it back.
+
+## Build 89: headlight, mine elevator, junkyard look
+- Headlight: one SpotLight on the camera (intensity 0 when off), toggled on the left Y unless Y is busy (monster in a round, ghost, hide mode, hotel). Remote players get a pose flag `hl` and a glow + additive cone, not a real light.
+- Elevator: a cage outside the maze's west wall at the entrance (doorway cell (0,2) opened; solid for monsters), riding a 60 m shaft. Riding moves the player with the cage through host.moveBy. You must step clearly out of the cage once before standing in it sends you up (you arrive standing in it).
+- Junkyard: the `scrap` style got a junk-pile wall texture, dirt floor, `noPanels`, `ceilLift` (the roof is 9 m above the walls) and `darkFog` (lit, but the haze stays dark). Heaps on the walls are 3 InstancedMeshes (cars, tyres, barrels); floodlights are emissive heads plus a faint cone, no real lights, for speed on the Quest.

@@ -60,13 +60,13 @@ const STYLES = {
     crate: 0x7d8582, ledge: 0x5f6a66, slab: 0x8d9490,
     light: 0xd4eee4, ambient: 0xb8d0c8, fog: 0x080b0a, panel: 0xdff3ea,
   },
-  scrap: {   // build 88: the Salvage Maze (rusty corrugated metal, oily concrete)
-    wall: () => rustWall(),
-    floor: () => noiseTexture('#5a5850', ['#4a4840', '#6a675e', '#3a3020'], 128, 0),
-    ceiling: () => noiseTexture('#2a2826', ['#1e1c1a', '#34302c'], 128, 4),
+  scrap: {   // build 88/89: the Junkyard (walls of piled-up junk, dirt, a cave roof far above)
+    wall: () => junkPile(),
+    floor: () => noiseTexture('#4a3e30', ['#3a3024', '#5a4c3a', '#2e261c', '#6a5a44'], 128, 0),
+    ceiling: () => caveRoof(),
     crate: 0x7a5030, ledge: 0x5a5e66, slab: 0x4a4a48,
-    light: 0xffe8c8, ambient: 0xd8d0c0, fog: 0x0a0806, panel: 0xfff0d0,
-    lit: true,
+    light: 0xffe8c8, ambient: 0xd0c8b8, fog: 0x0c0a08, panel: 0x000000, noPanels: true,
+    lit: true, darkFog: true, ceilLift: 9,   // the roof is way up (a junkyard in a huge cave at the bottom of the mine)
   },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),
@@ -131,6 +131,48 @@ function muralWall() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
+// Build 89: a wall of piled-up junk: car doors and panels, tyres, pipes, crates.
+function junkPile() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2a241e'; g.fillRect(0, 0, 256, 256);
+  const cols = ['#7a3a2a', '#3a5a7a', '#4a6a3a', '#8a7a50', '#6a6a6a', '#8a4a20', '#5a3a5a', '#a09070'];
+  const wrapDraw = (fn) => { for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { g.save(); g.translate(dx, dy); fn(); g.restore(); } };
+  for (let k = 0; k < 150; k++) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = Math.random();
+    const col = cols[Math.floor(Math.random() * cols.length)];
+    wrapDraw(() => {
+      g.save(); g.translate(x, y); g.rotate((Math.random() - 0.5) * 1.2); g.scale(0.6, 0.6);
+      if (r < 0.45) {        // a car door / metal panel
+        const w = 30 + Math.random() * 50, h = 16 + Math.random() * 30;
+        g.fillStyle = col; g.fillRect(-w / 2, -h / 2, w, h);
+        g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-w / 2, h / 2 - 4, w, 4);
+        g.fillStyle = 'rgba(150,70,30,0.5)'; g.fillRect(-w / 2 + Math.random() * w * 0.6, -h / 2, w * 0.3, h * 0.4);
+        if (Math.random() < 0.4) { g.fillStyle = 'rgba(160,200,220,0.35)'; g.fillRect(-w / 4, -h / 2 + 3, w / 2, h / 3); }
+      } else if (r < 0.7) {  // a tyre
+        const rr = 10 + Math.random() * 12;
+        g.fillStyle = '#141210'; g.beginPath(); g.arc(0, 0, rr, 0, 7); g.fill();
+        g.fillStyle = '#3a3630'; g.beginPath(); g.arc(0, 0, rr * 0.5, 0, 7); g.fill();
+        g.fillStyle = '#0c0a08'; g.beginPath(); g.arc(0, 0, rr * 0.3, 0, 7); g.fill();
+      } else if (r < 0.85) { // a pipe
+        g.fillStyle = '#5a5048'; g.fillRect(-40, -4, 80, 8); g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(-40, -4, 80, 2);
+      } else {               // a wooden crate side
+        g.fillStyle = '#7a5a34'; g.fillRect(-14, -14, 28, 28); g.strokeStyle = '#4a3418'; g.lineWidth = 3; g.strokeRect(-14, -14, 28, 28); g.beginPath(); g.moveTo(-14, -14); g.lineTo(14, 14); g.stroke();
+      }
+      g.restore();
+    });
+  }
+  for (let k = 0; k < 600; k++) { g.fillStyle = `rgba(20,14,8,${Math.random() * 0.3})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Build 89: the cave roof over the junkyard, far up in the dark.
+function caveRoof() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0c0a09'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(40,34,28,${0.3 + Math.random() * 0.5})`; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 3 + Math.random() * 10, 2 + Math.random() * 6, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 // Build 88: corrugated metal sheets, rusting at the seams and bottom.
 function rustWall() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -447,7 +489,7 @@ export function buildMap(scene, def, lighting) {
   ceilTex.repeat.set(W / cs, D / cs);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ map: ceilTex }));
   ceil.rotation.x = Math.PI / 2;
-  ceil.position.set(ox + W / 2, TOP, oz + D / 2);
+  ceil.position.set(ox + W / 2, TOP + (style.ceilLift || 0), oz + D / 2);
   root.add(ceil);
 
   // Walls, crates, ledges, slabs, trees as instanced boxes (one draw call per kind).
@@ -551,7 +593,7 @@ export function buildMap(scene, def, lighting) {
       hemi.color.copy(warm); ambient.color.setHex(style.ambient);
       hemi.intensity = 2.0 * k * dark * (lit ? 1.35 : 1); ambient.intensity = 0.45 * k * dark * (lit ? 2 : 1);
       panelMat.color.setHex(k * dark > 0.5 ? (style.noPanels && bright ? 0xfff0d0 : style.panel) : C.lightOff);
-      if (lit) scene.fog.color.copy(brightFog).multiplyScalar(k * dark); else scene.fog.color.copy(fogColor);
+      if (lit && !style.darkFog) scene.fog.color.copy(brightFog).multiplyScalar(k * dark); else scene.fog.color.copy(fogColor);
     }
     scene.background.copy(scene.fog.color);
     gate.tick(t, mode);
