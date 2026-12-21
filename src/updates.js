@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [91, 'Forest junkyard', 'The Junkyard is in a forest now: rusting buses, cars and trucks, barrels, tyres and logs among the trees.'],
   [90, 'Open junkyard', 'The Junkyard is an open yard of junk heaps now (not a maze). The elevator is old and rusty.'],
   [89, 'Headlights + the Junkyard', 'Y: headlight. The Salvage Maze is now a junkyard, down a mineshaft elevator.'],
   [88, 'The Salvage Maze', 'New hub portal: smash junk among ALL the monsters, find the station, level up, unlock monsters.'],

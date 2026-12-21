@@ -61,12 +61,12 @@ const STYLES = {
     light: 0xd4eee4, ambient: 0xb8d0c8, fog: 0x080b0a, panel: 0xdff3ea,
   },
   scrap: {   // build 88/89: the Junkyard (walls of piled-up junk, dirt, a cave roof far above)
-    wall: () => junkPile(),
-    floor: () => noiseTexture('#4a3e30', ['#3a3024', '#5a4c3a', '#2e261c', '#6a5a44'], 128, 0),
-    ceiling: () => caveRoof(),
+    wall: () => planks('#6a5a44', '#4a3e2e'),    // build 91: only the station's shack walls are drawn
+    floor: () => forestFloor(),
+    ceiling: () => nightSky(),
     crate: 0x7a5030, ledge: 0x5a5e66, slab: 0x4a4a48,
-    light: 0xffe8c8, ambient: 0xd0c8b8, fog: 0x0c0a08, panel: 0x000000, noPanels: true,
-    lit: true, darkFog: true, ceilLift: 9,   // the roof is way up (a junkyard in a huge cave at the bottom of the mine)
+    light: 0xe8f0e0, ambient: 0xc8d4c0, fog: 0x161c16, panel: 0x000000, noPanels: true,
+    lit: true, darkFog: true, ceilLift: 40,   // a forest at dusk: open sky way up
   },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),
@@ -163,6 +163,18 @@ function junkPile() {
     });
   }
   for (let k = 0; k < 600; k++) { g.fillStyle = `rgba(20,14,8,${Math.random() * 0.3})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Build 91: forest floor: dirt, fallen leaves, moss and twigs.
+function forestFloor() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3e3424'; g.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(${60 + Math.random() * 30},${90 + Math.random() * 40},${40 + Math.random() * 20},${0.3 + Math.random() * 0.4})`; g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, 8 + Math.random() * 26, 6 + Math.random() * 18, Math.random() * 3, 0, 7); g.fill(); }   // moss
+  const leaf = ['#7a4a1e', '#8a5a24', '#5a3a1a', '#9a6a2a', '#6a4a2a', '#4a3a20'];
+  for (let k = 0; k < 900; k++) { g.fillStyle = leaf[k % leaf.length]; g.save(); g.translate(Math.random() * 256, Math.random() * 256); g.rotate(Math.random() * 6.28); g.beginPath(); g.ellipse(0, 0, 2 + Math.random() * 3, 1 + Math.random() * 1.5, 0, 0, 7); g.fill(); g.restore(); }
+  g.strokeStyle = 'rgba(40,28,16,0.8)'; g.lineWidth = 1.5;
+  for (let k = 0; k < 40; k++) { const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * 6.28, l = 6 + Math.random() * 20; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 // Build 89: the cave roof over the junkyard, far up in the dark.
@@ -394,7 +406,8 @@ export function buildMap(scene, def, lighting) {
           let x2 = x;
           while (x2 + 1 < w && lrows[y][x2 + 1] === '#') x2++;
           colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x2 + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
-          for (let k = x; k <= x2; k++) boxes.wall.push([ox + k * cs, y0, oz + y * cs, ox + (k + 1) * cs, y0 + FH, oz + (y + 1) * cs]);
+          // def.wallMesh(x, y): draw this wall cell? (the Junkyard draws its own wrecks and trees: build 91)
+          for (let k = x; k <= x2; k++) if (!def.wallMesh || def.wallMesh(k, y)) boxes.wall.push([ox + k * cs, y0, oz + y * cs, ox + (k + 1) * cs, y0 + FH, oz + (y + 1) * cs]);
           x = x2 + 1;
           continue;
         }

@@ -12,14 +12,16 @@ import * as THREE from '../lib/three/three.module.js';
 import { Grid, gridFromDef } from './ai.js';
 import { MonsterAI } from './ai.js';
 import { buildMap } from './map.js';
+import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { MONSTER_SKINS } from './monsters.js';
 import { progress, RARITIES, GEAR, MAX_TIER, tierCost, hasPerk, levelFromXp, PERKS } from './progress.js';
 
 // ---- Layout ------------------------------------------------------------------
 export const ROOMS = 15;                 // the yard is ROOMS * 2 + 1 = 31 cells (62 m) across
 export const CELL = 2.0;
-const HEAPS = 70;                        // junk heaps in the yard
-const JUNK_SPOTS = 46;
+const HEAPS = 60;                        // wrecks and piles in the yard
+const TREES = 110;                       // trees in the yard (the edge is forest too)
+const JUNK_SPOTS = 64;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -37,23 +39,30 @@ const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export function salvageLayout(seed = 11) {
   const R = rng(seed);
   const W = ROOMS * 2 + 1;
-  // Build 90: an open yard (not a maze): a fence of junk round the edge and
-  // heaps of junk scattered about (1-3 cells each, never touching), always
-  // leaving every open spot reachable. You sneak from heap to heap.
+  // Build 91: a junkyard in a forest. Wrecks (buses, cars, trucks, piles of
+  // barrels and tyres) never touching each other, then lots of trees; any
+  // that would cut off part of the yard is skipped. The edge is the forest.
   const g = Array.from({ length: W }, (_, y) => Array.from({ length: W }, (_, x) => (x === 0 || y === 0 || x === W - 1 || y === W - 1 ? '#' : '.')));
   const cc0 = (W - 1) / 2;
-  const keepClear = (x, y) => (x <= 5 && y <= 5) || (Math.abs(x - cc0) <= 5 && Math.abs(y - cc0) <= 5);
+  const keepClear = (x, y) => (x <= 5 && y <= 5) || (Math.abs(x - cc0) <= 4 && Math.abs(y - cc0) <= 4);
   const openCount = () => g.reduce((a, r) => a + r.filter((c) => c !== '#').length, 0);
-  let placed = 0;
-  for (let tries = 0; tries < 600 && placed < HEAPS; tries++) {
-    const w = 1 + Math.floor(R() * 3), h = w === 3 ? 1 + Math.floor(R() * 2) : 1 + Math.floor(R() * 3);
-    const x0 = 2 + Math.floor(R() * (W - 4 - w)), y0 = 2 + Math.floor(R() * (W - 4 - h));
-    let ok = true;
-    for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) if (g[y][x] !== '.' || keepClear(x, y)) ok = false;
-    if (!ok) continue;
+  const heaps = [], trees = [];
+  const tryPlace = (x0, y0, w, h, gap) => {
+    for (let y = y0 - gap; y < y0 + h + gap; y++) for (let x = x0 - gap; x < x0 + w + gap; x++) if (g[y]?.[x] !== '.' || keepClear(x, y)) return false;
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = '#';
-    if (reachable(g, [2, 2]).size !== openCount()) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = '.'; continue; }
-    placed++;
+    if (reachable(g, [2, 2]).size !== openCount()) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = '.'; return false; }
+    return true;
+  };
+  for (let tries = 0; tries < 900 && heaps.length < HEAPS; tries++) {
+    const r = R(), long = R() < 0.5;
+    const kind = r < 0.2 ? 'bus' : r < 0.55 ? 'car' : r < 0.65 ? 'truck' : 'pile';
+    const [w, h] = kind === 'bus' ? (long ? [3, 1] : [1, 3]) : kind === 'car' ? (long ? [2, 1] : [1, 2]) : kind === 'truck' ? [2, 2] : [1, 1];
+    const x0 = 2 + Math.floor(R() * (W - 3 - w)), y0 = 2 + Math.floor(R() * (W - 3 - h));
+    if (tryPlace(x0, y0, w, h, 1)) heaps.push({ x0, y0, w, h, kind, seed: Math.floor(R() * 1e6) });
+  }
+  for (let tries = 0; tries < 900 && trees.length < TREES; tries++) {
+    const x = 1 + Math.floor(R() * (W - 2)), y = 1 + Math.floor(R() * (W - 2));
+    if (tryPlace(x, y, 1, 1, 0)) trees.push([x, y]);
   }
   // The entrance: an open 3 x 3 area in the top-left corner.
   for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) g[y][x] = '.';
@@ -104,7 +113,8 @@ export function salvageLayout(seed = 11) {
   const junk = cand.slice(0, JUNK_SPOTS).map((c) => {
     const far = Math.hypot(c.x - spawn[0], c.y - spawn[1]) > 25;   // the back corner of the yard
     const r = R();
-    const type = r < 0.33 ? 'crate' : r < 0.62 ? 'locker' : r < 0.78 ? 'tv' : r < 0.9 ? 'vending' : 'safe';
+    const near = Math.hypot(c.x - spawn[0], c.y - spawn[1]) < 14;   // easy stuff near the elevator
+    const type = near ? (r < 0.5 ? 'crate' : r < 0.85 ? 'locker' : 'tv') : r < 0.3 ? 'crate' : r < 0.55 ? 'locker' : r < 0.75 ? 'tv' : r < 0.88 ? 'vending' : 'safe';
     return { x: c.x, y: c.y, dir: c.dir, far, type };
   });
   const layout = g.map((row) => row.join('')).join('\n');
@@ -113,7 +123,7 @@ export function salvageLayout(seed = 11) {
   for (let y = r0; y <= r1; y++) for (let x = r0; x <= r1; x++) mg[y][x] = '#';
   mg[exit[1]][exit[0]] = '#';   // nor the elevator
   const monsterLayout = mg.map((row) => row.join('')).join('\n');
-  return { layout, monsterLayout, junk, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc }, spawn, exit, arrows };
+  return { layout, monsterLayout, junk, heaps, trees, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc }, spawn, exit, arrows };
 }
 const open = (c) => c !== undefined && c !== '#';
 function reachable(g, [sx, sy]) {
@@ -179,7 +189,9 @@ export function salvageDef(seed = 11) {
     wallHeight: 2.8,   // heaps, not walls
     ledgeHeight: 1.2,
     crateHeight: 0.9,
-    fog: [6, 32],
+    fog: [8, 38],
+    flicker: { every: [1e9, 1e9], len: [0, 0], dip: 1 },   // no flickering lights in a forest
+    wallMesh: (x, y) => x >= L.room.x0 && x <= L.room.x1 && y >= L.room.y0 && y <= L.room.y1,   // only the station shack's walls are drawn
     layout: L.layout,
     salvage: L,
   };
@@ -237,44 +249,7 @@ export function buildSalvage(scene, lighting) {
     return { i, spot, j, group: g, cracks, lock, box, hp: j.hp, broken: false, respawnIn: 0, need: needLevel(spot) };
   });
 
-  // The junkyard look (build 89): heaps of junk on top of the walls (crushed
-  // cars, tyre stacks, barrels) so they read as piles, and floodlight poles.
-  {
-    const JR = rng(77), TOPY = def.wallHeight;
-    const cars = [], tyres = [], barrels = [], poles = [];
-    const rows = def.layout.split('\n');
-    const openAt = (x, y) => rows[y]?.[x] && rows[y][x] !== '#';
-    for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[0].length; x++) {
-      if (rows[y][x] !== '#' || !N4.some(([dx, dy]) => openAt(x + dx, y + dy))) continue;
-      if (x === L.exit[0] && Math.abs(y - L.exit[1]) <= 1) continue;   // keep the elevator doorway clear
-      const c = C(x, y), n = 1 + Math.floor(JR() * 2);
-      for (let k = 0; k < n; k++) {
-        const r = JR(), px = c.x + (JR() - 0.5) * 1.1, pz = c.z + (JR() - 0.5) * 1.1;
-        if (r < 0.4) cars.push({ x: px, z: pz, y: TOPY + 0.35 + (JR() < 0.3 ? 0.7 : 0), ry: JR() * Math.PI, tilt: (JR() - 0.5) * 0.3, col: CAR_COLORS[Math.floor(JR() * CAR_COLORS.length)] });
-        else if (r < 0.7) { const h = 1 + Math.floor(JR() * 4); for (let q = 0; q < h; q++) tyres.push({ x: px + (JR() - 0.5) * 0.08, z: pz + (JR() - 0.5) * 0.08, y: TOPY + 0.12 + q * 0.25 }); }
-        else barrels.push({ x: px, z: pz, y: TOPY + 0.45, tip: JR() < 0.3, ry: JR() * 6.28, col: BARREL_COLORS[Math.floor(JR() * BARREL_COLORS.length)] });
-      }
-      if (JR() < 0.045) poles.push(c);
-    }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
-    const inst = (geo, mat, list, place) => {
-      const im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((it, i) => { place(it); im.setMatrixAt(i, m4.compose(new THREE.Vector3(it.x, it.y, it.z), q.setFromEuler(e), sc)); if (it.col != null) im.setColorAt(i, col.setHex(it.col)); });
-      root.add(im); return im;
-    };
-    inst(new THREE.BoxGeometry(1.7, 0.7, 0.9), new THREE.MeshLambertMaterial({ color: 0xffffff }), cars, (it) => e.set(it.tilt, it.ry, it.tilt * 0.5));
-    inst(new THREE.TorusGeometry(0.33, 0.13, 6, 14), new THREE.MeshLambertMaterial({ color: 0x1a1816 }), tyres, () => e.set(Math.PI / 2, 0, 0));
-    inst(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 10), new THREE.MeshLambertMaterial({ color: 0xffffff }), barrels, (it) => { e.set(it.tip ? Math.PI / 2 : 0, it.ry, 0); if (it.tip) it.y = TOPY + 0.3; });
-    // Floodlights: a pole on the junk, a lamp head and a faint beam (no real lights: too slow on a headset).
-    const poleMat = lam(0x3a3a3a), headMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8 });
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    for (const c of poles) {
-      boxMesh(0.12, 6, 0.12, poleMat, c.x, TOPY + 3, c.z);
-      boxMesh(0.6, 0.2, 0.35, headMat, c.x, TOPY + 6.05, c.z);
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(3.2, TOPY + 6, 18, 1, true), beamMat);
-      beam.position.set(c.x, (TOPY + 6) / 2, c.z); root.add(beam);
-    }
-  }
+  buildForestJunk(root, def, C);
 
   // Yellow arrows on the floor: entrance -> station.
   const arrowShape = new THREE.Shape([new THREE.Vector2(0, 0.35), new THREE.Vector2(0.25, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.09, -0.3), new THREE.Vector2(-0.09, -0.3), new THREE.Vector2(-0.09, 0), new THREE.Vector2(-0.25, 0)]);
@@ -376,8 +351,140 @@ export function buildSalvage(scene, lighting) {
   const colliders = () => [...map.colliders, benchBox, supplyBox, ...elevator.boxes(), ...junk.filter((k) => !k.broken).map((k) => k.box)];
   return { def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, inner, spawn: C(...L.spawn), elevator, colliders };
 }
-const CAR_COLORS = [0x7a2a1e, 0x2a4a6a, 0x3a5a2a, 0x8a7a50, 0x5a5a5a, 0x8a4a20, 0x4a2a4a, 0xb0a080];
-const BARREL_COLORS = [0x8a3a1a, 0x2a4a8a, 0xb09020, 0x3a6a3a, 0x5a4a3a];
+// ---- The forest junkyard look (build 91) ------------------------------------
+// Rusting buses and cars, trucks, piles of barrels and tyres, trees, a forest
+// edge and debris on the ground. Everything is merged into 4 meshes (paint,
+// rust, plain, glass) so it's cheap to draw on a headset.
+const PAINT = [0x6a9a90, 0x8ab8a8, 0xc8b890, 0xa04a34, 0x4a6a8a, 0xb89a48, 0x5a7a4a, 0xd0d0c0, 0x8a5a7a];
+class Merger {
+  constructor() { this.lists = { paint: [], rust: [], plain: [], glass: [] }; this.col = new THREE.Color(); }
+  add(kind, geo, m, color) {
+    let g = geo.clone().applyMatrix4(m);
+    if (g.index) g = g.toNonIndexed();   // some shapes come without an index: make them all the same
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    const n = g.attributes.position.count, arr = new Float32Array(n * 3);
+    this.col.setHex(color);
+    for (let i = 0; i < n; i++) { arr[i * 3] = this.col.r; arr[i * 3 + 1] = this.col.g; arr[i * 3 + 2] = this.col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    this.lists[kind].push(g);
+  }
+  build(root, mats) {
+    for (const [kind, list] of Object.entries(this.lists)) if (list.length) root.add(new THREE.Mesh(mergeGeometries(list), mats[kind]));
+  }
+}
+function paintTexture() {   // faded paint, flaking to rust (tinted by the vertex colour)
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e0e0dc'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < 120; k++) { const v = Math.random(); g.fillStyle = v < 0.5 ? `rgba(150,80,40,${0.3 + Math.random() * 0.5})` : v < 0.8 ? `rgba(100,50,25,${0.3 + Math.random() * 0.5})` : `rgba(90,110,60,${0.3 + Math.random() * 0.3})`; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 9, 1 + Math.random() * 6, Math.random() * 3, 0, 7); g.fill(); }
+  for (let k = 0; k < 10; k++) { g.fillStyle = 'rgba(120,60,25,0.4)'; g.fillRect(Math.random() * 128, Math.random() * 64, 2, 20 + Math.random() * 50); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function buildForestJunk(root, def, C) {
+  const L = def.salvage, R = rng(91), M = new Merger();
+  const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 7), cone = new THREE.ConeGeometry(1, 1, 6, 1, true), tor = new THREE.TorusGeometry(0.33, 0.13, 5, 9), ball = new THREE.IcosahedronGeometry(1, 0);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sv = new THREE.Vector3();
+  const local = (x, y, z, rx, ry, rz, sx, sy, sz) => m4.compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), sv.set(sx, sy, sz));
+  // A piece at local (x, y, z) of a thing placed by `P` (a Matrix4).
+  const piece = (P, kind, geo, color, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => M.add(kind, geo, new THREE.Matrix4().multiplyMatrices(P, local(x, y, z, rx, ry, rz, sx, sy, sz)), color);
+  const place = (x, z, yaw, tilt = 0, roll = 0, y = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, yaw, roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
+  const pick = (r, a) => a[Math.floor(r() * a.length)];
+  const DARK = 0x16181a, TYRE = 0x1a1816, MOSS = 0x4a6a2a;
+
+  const wheels = (P, r, Lh, W, n) => {   // n per side; some missing
+    for (let i = 0; i < n; i++) for (const sd of [-1, 1]) if (r() > 0.2) piece(P, 'plain', cyl, TYRE, -Lh + (i / Math.max(1, n - 1)) * 2 * Lh, 0.32, sd * W / 2, 0.32, 0.22, 0.32, Math.PI / 2);
+  };
+  const car = (P, r) => {
+    const col = pick(r, PAINT), Lc = 3.6, W = 1.7;
+    piece(P, 'paint', box, col, 0, 0.6, 0, Lc, 0.55, W);
+    piece(P, 'paint', box, col, -0.25, 0.97, 0, Lc * 0.5, 0.2, W * 0.92);
+    piece(P, 'glass', box, DARK, -0.25, 1.17, 0, Lc * 0.46, 0.22, W * 0.88);
+    piece(P, 'paint', box, col, -0.25, 1.31, 0, Lc * 0.5, 0.07, W * 0.92);
+    piece(P, 'rust', box, 0x8a5030, Lc / 2 + 0.05, 0.5, 0, 0.1, 0.18, W);           // bumpers
+    piece(P, 'rust', box, 0x8a5030, -Lc / 2 - 0.05, 0.5, 0, 0.1, 0.18, W);
+    if (r() < 0.7) piece(P, 'plain', box, MOSS, -0.25 + (r() - 0.5) * 0.4, 1.36, 0, Lc * 0.4 * (0.5 + r() * 0.5), 0.04, W * 0.7);
+    if (r() < 0.5) piece(P, 'plain', box, MOSS, 1.2, 0.89, (r() - 0.5) * 0.5, 0.8, 0.04, 1.0);
+    wheels(P, r, 1.15, W + 0.05, 2);
+  };
+  const bus = (P, r) => {
+    const col = pick(r, PAINT), Lb = 5.6, W = 2.1;
+    piece(P, 'paint', box, col, 0, 0.85, 0, Lb, 1.1, W);
+    piece(P, 'glass', box, DARK, 0, 1.75, 0, Lb * 0.96, 0.7, W * 0.98);
+    for (let k = 0; k <= 7; k++) for (const sd of [-1, 1]) piece(P, 'paint', box, col, -Lb / 2 + 0.1 + k * (Lb - 0.2) / 7, 1.75, sd * W / 2, 0.12, 0.7, 0.04);
+    piece(P, 'paint', box, col, 0, 2.2, 0, Lb, 0.22, W);
+    piece(P, 'plain', box, MOSS, (r() - 0.5) * 0.6, 2.33, 0, Lb * (0.6 + r() * 0.3), 0.06, W * 0.85);
+    piece(P, 'rust', box, 0x7a4528, Lb / 2 + 0.04, 0.7, 0, 0.08, 0.5, W * 0.9);      // grille
+    piece(P, 'rust', box, 0x8a5030, 0, 0.35, 0, Lb * 0.98, 0.12, W * 1.01);           // rusty skirt
+    wheels(P, r, 1.9, W + 0.05, 2);
+  };
+  const truck = (P, r) => {
+    const col = pick(r, PAINT);
+    piece(P, 'paint', box, col, 1.2, 1.0, 0, 1.4, 1.5, 1.9);
+    piece(P, 'glass', box, DARK, 1.55, 1.45, 0, 0.72, 0.45, 1.92);
+    piece(P, 'rust', box, 0x6a4a30, -0.6, 0.75, 0, 2.4, 0.18, 1.9);
+    for (const sd of [-1, 1]) piece(P, 'rust', box, 0x6a4a30, -0.6, 1.0, sd * 0.93, 2.4, 0.4, 0.06);
+    piece(P, 'plain', box, MOSS, 1.2, 1.77, 0, 1.1, 0.05, 1.4);
+    wheels(P, r, 1.3, 1.95, 2);
+    if (r() < 0.6) piece(P, 'rust', cyl, 0x7a4a2a, -0.8, 1.27, 0.3, 0.3, 0.9, 0.3);   // a drum in the back
+  };
+  const barrel = (P, r, x, z) => {
+    const lying = r() < 0.35, col = pick(r, [0x7a4a2a, 0x3a5a7a, 0x8a7a3a, 0x4a6a4a, 0x6a3a2a]);
+    if (lying) piece(P, 'rust', cyl, col, x, 0.3, z, 0.3, 0.9, 0.3, Math.PI / 2, 0, r() * 3);
+    else piece(P, 'rust', cyl, col, x, 0.45, z, 0.3, 0.9, 0.3);
+  };
+  const pile = (P, r) => {
+    const t = r();
+    if (t < 0.35) { const n = 2 + Math.floor(r() * 3); for (let k = 0; k < n; k++) barrel(P, r, (r() - 0.5) * 1.1, (r() - 0.5) * 1.1); }
+    else if (t < 0.6) { const n = 2 + Math.floor(r() * 4); for (let k = 0; k < n; k++) piece(P, 'plain', tor, TYRE, (r() - 0.5) * 0.1, 0.13 + k * 0.25, 0, 1, 1, 1, Math.PI / 2); piece(P, 'plain', tor, TYRE, 0.55, 0.36, 0.3, 1, 1, 1, 0.2, 0, 0.3); }
+    else if (t < 0.8) { piece(P, 'paint', box, pick(r, [0xd8d0b8, 0xc0c8c0, 0xb8a888]), 0, 0.8, 0, 0.75, 1.6, 0.7, 0, 0, (r() - 0.5) * 0.4); barrel(P, r, 0.6, 0.5); }   // old fridge
+    else { piece(P, 'rust', box, 0x8a4a2a, 0, 0.6, 0, 1.4, 1.2, 0.05, -0.25, 0, 0); piece(P, 'rust', box, 0x6a5a4a, 0.1, 0.5, 0.3, 1.2, 1.0, 0.05, -0.4, 0.3, 0); barrel(P, r, -0.5, -0.4); }   // sheets of metal leaning together
+  };
+  const tree = (x, z, r, big = false) => {
+    const h = (big ? 9 : 6.5) + r() * 5, P = place(x, z, r() * 6.28, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06);
+    if (r() < 0.75) {   // pine
+      piece(P, 'plain', cyl, 0x4a3424, 0, h / 2, 0, 0.2, h, 0.2);
+      for (let k = 0; k < 4; k++) { const y = h * (0.35 + k * 0.17), rr = (1.9 - k * 0.38) * (0.8 + r() * 0.3); piece(P, 'plain', cone, pick(r, [0x1e3a20, 0x243e22, 0x2a4626, 0x1a3220]), 0, y, 0, rr, h * 0.3, rr); }
+    } else {            // birch-ish
+      piece(P, 'plain', cyl, 0xb0aa9a, 0, h / 2, 0, 0.14, h, 0.14);
+      for (let k = 0; k < 3; k++) piece(P, 'plain', ball, pick(r, [0x3a5a2a, 0x4a6a30, 0x5a6a34]), (r() - 0.5) * 1.2, h * (0.75 + k * 0.08), (r() - 0.5) * 1.2, 1.3 + r() * 0.6, 1.1 + r() * 0.4, 1.3 + r() * 0.6);
+    }
+  };
+  // Wrecks and piles, each filling its footprint (with a little jitter).
+  for (const hp of L.heaps) {
+    const r = rng(hp.seed), a = C(hp.x0, hp.y0);
+    const cx = a.x + (hp.w - 1) * CELL / 2, cz = a.z + (hp.h - 1) * CELL / 2;
+    const along = hp.w >= hp.h ? 0 : Math.PI / 2, flip = r() < 0.5 ? Math.PI : 0, j = (r() - 0.5) * 0.25;
+    const P = place(cx, cz, along + flip + j + (hp.kind === 'truck' ? Math.PI / 4 : 0), (r() - 0.5) * 0.06, (r() - 0.5) * 0.08, -0.06);
+    ({ bus, car, truck, pile })[hp.kind](P, r);
+  }
+  for (const [x, y] of L.trees) { const c = C(x, y); tree(c.x + (R() - 0.5) * 0.4, c.z + (R() - 0.5) * 0.4, R); }
+  // The forest edge: the border and three rings of trees outside it (not over the elevator).
+  const Wn = def.layout.split('\n')[0].length;
+  for (let y = -4; y < Wn + 4; y++) for (let x = -4; x < Wn + 4; x++) {
+    const edge = x <= 0 || y <= 0 || x >= Wn - 1 || y >= Wn - 1;
+    if (!edge || (x <= 0 && y >= -1 && y <= 5)) continue;
+    if (R() < (x < 0 || y < 0 || x >= Wn || y >= Wn ? 0.6 : 0.9)) { const c = C(x, y); tree(c.x + (R() - 0.5) * 1.2, c.z + (R() - 0.5) * 1.2, R, true); }
+  }
+  // Debris on the ground: tyres, logs, sheets of metal, branches, fallen barrels.
+  const rows = def.layout.split('\n');
+  const nearStation = (x, y) => Math.abs(x - L.room.cx) <= 4 && Math.abs(y - L.room.cy) <= 4;
+  for (let y = 1; y < rows.length - 1; y++) for (let x = 1; x < rows[0].length - 1; x++) {
+    if (rows[y][x] === '#' || nearStation(x, y) || (x <= 3 && y <= 3) || R() > 0.45) continue;
+    const c = C(x, y), px = c.x + (R() - 0.5) * 1.4, pz = c.z + (R() - 0.5) * 1.4, P = place(px, pz, R() * 6.28), t = R();
+    if (t < 0.3) piece(P, 'plain', tor, TYRE, 0, 0.12, 0, 1, 1, 1, Math.PI / 2 + (R() - 0.5) * 0.3);
+    else if (t < 0.5) piece(P, 'plain', cyl, 0x4a3a2a, 0, 0.13, 0, 0.13, 1.2 + R() * 1.8, 0.13, 0, 0, Math.PI / 2);
+    else if (t < 0.68) piece(P, 'rust', box, pick(R, [0x8a4a2a, 0x9a3a2a, 0x6a6a5a, 0x5a7a8a]), 0, 0.04, 0, 0.6 + R() * 0.8, 0.03, 0.4 + R() * 0.5, (R() - 0.5) * 0.2, 0, (R() - 0.5) * 0.2);
+    else if (t < 0.88) for (let k = 0; k < 3; k++) piece(P, 'plain', cyl, 0x3a2a1a, (R() - 0.5) * 0.6, 0.05, (R() - 0.5) * 0.6, 0.035, 0.8 + R() * 1.2, 0.035, 0, R() * 3, Math.PI / 2);
+    else piece(P, 'rust', cyl, pick(R, [0x7a4a2a, 0x3a5a7a]), 0, 0.3, 0, 0.3, 0.9, 0.3, Math.PI / 2, 0, 0);
+  }
+  M.build(root, {
+    paint: new THREE.MeshLambertMaterial({ map: paintTexture(), vertexColors: true }),
+    rust: new THREE.MeshLambertMaterial({ map: rustTexture(), vertexColors: true }),
+    plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    glass: new THREE.MeshLambertMaterial({ vertexColors: true }),
+  });
+}
+
 export const SHAFT_TOP = 60;
 // Rusty metal: brown-orange with flaky patches and drips (bars: finer, darker).
 function rustTexture(bars = false) {

@@ -210,3 +210,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 90: Open junkyard, rusty elevator
 - The Junkyard is no longer a maze: it's an open yard with a junk fence round the edge and about 70 heaps of junk scattered around (1 to 3 cells each) to sneak between and hide behind. The Salvage Station is still in the middle, with the arrows leading to it. The locked "back lot" is now just the far corner.
 - The mine elevator is old and rusty: rust-streaked bars and plates, rails round the cage, a winch on the roof and cables running up the shaft.
+
+### Build 91: The forest junkyard
+- The Junkyard is now an old junkyard grown over by a forest: rusting, mossy buses, cars and pickup trucks; piles of barrels, tyre stacks, old fridges and leaning metal sheets; tyres, logs, branches and scrap on a floor of leaves and moss; about 110 trees in the yard and a thick forest all round the edge, under a dark sky.
+- More to smash: 64 pieces of breakable junk (was 46), with crates, lockers and TVs near the elevator so new players have plenty.

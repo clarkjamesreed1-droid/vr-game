@@ -400,3 +400,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 90: open yard, rusty cage
 - "The junkyard isn't a maze": salvageLayout now places up to 70 rectangular heaps (never touching, kept clear of the entrance and the station), rejecting any heap that would cut off part of the yard. Heaps are 2.8 m (were 3.2 m walls). Junk spots can be any open cell next to a heap; the back-lot distance went 19 -> 25 cells (11 of 46 spots).
 - The cage uses two canvas rust textures (plates and bars) instead of flat grey.
+
+## Build 91: forest junkyard
+- Layout: up to 60 wrecks (bus 3x1, car 2x1, truck 2x2, pile 1x1, never touching) and 110 single-cell trees, each rejected if it would cut off part of the yard. buildMap got `def.wallMesh(x, y)` so the Junkyard draws only the station's walls; wreck/tree cells keep their full-cell colliders.
+- All the scenery is merged by kind into 4 meshes (painted, rusty, plain, glass) with vertex colours: about 166k triangles, a handful of draw calls.
