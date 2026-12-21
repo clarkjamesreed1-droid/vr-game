@@ -206,6 +206,11 @@ const ICONS = {
     g.strokeStyle = '#ffb020'; g.lineWidth = 10;
     for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.beginPath(); g.moveTo(cx + Math.cos(a) * 65, cy + Math.sin(a) * 65); g.lineTo(cx + Math.cos(a) * 95, cy + Math.sin(a) * 95); g.stroke(); }
   },
+  moon(g, cx, cy) {
+    g.fillStyle = '#1a1c2a'; g.fillRect(cx - 110, cy - 110, 220, 220);
+    g.fillStyle = '#e8e4c8'; g.beginPath(); g.arc(cx, cy, 60, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1a1c2a'; g.beginPath(); g.arc(cx + 28, cy - 18, 55, 0, Math.PI * 2); g.fill();
+  },
   survival(g, cx, cy) {
     g.strokeStyle = '#2a1a08'; g.lineWidth = 10;
     g.beginPath(); g.arc(cx, cy, 80, 0, Math.PI * 2); g.stroke();

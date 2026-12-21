@@ -76,7 +76,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Smaller maps - build 85';
+export const BUILD = 'Lights on - build 86';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -136,7 +136,7 @@ function mapRules(setup) {
 }
 // Build 81 themes (also kept on the Labyrinth, where the theme becomes "find the keys").
 const themeOn = (id) => gameState === 'round' && (round.theme === id || roundSetup?.theme?.extra === id);
-const litRound = () => themeOn('lit');                        // NORMAL LIGHTING
+const litRound = () => gameState === 'round' && !themeOn('dark');   // build 86: rounds are lit unless the DARK theme won
 const seesRound = () => themeOn('sees');                      // IT SEES YOU
 // IT SEES YOU: is this survivor hidden from the monster (standing still)?
 // A short grace keeps them from flickering in and out.
@@ -2014,8 +2014,9 @@ function startRound(setup, mp = null, local = false) {
   if (hideMode && grid) decoys = placeDecoys(scene, grid, setup.seed ?? Math.floor(Math.random() * 1e9));
   gameState = 'round';
   setFog(...(world.def?.fog || [3, 16]));   // the Playplace sees further (build 83)
-  for (const w of Object.values(worlds)) w.setBright?.(false);
-  if (litRound()) { setFog(30, 110); world.setBright?.(true); }   // NORMAL LIGHTING: see right down the halls
+  for (const w of Object.values(worlds)) { w.setBright?.(false); w.setDim?.(false); }
+  if (!litRound()) { world.setDim?.(true); if (world.def?.fog) setFog(5, 18); }           // DARK: the old dark round (the Playplace too)
+  else if (!world.def?.flicker) { setFog(30, 110); world.setBright?.(true); }             // normal lighting: see right down the halls (the Playplace keeps its flicker)
   world.setMode('normal');
   sound.stopSiren();
   releaseIn = MONSTER_RELEASE_DELAY;

@@ -72,8 +72,8 @@ test('invalid poster index is ignored', () => {
 
 console.log(`${passed} tests passed`);
 
-test('build 81: IT SEES YOU and NORMAL LIGHTING are theme choices', () => {
+test('IT SEES YOU and DARK (build 86, was NORMAL LIGHTING) are theme choices', () => {
   const ids = PHASES.find((p) => p.key === 'theme').options.map((o) => o.id);
-  assert.ok(ids.includes('sees') && ids.includes('lit'));
+  assert.ok(ids.includes('sees') && ids.includes('dark') && !ids.includes('lit'));
   assert.ok(ids.length <= 4, 'four posters fit on the wall');
 });

@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [86, 'Lights on', 'Be the Monster rounds are lit normally now. NORMAL LIGHTING theme is now DARK: fog and blackouts.'],
   [85, 'Smaller maps', 'Backrooms, Workshop, Labyrinth and Circus shrunk to about the Playplace size: no hiding far away.'],
   [84, 'Bright Playplace', 'Playplace lit up: bright padded walls, a sky ceiling, lights still flicker. Intro page shows the build.'],
   [83, 'The Playplace', 'New small Be the Monster map: a play centre with a climbing tower and balcony. No hiding, lots of chasing.'],

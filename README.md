@@ -185,3 +185,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
   - Workshop: one copy with roomier 2.2 m cells, still two floors.
   - Labyrinth: 9 x 9 rooms instead of 29 x 29, no cut-off quarter.
   - Circus: 21 cells across instead of 39, with a smaller big top.
+
+### Build 86: Lights on
+- Be the Monster rounds are lit normally by default on every map (see down the halls, no blackouts). The Playplace keeps its flickering lights.
+- The NORMAL LIGHTING theme poster is now **DARK** (moon icon): the old dark round with close fog and blackouts.

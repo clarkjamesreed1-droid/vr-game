@@ -493,6 +493,7 @@ export function buildMap(scene, def, lighting) {
   const fogColor = new THREE.Color(style.fog);
   let mode = 'normal'; // normal | alarm | dark
   let blackout = false; // lights fully off (every minute or so)
+  let dim = false;      // build 86 DARK theme: a lit style (the Playplace) goes dark too
   let bright = false;   // build 81 NORMAL LIGHTING: steady, brighter lights and a light haze instead of black
   const brightFog = new THREE.Color(style.light).multiplyScalar(0.32);
   let nextFlicker = 4;
@@ -510,7 +511,7 @@ export function buildMap(scene, def, lighting) {
       flickerUntil = t + FL.len[0] + Math.random() * (FL.len[1] - FL.len[0]);
       nextFlicker = t + FL.every[0] + Math.random() * (FL.every[1] - FL.every[0]);
     }
-    const lit = bright || style.lit;
+    const lit = bright || (style.lit && !dim);
     if (t < flickerUntil && !bright) k = Math.random() > 0.5 ? 1 : FL.dip;
     if (def.flicker?.fogFar && root.visible) {
       if (k < 1) { if (!fogFar) fogFar = scene.fog.far; scene.fog.far = def.flicker.fogFar; }
@@ -558,6 +559,7 @@ export function buildMap(scene, def, lighting) {
     },
     setBlackout(on) { blackout = on; },
     setBright(on) { bright = !!on; },
+    setDim(on) { dim = !!on; },
     get blackout() { return blackout; },
   };
 }
