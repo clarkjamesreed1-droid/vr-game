@@ -5,7 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
-  [84, 'Bright Playplace', 'The Playplace is lit up: bright padded walls, a painted sky ceiling, the lights still flicker. The intro page shows the build.'],
+  [84, 'Bright Playplace', 'Playplace lit up: bright padded walls, a sky ceiling, lights still flicker. Intro page shows the build.'],
   [83, 'The Playplace', 'New small Be the Monster map: a play centre with a climbing tower and balcony. No hiding, lots of chasing.'],
   [82, 'Radios, sanity and mirrors', 'Walkie-talkie on your hip (the monster hears it). Alone too long? You hallucinate. Mirrors lie.'],
   [81, 'It sees you', 'Be the Monster themes: IT SEES YOU (stand still and the monster cannot see you) and NORMAL LIGHTING.'],
