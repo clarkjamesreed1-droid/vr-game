@@ -13,6 +13,7 @@ export const PHASES = [
       { id: 'workshop', label: "SANTA'S WORKSHOP", icon: 'workshop' },
       { id: 'labyrinth', label: 'THE LABYRINTH', icon: 'labyrinth' },
       { id: 'circus', label: 'THE CIRCUS', icon: 'circus' },
+      { id: 'playplace', label: 'THE PLAYPLACE', icon: 'playplace' },
     ],
   },
   {

@@ -321,3 +321,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Mirrors: up to 10 per map, at least 12 m apart, on tall wall faces with open floor in front, seeded by mode + collider count so everyone gets the same spots. Only the mirror you look at (within 6 m, in front of it) renders: one 512x512 render per frame from the centre of your head (not per eye) with an oblique near plane. Your reflection is a copy of your monkey on layer 6; mirror-only ghosts on layer 5 (the XR cameras use layers 1-2, the main camera only 0).
 - Mirror haunts: when you walk up to a mirror, chance 0.12 + 0.22 x sanity stage: "behind" (65%, a shadow figure behind you until you turn round) or "freeze" (your reflection stops for 2.5-4 s). Cooldown 15-20 s.
 - Numbers are Claude's first tuning.
+
+## Build 75: The Playplace
+- Creator asked for a map "big enough to have enough space and small enough not to hide in" (the layout of tag-style VR maps, not a copy of any), with "normal lighting but often flickering so you can see fine in front of you".
+- 21 x 21 cells of 2 m (42 m a side with walls), 2 floors of 3.4 m. Not expanded (no 3x L-shape). Built at (-1200, 1200).
+- Rules checked by tests/playplace.test.mjs: every open ground cell has 2+ open neighbours (no dead ends or closets), the AI reaches every scroll, spawn, the gate and the tower top, every stair has a hole above and open floor past its top.
+- Lighting: map defs can now set `fog: [near, far]` (used when a round starts; the Playplace: 8-34 m), `flicker: { every, len, dip, fogFar }` (Playplace: every 2.5-6 s, 0.2-0.9 s long, dims to 35%, fog pulls in to 12 m while dim) and `noBlackout` (no lights-out every minute).
+- Style `playplace`: foam play-mat floor, grey block walls with a faded rainbow band, plain blue balconies (`slabPlain`: a tiled texture stretches on long merged slabs), scattered play balls (look only), padded bands on the tower legs.
+- Lobby map vote has 5 poster slots now.

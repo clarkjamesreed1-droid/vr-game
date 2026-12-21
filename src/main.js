@@ -24,6 +24,7 @@ import workshop from './maps/workshop.js';
 import hospital from './maps/hospital.js';
 import labyrinth from './maps/labyrinth.js';
 import circus from './maps/circus.js';
+import playplace from './maps/playplace.js';
 import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
@@ -75,7 +76,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Walkie-talkies, sanity, mirrors - build 74';
+export const BUILD = 'The Playplace - build 75';
 
 const params = new URLSearchParams(location.search);
 const TEST_ROOM = params.get('map') === 'test';
@@ -112,7 +113,7 @@ scene.add(rig);
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
-const MAPS = { backrooms1, workshop, hospital, labyrinth, circus };
+const MAPS = { backrooms1, workshop, hospital, labyrinth, circus, playplace };
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
@@ -1997,7 +1998,7 @@ function startRound(setup, mp = null, local = false) {
   round.reset(survivorCount, setup.theme.id);
   if (hideMode && grid) decoys = placeDecoys(scene, grid, setup.seed ?? Math.floor(Math.random() * 1e9));
   gameState = 'round';
-  setFog(3, 16);
+  setFog(...(world.def?.fog || [3, 16]));   // the Playplace sees further (build 75)
   world.setMode('normal');
   sound.stopSiren();
   releaseIn = MONSTER_RELEASE_DELAY;
@@ -2602,7 +2603,7 @@ const _mk = new THREE.Vector3();
 let blackoutNow = false;
 function updateBlackout(t, live) {
   const elapsed = ROUND_SECONDS - round.timeLeft;
-  const dark = gameState === 'round' && live && elapsed >= BLACKOUT_EVERY && (elapsed % BLACKOUT_EVERY) < BLACKOUT_LEN;
+  const dark = gameState === 'round' && live && !world.def?.noBlackout && elapsed >= BLACKOUT_EVERY && (elapsed % BLACKOUT_EVERY) < BLACKOUT_LEN;
   // The Watcher (level 3) is immune to lights out: the lights stay on for you.
   const immune = role === 'monster' && mySkin().seeDark;
   if (dark !== blackoutNow) {

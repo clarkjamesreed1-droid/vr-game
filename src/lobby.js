@@ -11,7 +11,7 @@ const HALF = 8;       // room is 16 x 16 m (4x the floor of the first lobby)
 const HEIGHT = 4.5;
 const T = 0.3;        // wall thickness
 export const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
-const SLOT_X = [-2.4, -0.8, 0.8, 2.4];   // up to 4 posters (spread out to fit how many there are)
+const SLOT_X = [-3.2, -1.6, 0, 1.6, 3.2];   // up to 5 posters (spread out to fit how many there are)
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -116,6 +116,18 @@ const ICONS = {
     g.strokeStyle = '#e8dcc0'; g.lineWidth = 4;
     for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 9, cy - 8); g.quadraticCurveTo(cx + s * 30, cy - 10, cx + s * 26, cy - 30); g.stroke(); }
     g.fillStyle = '#ff3010'; for (const s of [-1, 1]) g.fillRect(cx + s * 6 - 2, cy - 2, 4, 4);
+  },
+  playplace(g, cx, cy) {
+    // A play tower with a slide and a balcony, coloured balls, a dark doorway with eyes.
+    g.fillStyle = '#20242c'; g.fillRect(cx - 115, cy - 100, 230, 200);
+    g.fillStyle = '#3a5a8a'; g.fillRect(cx - 110, cy - 45, 220, 12);                 // balcony
+    for (const x of [-60, 60]) { g.fillStyle = '#b8432e'; g.fillRect(cx + x - 6, cy - 33, 12, 113); }   // tower legs
+    g.fillStyle = '#c8a030'; g.fillRect(cx - 60, cy - 75, 120, 42);                    // tower top
+    g.fillStyle = '#2e6a40'; g.beginPath(); g.moveTo(cx + 60, cy - 40); g.quadraticCurveTo(cx + 105, cy + 10, cx + 110, cy + 80); g.lineTo(cx + 92, cy + 80); g.quadraticCurveTo(cx + 88, cy + 20, cx + 54, cy - 26); g.fill();   // slide
+    const cols = ['#a83a30', '#3a5a9a', '#b89a30', '#3a8a50'];
+    for (let i = 0; i < 26; i++) { g.fillStyle = cols[i % 4]; g.beginPath(); g.arc(cx - 105 + ((i * 47) % 210), cy + 70 + ((i * 13) % 22), 8, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#05060a'; g.fillRect(cx - 22, cy - 25, 44, 60);
+    g.fillStyle = '#ffffff'; g.fillRect(cx - 12, cy - 6, 6, 4); g.fillRect(cx + 6, cy - 6, 6, 4);
   },
   circus(g, cx, cy) {
     // A striped big top with a flag, and a bloody knife in front of it.

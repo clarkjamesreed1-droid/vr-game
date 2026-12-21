@@ -74,6 +74,13 @@ const STYLES = {
     crate: 0x6a6258, ledge: 0x5a5248, slab: 0x5a5248,
     light: 0xd8b890, ambient: 0x7a8494, fog: 0x06070a, panel: 0x000000, noPanels: true,
   },
+  playplace: {
+    wall: () => muralWall(),
+    floor: () => playMat(),
+    ceiling: () => noiseTexture('#2a2e36', ['#1c2026', '#3a3f48'], 128, 4),
+    crate: 0xb8432e, ledge: 0xc8a030, slab: 0x3a5a8a, slabPlain: true,   // balconies: plain blue (a tiled texture stretches on long slabs)
+    light: 0xf0f4ff, ambient: 0xd8e0f0, fog: 0x0b0d12, panel: 0xeef4ff,
+  },
   circus: {
     wall: () => circusCanvas(),
     floor: () => sawdust(),
@@ -82,6 +89,31 @@ const STYLES = {
     light: 0xffd0a0, ambient: 0xd8a080, fog: 0x10060a, panel: 0xffb060,
   },
 };
+
+// Playplace: faded foam play-mat squares (red, blue, yellow, green), dirty and worn.
+function playMat() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const cols = ['#8a3a30', '#2e4a7a', '#9a8030', '#2e6a40'];
+  for (let i = 0; i < 4; i++) { g.fillStyle = cols[(i + (i >> 1)) % 4]; g.fillRect((i % 2) * 64, (i >> 1) * 64, 64, 64); }
+  g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 2; g.strokeRect(0, 0, 128, 128); g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.stroke();
+  for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(20,16,10,${0.05 + Math.random() * 0.15})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+  for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(15,10,5,0.25)'; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 5 + Math.random() * 14, 3 + Math.random() * 8, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Playplace walls: grey painted blocks with a faded rainbow stripe and a few scribbles.
+function muralWall() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8a8c90'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1;
+  for (let y = 0; y < 128; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); for (let x = (y / 16) % 2 ? 0 : 16; x < 128; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+  ['#9a4038', '#a07a30', '#4a7a48', '#3a5a8a'].forEach((col, i) => { g.fillStyle = col; g.globalAlpha = 0.75; g.fillRect(0, 70 + i * 9, 128, 9); });
+  g.globalAlpha = 1;
+  for (let k = 0; k < 500; k++) { g.fillStyle = `rgba(30,28,24,${0.05 + Math.random() * 0.12})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+  g.strokeStyle = 'rgba(90,10,10,0.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(20, 30); for (let x = 20; x < 60; x += 6) g.lineTo(x, 30 + (Math.random() - 0.5) * 12); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 
 // Circus tent canvas: dirty red and cream stripes (darker for the roof).
 function circusCanvas(roof = false) {
@@ -390,7 +422,7 @@ export function buildMap(scene, def, lighting) {
     wall: new THREE.MeshLambertMaterial({ map: wallTex }),
     crate: new THREE.MeshLambertMaterial({ color: style.crate }),
     ledge: new THREE.MeshLambertMaterial({ color: style.ledge }),
-    slab: new THREE.MeshLambertMaterial({ map: slabTex }),
+    slab: style.slabPlain ? new THREE.MeshLambertMaterial({ color: style.slab }) : new THREE.MeshLambertMaterial({ map: slabTex }),
     cover: new THREE.MeshLambertMaterial({ map: style.ceiling() }),
     tree: new THREE.MeshLambertMaterial({ color: 0x2a1a0a }),
   };
@@ -413,6 +445,7 @@ export function buildMap(scene, def, lighting) {
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
   const deco = def.style === 'labyrinth' ? decorateLabyrinth(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
   if (def.style === 'circus') decorateCircus(root, levels[0], { cellX, cellZ, cs, WH: FH });
+  if (def.style === 'playplace') decoratePlayplace(root, levels[0], { cellX, cellZ, cs });
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
 
   // Ceiling light panels on a grid over open floor, on every floor.
@@ -448,13 +481,21 @@ export function buildMap(scene, def, lighting) {
   const red = new THREE.Color(C.alarm);
   const warm = new THREE.Color(style.light);
 
+  // def.flicker (the Playplace): flicker more often, and only dim (you still
+  // see what's right in front of you, the fog closes in while it's dim).
+  const FL = def.flicker || { every: [5, 15], len: [0.15, 0.85], dip: 0.2 };
+  let fogFar = 0;
   function tick(t) {
     let k = 1;
     if (t > nextFlicker) {
-      flickerUntil = t + 0.15 + Math.random() * 0.7;
-      nextFlicker = t + 5 + Math.random() * 10;
+      flickerUntil = t + FL.len[0] + Math.random() * (FL.len[1] - FL.len[0]);
+      nextFlicker = t + FL.every[0] + Math.random() * (FL.every[1] - FL.every[0]);
     }
-    if (t < flickerUntil) k = Math.random() > 0.5 ? 1 : 0.2;
+    if (t < flickerUntil) k = Math.random() > 0.5 ? 1 : FL.dip;
+    if (def.flicker?.fogFar && root.visible) {
+      if (k < 1) { if (!fogFar) fogFar = scene.fog.far; scene.fog.far = def.flicker.fogFar; }
+      else if (fogFar) { scene.fog.far = fogFar; fogFar = 0; }
+    }
     if (blackout) {
       hemi.intensity = 0; ambient.intensity = 0;
       panelMat.color.setHex(0x000000);
@@ -745,6 +786,30 @@ function decorateWorkshop(root, boxes, def) {
 // with a seeded random so everyone sees the same maze.
 // The Circus: the red ring in the middle of the big top, a tall centre pole,
 // circus balls on the pedestals, strings of coloured bulbs across the tent.
+// Playplace: faded plastic play balls scattered over the floor (just for looks,
+// you walk through them), padded colour bands round the tower's legs.
+function decoratePlayplace(root, rows, { cellX, cellZ, cs }) {
+  const h = rows.length, w = rows[0].length;
+  let seed = 75;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const spots = [];
+  for (let i = 0; i < 260; i++) {
+    const x = 1 + Math.floor(rnd() * (w - 2)), y = 1 + Math.floor(rnd() * (h - 2));
+    if (rows[y][x] !== '.') continue;
+    spots.push([cellX(x) + (rnd() - 0.5) * cs * 0.9, cellZ(y) + (rnd() - 0.5) * cs * 0.9]);
+  }
+  const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshLambertMaterial({ color: 0xffffff }), spots.length);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color(), cols = [0xa83a30, 0x3a5a9a, 0xb89a30, 0x3a8a50];
+  spots.forEach(([x, z], i) => { balls.setMatrixAt(i, m4.makeTranslation(x, 0.08, z)); balls.setColorAt(i, col.setHex(cols[i % 4])); });
+  root.add(balls);
+  const pad = new THREE.MeshLambertMaterial({ color: 0xb8432e });
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (rows[y][x] !== '#' || x === 0 || y === 0 || x === w - 1 || y === h - 1) continue;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(cs + 0.06, 0.5, cs + 0.06), pad);
+    band.position.set(cellX(x), 0.8, cellZ(y)); root.add(band);
+  }
+}
+
 function decorateCircus(root, rows, { cellX, cellZ, cs, WH }) {
   const h = rows.length, w = rows[0].length, cx = (w - 1) / 2, cy = (h - 1) / 2;
   const X = cellX(cx), Z = cellZ(cy);

@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [75, 'The Playplace', 'New small Be the Monster map: a play centre with a climbing tower and balcony. No hiding, lots of chasing.'],
   [74, 'Radios, sanity and mirrors', 'Walkie-talkie on your hip (the monster hears it). Alone too long? You hallucinate. Mirrors lie.'],
   [73, 'Portal fix', 'ESCAPE THE MONSTERS is now the purple portal LEFT of the blast door (the open door hid it). BE THE MONSTER is by the tunnel.'],
   [72, "Escape Grandma's House", "New: Escape Grandma's House! Find 10 keys, dodge Grandma's cleaver. Escape portal: Forest, Carnival, Grandma. Lab is back."],
