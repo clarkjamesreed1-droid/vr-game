@@ -47,7 +47,8 @@ export const TIER_COLOR = { bronze: '#d08a40', silver: '#d8e0ec', gold: '#ffc830
 
 // Gear you upgrade at the workbench with parts (5 tiers each).
 export const GEAR = [
-  { id: 'bag', name: 'BAG', text: '+2 parts carried per tier' },
+  { id: 'bag', name: 'POCKETS', text: '+2 parts carried per tier' },
+  { id: 'pack', name: 'BACKPACK', text: 'Holds 1 more box per tier (level 1 is free: 2 boxes)' },
   { id: 'gloves', name: 'GLOVES', text: 'Hit harder: break junk faster' },
   { id: 'boots', name: 'BOOTS', text: 'Quieter: smashing fills the noise meter slower' },
   { id: 'heart', name: 'HEART', text: 'Sanity drains 10% slower per tier' },
@@ -111,6 +112,8 @@ export const progress = {
   },
   // Bag size: 8, +4 at level 3 and 12, +2 per BAG tier.
   bagSize() { const l = this.level; return 8 + (hasPerk(l, 'bag1') ? 4 : 0) + (hasPerk(l, 'bag2') ? 4 : 0) + 2 * this.tier('bag'); },
+  // Build 92: boxes the backpack holds: 2 with the free level 1 pack, +1 per upgrade.
+  packSize() { return 2 + this.tier('pack'); },
   hitPower() { return (hasPerk(this.level, 'crowbar') ? 2 : 1) * (1 + 0.25 * this.tier('gloves')); },
   noiseMul() { return (hasPerk(this.level, 'quiet') ? 0.8 : 1) * (1 - 0.1 * this.tier('boots')); },
   sanityDrainMul() { return 1 - 0.1 * this.tier('heart'); },

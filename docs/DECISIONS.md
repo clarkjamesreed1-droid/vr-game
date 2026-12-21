@@ -404,3 +404,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 91: forest junkyard
 - Layout: up to 60 wrecks (bus 3x1, car 2x1, truck 2x2, pile 1x1, never touching) and 110 single-cell trees, each rejected if it would cut off part of the yard. buildMap got `def.wallMesh(x, y)` so the Junkyard draws only the station's walls; wreck/tree cells keep their full-cell colliders.
 - All the scenery is merged by kind into 4 meshes (painted, rusty, plain, glass) with vertex colours: about 166k triangles, a handful of draw calls.
+
+## Build 92: backpack and box opener
+- Boxes are separate from junk: salvageLayout returns `boxes` (own RNG, so the rest of the layout didn't change). They use rollDrops through a BOXES table. Grip is read only in the Junkyard (it isn't used for locomotion). "Over the shoulder" means let go within 0.4 m sideways of the head and no lower than 0.25 m below it. A gripping hand never smashes a box.
+- The backpack is gear `pack` (packSize = 2 + tier) so it uses the existing parts upgrade costs and panel (now 5 columns). Opener parts are banked directly, so they skip the pockets limit.

@@ -67,3 +67,16 @@ test('banking, perks and upgrades', () => {
   assert.equal(progress.sanityFloor(), 0);
 });
 console.log(`${passed} tests passed`);
+
+test('build 92: loose boxes and the backpack', () => {
+  const L = salvageLayout();
+  assert.ok(L.boxes.length >= 20, `boxes ${L.boxes.length}`);
+  const rows = L.layout.split('\n');
+  for (const b of L.boxes) assert.equal(rows[b.y][b.x], '.', 'box on an open cell');
+  progress.reset();
+  assert.equal(progress.packSize(), 2, 'the free level 1 backpack holds 2');
+  progress.reset({ parts: { common: 999, uncommon: 999, rare: 999, core: 9 } });
+  assert.ok(progress.upgrade('pack'));
+  assert.equal(progress.packSize(), 3);
+  progress.reset();
+});

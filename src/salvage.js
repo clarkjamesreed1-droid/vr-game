@@ -19,6 +19,7 @@ import { progress, RARITIES, GEAR, MAX_TIER, tierCost, hasPerk, levelFromXp, PER
 // ---- Layout ------------------------------------------------------------------
 export const ROOMS = 15;                 // the yard is ROOMS * 2 + 1 = 31 cells (62 m) across
 export const CELL = 2.0;
+const BOX_SPOTS = 28;                    // loose boxes for the backpack (build 92)
 const HEAPS = 60;                        // wrecks and piles in the yard
 const TREES = 110;                       // trees in the yard (the edge is forest too)
 const JUNK_SPOTS = 64;
@@ -123,7 +124,16 @@ export function salvageLayout(seed = 11) {
   for (let y = r0; y <= r1; y++) for (let x = r0; x <= r1; x++) mg[y][x] = '#';
   mg[exit[1]][exit[0]] = '#';   // nor the elevator
   const monsterLayout = mg.map((row) => row.join('')).join('\n');
-  return { layout, monsterLayout, junk, heaps, trees, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc }, spawn, exit, arrows };
+  // Build 92: loose boxes to carry in your backpack (or smash), on open cells
+  // away from the station, the entrance, junk spots and each other.
+  const BR = rng(seed + 5), boxes = [], taken = new Set(junk.map((j) => `${j.x},${j.y}`));
+  for (let tries = 0; tries < 2000 && boxes.length < BOX_SPOTS; tries++) {
+    const x = 1 + Math.floor(BR() * (W - 2)), y = 1 + Math.floor(BR() * (W - 2));
+    if (g[y][x] !== '.' || keepClear(x, y) || [...taken].some((k) => { const [a, b] = k.split(',').map(Number); return Math.abs(a - x) + Math.abs(b - y) < 2; })) continue;
+    taken.add(`${x},${y}`);
+    boxes.push({ x, y, type: BR() < 0.7 ? 'box' : 'toolbox', far: Math.hypot(x - spawn[0], y - spawn[1]) > 25 });
+  }
+  return { layout, monsterLayout, junk, heaps, trees, boxes, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc }, spawn, exit, arrows };
 }
 const open = (c) => c !== undefined && c !== '#';
 function reachable(g, [sx, sy]) {
@@ -158,11 +168,17 @@ export const JUNK = {
   vending: { name: 'VENDING MACHINE', lvl: 5, hp: 6, noise: 12, drops: [3, 5], w: [40, 40, 18, 2], size: [0.9, 1.9, 0.8] },
   safe: { name: 'SAFE', lvl: 15, hp: 10, noise: 18, drops: [3, 5], w: [0, 30, 55, 15], size: [0.7, 0.7, 0.7] },
 };
+// Build 92: boxes you can pick up (grip), put in your backpack (let go over
+// your shoulder), and open at the station's BOX OPENER - or just smash them.
+export const BOXES = {
+  box: { name: 'BOX', drops: [1, 2], w: [80, 20, 0, 0], size: [0.45, 0.3, 0.35], color: 0xb08850 },
+  toolbox: { name: 'TOOLBOX', drops: [2, 3], w: [55, 35, 10, 0], size: [0.5, 0.25, 0.25], color: 0xc03020 },
+};
 export const BACK_LOT_LEVEL = 8;   // junk at the back of the maze (far from the entrance)
 export const needLevel = (spot) => Math.max(JUNK[spot.type].lvl, spot.far ? BACK_LOT_LEVEL : 1);
 // What a broken piece of junk drops: { common: n, uncommon: n, rare: n, core: n }.
 export function rollDrops(spot, random = Math.random) {
-  const j = JUNK[spot.type];
+  const j = JUNK[spot.type] || BOXES[spot.type];
   const w = j.w.map((v, i) => (spot.far && i >= 2 ? v * 2 + (i === 3 ? 1 : 0) : v));
   const total = w.reduce((a, b) => a + b, 0);
   const n = j.drops[0] + Math.floor(random() * (j.drops[1] - j.drops[0] + 1));
@@ -283,7 +299,7 @@ export function buildSalvage(scene, lighting) {
   const buttons = GEAR.map((gear, k) => {
     const mat = lam(0x404040, { emissive: 0x000000 });
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.05, 16), mat);
-    b.position.set(px - 0.9 + k * 0.6, 0.93, wallZ + 0.3); root.add(b);
+    b.position.set(px - 0.96 + k * 0.48, 0.93, wallZ + 0.3); root.add(b);
     return { gear, mesh: b, mat, pos: b.position.clone(), cool: 0 };
   });
   // The supply crate (flares), in the south-east corner.
@@ -348,8 +364,43 @@ export function buildSalvage(scene, lighting) {
   };
   const entrySign = signPlane('FOLLOW THE ARROWS TO THE SALVAGE STATION', '#ffd020', 3.2); const ent = C(2, 2); entrySign.position.set(ent.x, 2.7, ent.z - CELL * 1.5 + 0.03 - 0.0); root.add(entrySign);
 
-  const colliders = () => [...map.colliders, benchBox, supplyBox, ...elevator.boxes(), ...junk.filter((k) => !k.broken).map((k) => k.box)];
-  return { def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, inner, spawn: C(...L.spawn), elevator, colliders };
+  // Loose boxes (build 92).
+  const boxes = L.boxes.map((spot) => {
+    const B = BOXES[spot.type], [sx, sy, sz] = B.size, c = C(spot.x, spot.y);
+    const group = new THREE.Group();
+    boxMesh(sx, sy, sz, lam(B.color), 0, sy / 2, 0, group);
+    if (spot.type === 'box') { boxMesh(sx + 0.005, 0.04, 0.06, lam(0xd8c898), 0, sy - 0.015, 0, group); }   // tape
+    else { boxMesh(0.2, 0.04, 0.04, lam(0x2a2a2a), 0, sy + 0.04, 0, group); boxMesh(sx + 0.005, 0.02, sz + 0.005, lam(0x8a8a8a), 0, sy * 0.6, 0, group); }   // handle, latch strip
+    const home = new THREE.Vector3(c.x + 0.35, c.y, c.z - 0.3);
+    group.position.copy(home); group.rotation.y = (spot.x * 7 + spot.y * 3) % 6;
+    root.add(group);
+    return { spot, B, group, home, state: 'home', respawnIn: 0 };
+  });
+  // The BOX OPENER (build 92): south-west corner of the station. Drop a box in
+  // the hopper, or touch the big button to open everything in your backpack.
+  const oc = C(R.x0 + 1, R.y1 - 1), ox = oc.x - 0.25, oz = oc.z + 0.25;
+  const opener = new THREE.Group();
+  boxMesh(0.9, 1.0, 0.8, lam(0x3a5a7a), 0, 0.5, 0, opener);
+  boxMesh(0.95, 0.08, 0.85, lam(0xe0b020), 0, 1.0, 0, opener);
+  const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.35, 4, 1, true), new THREE.MeshLambertMaterial({ color: 0x6a6a6a, side: THREE.DoubleSide }));
+  hopper.rotation.y = Math.PI / 4; hopper.position.set(0, 1.22, 0); opener.add(hopper);
+  const chute = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), new THREE.MeshBasicMaterial({ color: 0x050505 })); chute.rotation.x = -Math.PI / 2; chute.position.set(0, 1.05, 0); opener.add(chute);
+  const openMat = lam(0xd02020, { emissive: 0x400000 });
+  const openBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.06, 16), openMat); openBtn.rotation.x = Math.PI / 2;
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.25), lam(0x2a2a2a));
+  opener.position.set(ox, 0, oz); opener.rotation.y = Math.PI * 0.75; root.add(opener);
+  // The button and the tray face into the room (towards the middle).
+  const toMid = new THREE.Vector3(rc.x - ox, 0, rc.z - oz).normalize();
+  openBtn.position.set(ox + toMid.x * 0.5, 0.8, oz + toMid.z * 0.5); openBtn.lookAt(openBtn.position.clone().add(toMid)); openBtn.rotateX(Math.PI / 2); root.add(openBtn);
+  tray.position.set(ox + toMid.x * 0.55, 0.35, oz + toMid.z * 0.55); root.add(tray);
+  for (const [txt, w, y] of [['BOX OPENER', 1.3, 2.05], ['DROP A BOX IN, OR PRESS THE RED BUTTON', 1.9, 1.7]]) {
+    const sg = signPlane(txt, '#60c0ff', w); sg.position.set(ox + toMid.x * 0.1, y, oz + toMid.z * 0.1); sg.lookAt(ox + toMid.x, y, oz + toMid.z); root.add(sg);
+  }
+  const openerBox = { min: new THREE.Vector3(ox - 0.55, 0, oz - 0.55), max: new THREE.Vector3(ox + 0.55, 1.05, oz + 0.55) };
+  const openerInfo = { button: openBtn.position.clone(), mat: openMat, hopper: new THREE.Vector3(ox, 1.25, oz), out: tray.position.clone() };
+
+  const colliders = () => [...map.colliders, benchBox, supplyBox, openerBox, ...elevator.boxes(), ...junk.filter((k) => !k.broken).map((k) => k.box)];
+  return { def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, boxes, opener: openerInfo, inner, spawn: C(...L.spawn), elevator, colliders };
 }
 // ---- The forest junkyard look (build 91) ------------------------------------
 // Rusting buses and cars, trucks, piles of barrels and tyres, trees, a forest
@@ -531,6 +582,10 @@ export class Salvage {
     this.active = false;
     this.bag = Object.fromEntries(RARITIES.map((r) => [r, 0]));
     this.flares = 0;
+    this.pack = [];                 // build 92: boxes in the backpack (their types)
+    this.held = [null, null];       // a box in each hand
+    this.prevGrip = [false, false];
+    this.opening = []; this.openT = 0; this.btnCool = 0;
     this.parts = [];
     this.prevHands = [null, null];
     this.handCool = [0, 0];
@@ -549,6 +604,8 @@ export class Salvage {
     this.active = true;
     this.w.root.visible = true;
     this.bag = Object.fromEntries(RARITIES.map((r) => [r, 0]));
+    this.pack = []; this.held = [null, null]; this.opening = [];
+    for (const b of this.w.boxes) this.restoreBox(b);
     this.second = false; this.grace = 3;
     for (const p of this.parts) this.w.root.remove(p.mesh);
     this.parts = [];
@@ -581,6 +638,69 @@ export class Salvage {
     for (let y = 1; y < g.h - 1; y += 2) for (let x = 1; x < g.w - 1; x += 2) if (g.walkable(x, y, 0) && Math.hypot(x - s[0], y - s[1]) >= min) out.push([x, y]);
     return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   }
+  // ---- Boxes and the backpack (build 92) ----
+  restoreBox(b) { b.state = 'home'; b.group.visible = true; b.group.position.copy(b.home); }
+  grabBox(i, pos) {
+    const b = this.w.boxes.find((q) => q.state === 'home' && q.group.position.distanceTo(pos) < 0.4);
+    if (!b) return;
+    b.state = 'held'; this.held[i] = b;
+    this.h.sound.beep(440, 0.05, 0.1); this.h.pulseBoth(0.2, 40);
+  }
+  releaseBox(i, pos, head, t) {
+    const b = this.held[i]; this.held[i] = null;
+    const op = this.w.opener;
+    // Into the opener's hopper: it opens right away.
+    if (pos.distanceTo(op.hopper) < 0.45) { this.gone(b); this.opening.push(b.spot); this.openT = Math.min(this.openT, 0.2); return; }
+    // Over your shoulder (next to your head, at shoulder height or higher): into the backpack.
+    const flat = Math.hypot(pos.x - head.x, pos.z - head.z);
+    if (flat < 0.4 && pos.y > head.y - 0.25) {
+      if (this.pack.length >= progress.packSize()) {
+        this.h.sound.beep(160, 0.2, 0.2);
+        this.h.hud.announce(['BACKPACK FULL', `It holds ${progress.packSize()} boxes. Upgrade it at the station.`], 2.5, '#ff9040');
+      } else {
+        this.gone(b); this.pack.push(b.spot);
+        this.h.sound.beep(660, 0.08, 0.15); this.h.pulseBoth(0.4, 80);
+        this.h.hud.announce([`IN THE BACKPACK (${this.pack.length}/${progress.packSize()})`, 'Open it at the BOX OPENER in the station, or smash it'], 2.5, '#60c0ff');
+        return;
+      }
+    }
+    // Otherwise it drops to the ground where you let go.
+    const floor = this.w.grid.heightAt(pos.x, pos.z, 0);
+    b.state = 'home'; b.group.position.set(pos.x, floor, pos.z);
+  }
+  gone(b) { b.state = 'gone'; b.group.visible = false; b.respawnIn = 90; }
+  smashBox(b) {
+    this.gone(b);
+    this.h.sound.clatter?.(); this.h.pulseBoth(0.8, 100);
+    this.noise(b.group.position, 6 * progress.noiseMul());
+    this.dropParts(rollDrops(b.spot), b.group.position.clone());
+  }
+  pressOpener() {
+    this.btnCool = 1;
+    if (!this.pack.length) { this.h.sound.beep(200, 0.15, 0.15); this.h.hud.announce(['YOUR BACKPACK IS EMPTY', 'Grip a box, then let go of it over your shoulder'], 3, '#60c0ff'); return; }
+    this.opening.push(...this.pack); this.pack = []; this.openT = 0.3;
+    this.h.sound.beep(300, 0.2, 0.2); this.h.pulseBoth(0.5, 120);
+  }
+  openNext() {
+    const spot = this.opening.shift(); this.openT = 0.7;
+    const drops = rollDrops(spot), n = bagCount(drops);
+    const res = progress.bank(drops);
+    this.h.sound.clatter?.(); this.h.pulseBoth(0.5, 90);
+    this.h.hud.announce([`OPENED A ${BOXES[spot.type].name}`, `${n} part${n === 1 ? '' : 's'} banked  ·  +${res.xp} XP${this.opening.length ? `  ·  ${this.opening.length} to go` : ''}`], 2.5, '#60c0ff');
+    if (res.ups.length) this.h.onLevelUp(res.ups);
+    this.drawPanel(true);
+  }
+  dropParts(drops, at, toward = null) {
+    let n = 0;
+    for (const r of RARITIES) for (let q = 0; q < drops[r]; q++) {
+      const mesh = new THREE.Mesh(this.partGeo, this.partMats[r]);
+      const base = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0, (Math.random() - 0.5) * 0.7));
+      if (toward) base.lerp(new THREE.Vector3(toward.x, base.y, toward.z), 0.5);
+      mesh.position.copy(base); mesh.renderOrder = 3;
+      this.w.root.add(mesh);
+      this.parts.push({ mesh, base, r, age: n++ * -0.05 });
+    }
+  }
   restore(k) {
     k.broken = false; k.hp = k.j.hp; k.group.visible = true;
     for (const c of k.cracks) c.visible = false;
@@ -611,12 +731,25 @@ export class Salvage {
       const prev = this.prevHands[i];
       const speed = prev ? prev.distanceTo(hd.pos) / Math.max(dt, 1e-4) : 0;
       this.prevHands[i] = hd.pos.clone();
+      // Boxes: grip to pick one up; let go over your shoulder to put it in the backpack.
+      const grip = !!hd.grip, gripDown = grip && !this.prevGrip[i], gripUp = !grip && this.prevGrip[i];
+      this.prevGrip[i] = grip;
+      if (gripDown && !this.held[i]) this.grabBox(i, hd.pos);
+      if (this.held[i]) {
+        const b = this.held[i]; b.group.position.copy(hd.pos).add(new THREE.Vector3(0, -b.B.size[1] / 2, 0));
+        if (gripUp) this.releaseBox(i, hd.pos, head, t);
+      }
+      if (speed > HIT_SPEED && this.handCool[i] <= 0 && !this.held[i] && !grip) {
+        const bx = this.w.boxes.find((b) => b.state === 'home' && hd.pos.distanceTo(b.group.position) < 0.35 && hd.pos.y < b.group.position.y + b.B.size[1] + 0.1);
+        if (bx) { this.handCool[i] = 0.3; this.smashBox(bx); }
+      }
       if (speed > HIT_SPEED && this.handCool[i] <= 0) {
         const k = this.w.junk.find((q) => !q.broken && hd.pos.x > q.box.min.x - 0.12 && hd.pos.x < q.box.max.x + 0.12 && hd.pos.z > q.box.min.z - 0.12 && hd.pos.z < q.box.max.z + 0.12 && hd.pos.y > q.box.min.y - 0.1 && hd.pos.y < q.box.max.y + 0.12);
         if (k) { this.handCool[i] = 0.3; this.hit(k, i, t); }
       }
       this.collect(hd.pos, 0.3);
       if (safe) this.pressButtons(hd.pos, t);
+      if (safe && this.btnCool <= 0 && hd.pos.distanceTo(this.w.opener.button) < 0.14) this.pressOpener();
       const sb = this.w.supplyBox;
       if (safe && hd.pos.x > sb.min.x - 0.1 && hd.pos.x < sb.max.x + 0.1 && hd.pos.z > sb.min.z - 0.1 && hd.pos.z < sb.max.z + 0.1 && hd.pos.y < sb.max.y + 0.25 && this.flares < 3) {
         this.flares = 3; this.h.sound.chime(); this.h.pulseBoth(0.4, 80);
@@ -625,6 +758,11 @@ export class Salvage {
       if (hd.by && this.flares > 0 && !this.flare) this.lightFlare(hd.pos);
     });
     this.collect(head, 0.55);
+    // The opener: one box every 0.7 s, its parts go straight in the bank.
+    this.btnCool = Math.max(0, this.btnCool - dt);
+    if (this.opening.length && (this.openT -= dt) <= 0) this.openNext();
+    this.w.opener.mat.emissive.setHex(this.pack.length && safe ? (Math.sin(t * 6) > 0 ? 0xa01010 : 0x400000) : 0x200000);
+    for (const b of this.w.boxes) if (b.state === 'gone' && (b.respawnIn -= dt) <= 0 && b.home.distanceTo(head) > 10) this.restoreBox(b);
     // Bank the bag as soon as you walk into the station.
     if (safe && this.bagCount > 0) this.bankBag();
     // Parts bob and spin; old ones fade away.
@@ -643,7 +781,7 @@ export class Salvage {
     if (this.updateElevator(dt, head)) return null;
     this.drawPanel();
     const P = levelFromXp(progress.xp);
-    return [`BAG ${this.bagCount}/${progress.bagSize()}  ·  FLARES ${this.flares}`, `LEVEL ${P.level}  ·  ${P.need ? `${P.into}/${P.need} XP` : 'MAX'}`, safe ? '#80ff60' : '#ffd020'];
+    return [`PARTS ${this.bagCount}/${progress.bagSize()}  ·  PACK ${this.pack.length}/${progress.packSize()}  ·  FLARES ${this.flares}`, `LEVEL ${P.level}  ·  ${P.need ? `${P.into}/${P.need} XP` : 'MAX'}`, safe ? '#80ff60' : '#ffd020'];
   }
 
   // The mine elevator: riding (moves you with the cage), the door, and going
@@ -696,24 +834,14 @@ export class Salvage {
     k.broken = true; k.group.visible = false; k.respawnIn = 75;
     this.h.sound.clatter?.(); this.h.pulseBoth(1, 150);
     this.noise(k.group.position, loud * 1.5);
-    const drops = rollDrops(k.spot);
-    let n = 0;
-    for (const r of RARITIES) for (let q = 0; q < drops[r]; q++) {
-      const mesh = new THREE.Mesh(this.partGeo, this.partMats[r]);
-      const base = k.group.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.7, 0, (Math.random() - 0.5) * 0.7));
-      const toward = this.w.grid.center(k.spot.x, k.spot.y, 0);
-      base.lerp(new THREE.Vector3(toward.x, base.y, toward.z), 0.5);
-      mesh.position.copy(base); mesh.renderOrder = 3;
-      this.w.root.add(mesh);
-      this.parts.push({ mesh, base, r, age: n++ * -0.05 });
-    }
+    this.dropParts(rollDrops(k.spot), k.group.position.clone(), this.w.grid.center(k.spot.x, k.spot.y, 0));
   }
   collect(pos, r) {
     for (const p of [...this.parts]) {
       if (p.mesh.position.distanceTo(pos) > r) continue;
       if (this.bagCount >= progress.bagSize()) {
         const now = performance.now();
-        if (now > this.fullMsg) { this.fullMsg = now + 3000; this.h.hud.announce(['BAG FULL', 'Bring it to the SALVAGE STATION'], 2.5, '#ff9040'); }
+        if (now > this.fullMsg) { this.fullMsg = now + 3000; this.h.hud.announce(['POCKETS FULL', 'Bring your parts to the SALVAGE STATION'], 2.5, '#ff9040'); }
         return;
       }
       this.bag[p.r]++;
@@ -843,8 +971,11 @@ export class Salvage {
     }
     const lost = this.bagCount - bagCount(halveBag(this.bag));
     this.bag = halveBag(this.bag);
+    const lostBoxes = this.pack.length - Math.floor(this.pack.length / 2);
+    this.pack = this.pack.slice(0, Math.floor(this.pack.length / 2));
+    for (let i = 0; i < 2; i++) if (this.held[i]) { this.restoreBox(this.held[i]); this.held[i] = null; }
     this.h.caughtFx();
-    this.h.hud.announce([`CAUGHT BY ${m.skin.name}`, lost ? `You dropped ${lost} part${lost === 1 ? '' : 's'}` : 'Your bag was empty'], 4, '#ff3030');
+    this.h.hud.announce([`CAUGHT BY ${m.skin.name}`, lost || lostBoxes ? `You dropped ${lost} part${lost === 1 ? '' : 's'}${lostBoxes ? ` and ${lostBoxes} box${lostBoxes === 1 ? '' : 'es'}` : ''}` : 'Your pockets were empty'], 4, '#ff3030');
     for (const o of this.monsters) { o.mode = 'wander'; o.target = null; }
     const far = this.farCells(16);
     const [x, y] = far[Math.floor(Math.random() * far.length)];
@@ -882,17 +1013,17 @@ export class Salvage {
     g.fillText(next ? `NEXT: LEVEL ${next.level} ${next.name} - ${next.text}` : 'You have every perk!', 36, 222);
     // Upgrades, one column per button below.
     GEAR.forEach((gear, i) => {
-      const x = 36 + i * 240, w = 222, tier = progress.tier(gear.id), can = progress.canUpgrade(gear.id);
+      const x = 36 + i * 192, w = 178, tier = progress.tier(gear.id), can = progress.canUpgrade(gear.id);
       g.fillStyle = can ? '#1c3018' : '#221c14'; g.fillRect(x, 258, w, 350);
       g.strokeStyle = can ? '#60ff60' : '#5a4a30'; g.lineWidth = 4; g.strokeRect(x, 258, w, 350);
-      g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText(gear.name, x + w / 2, 296);
-      g.fillStyle = '#ffd020'; g.font = '36px sans-serif'; g.fillText('\u2605'.repeat(tier) + '\u2606'.repeat(MAX_TIER - tier), x + w / 2, 342);
-      g.fillStyle = '#c0b090'; g.font = '22px sans-serif';
-      wrap(g, gear.text, w - 20).forEach((l, k) => g.fillText(l, x + w / 2, 386 + k * 26));
+      g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = 'bold 30px sans-serif'; g.fillText(gear.name, x + w / 2, 296);
+      g.fillStyle = '#ffd020'; g.font = '30px sans-serif'; g.fillText('\u2605'.repeat(tier) + '\u2606'.repeat(MAX_TIER - tier), x + w / 2, 342);
+      g.fillStyle = '#c0b090'; g.font = '20px sans-serif';
+      wrap(g, gear.text, w - 16).forEach((l, k) => g.fillText(l, x + w / 2, 386 + k * 26));
       if (tier < MAX_TIER) {
         const cost = tierCost(tier + 1);
         RARITIES.filter((r) => cost[r]).forEach((r, k) => { g.fillStyle = parts[r] >= cost[r] ? '#a0ffa0' : '#ff8070'; g.font = 'bold 24px sans-serif'; g.fillText(`${cost[r]} ${PART_NAME[r]}`, x + w / 2, 470 + k * 30); });
-        g.fillStyle = can ? '#60ff60' : '#806a50'; g.font = 'bold 24px sans-serif'; g.fillText('\u25bc PRESS BUTTON', x + w / 2, 588);
+        g.fillStyle = can ? '#60ff60' : '#806a50'; g.font = 'bold 20px sans-serif'; g.fillText('\u25bc PRESS BUTTON', x + w / 2, 588);
       } else { g.fillStyle = '#ffd020'; g.font = 'bold 30px sans-serif'; g.fillText('MAXED', x + w / 2, 500); }
     });
     tex.needsUpdate = true;

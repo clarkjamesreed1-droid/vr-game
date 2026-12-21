@@ -78,7 +78,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Forest junkyard - build 91';
+export const BUILD = 'Backpacks + box opener - build 92';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -3113,7 +3113,7 @@ function frame(time) {
   // The Salvage Maze.
   if (gameState === 'salv') {
     loco.boxes = salvWorld.colliders();
-    const out = salv.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, by: i === 1 && pressed(1, BTN.by) } : null)) });
+    const out = salv.update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, by: i === 1 && pressed(1, BTN.by), grip: pressed(i, BTN.grip) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
   // Paintball Wars.

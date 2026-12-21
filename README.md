@@ -214,3 +214,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 91: The forest junkyard
 - The Junkyard is now an old junkyard grown over by a forest: rusting, mossy buses, cars and pickup trucks; piles of barrels, tyre stacks, old fridges and leaning metal sheets; tyres, logs, branches and scrap on a floor of leaves and moss; about 110 trees in the yard and a thick forest all round the edge, under a dark sky.
 - More to smash: 64 pieces of breakable junk (was 46), with crates, lockers and TVs near the elevator so new players have plenty.
+
+### Build 92: Backpacks and the Box Opener
+- **Backpack:** everyone has a free level 1 backpack that holds 2 boxes. Upgrade it at the Salvage Station (the new BACKPACK button) for +1 box per tier, up to 7.
+- **Boxes:** 28 cardboard boxes and toolboxes lie around the Junkyard. Hold **grip** near one to pick it up. Let go of it **over your shoulder** (next to your head) to put it in your backpack, or let go anywhere else to drop it.
+- **Opening them:** smash a box with your hand (loud, and you pick up the parts yourself), or the lazy way: the **BOX OPENER** in the station's south-west corner. Drop a box in its hopper, or press the red button to open everything in your backpack. Its parts go straight into the bank.
+- If a monster catches you, you lose half your boxes as well as half your parts. The parts BAG upgrade is now called POCKETS so it isn't mixed up with the backpack.
