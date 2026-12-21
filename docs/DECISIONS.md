@@ -380,3 +380,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 86: Lights on, DARK theme
 - Request: normal lighting for Be the Monster, and turn the NORMAL LIGHTING theme into a dark one. litRound() is now "in a round and the theme isn't DARK", so everything that used to key off NORMAL LIGHTING (bright lights, far fog, no blackouts, no ghost flicker-dark) is the default. The theme id 'lit' became 'dark'. map.js gained setDim(): DARK turns off a style's built-in `lit` (the Playplace), which also gets closer fog (5-18).
+
+## Build 87: small Atrium in the Backrooms
+- Request: put the Atrium back in the (now one-copy) Backrooms, in place of part of the maze. atrium.js gained smallAtrium()/withAtrium(): it overwrites a box of cells (default x 18-32, y 0-16, the top-right quarter) with the room, adds floor 1 ('%' sealed ceiling over the maze) and floor 2 ('@'), and punches doorways wherever the maze outside is open. One survivor spawn in that quarter went with it (7 left).

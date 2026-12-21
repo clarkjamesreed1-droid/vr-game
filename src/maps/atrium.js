@@ -105,3 +105,62 @@ export function atrium(n, openLeft, openTop) {
 
   return L.map((lv) => lv.map((row) => row.join('')));
 }
+
+// Build 87: a small Atrium INSIDE a one-copy map. It replaces the cells from
+// (x0, y0) to (x1, y1) (the room's walls; one edge may be the outer wall) and
+// adds two upper floors: balconies and bridges in the room, a sealed ceiling
+// ('%') over the rest of the ground floor and nothing ('@') above that.
+// Doorways are punched through the room's walls wherever the maze outside is open.
+export function smallAtrium(rows, { x0, y0, x1, y1 }) {
+  const H = rows.length, W = rows[0].length;
+  const L = [rows.map((r) => [...r]), rows.map((r) => [...r].fill('%')), rows.map((r) => [...r].fill('@'))];
+  const set = (l, x, y, c) => { L[l][y][x] = c; };
+  const mx = Math.floor((x0 + x1) / 2), my = Math.floor((y0 + y1) / 2);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const wall = x === x0 || x === x1 || y === y0 || y === y1;
+    const ring1 = x <= x0 + 2 || x >= x1 - 2 || y <= y0 + 2 || y >= y1 - 2;
+    const ring2 = x === x0 + 1 || x === x1 - 1 || y === y0 + 1 || y === y1 - 1;
+    set(0, x, y, wall ? '#' : '.');
+    set(1, x, y, wall ? '#' : ring1 || y === my ? '.' : '~');     // wide balcony + bridge across
+    set(2, x, y, wall ? '#' : ring2 || x === mx ? '.' : '~');     // narrow balcony + bridge the other way
+  }
+  // Four pillars, floor to roof.
+  for (const [px, py] of [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4]]) for (let l = 0; l < 3; l++) set(l, px, py, '#');
+  // Stairs: ground -> first balcony along the bottom wall (going right),
+  // first -> second balcony along the right wall (going up).
+  for (let x = x0 + 3; x <= x0 + 6; x++) { set(0, x, y1 - 1, '>'); set(1, x, y1 - 1, '~'); }
+  set(1, x0 + 7, y1 - 1, '.');
+  const sy = my + 2;
+  for (let y = sy; y < sy + 4; y++) { set(1, x1 - 1, y, '^'); set(2, x1 - 1, y, '~'); }
+  set(2, x1 - 1, sy - 1, '.');
+  // Things on the ground and up on the balconies.
+  for (const [l, x, y, c] of [
+    [0, x0 + 6, y0 + 6, 'b'], [0, x1 - 6, my + 2, 'b'], [0, mx, y0 + 3, 'h'], [0, x1 - 3, y1 - 4, 'h'],
+    [0, mx + 1, my, 's'], [0, x0 + 2, y1 - 3, 's'],
+    [1, x0 + 1, y0 + 1, 's'], [1, mx, my, 's'], [1, x1 - 2, y0 + 1, 's'],
+    [2, x0 + 1, y1 - 1, 's'], [2, mx, y0 + 3, 's'],
+  ]) if (L[l][y][x] === '.') set(l, x, y, c);
+  // Doorways into the maze (ground floor), a few cells apart, not into the stairs.
+  const open = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1 && '.sP'.includes(L[0][y][x]);
+  const sides = [];
+  if (x0 > 0) sides.push([...Array(y1 - y0 - 1)].map((_, i) => [x0, y0 + 1 + i, x0 - 1, y0 + 1 + i]));
+  if (x1 < W - 1) sides.push([...Array(y1 - y0 - 1)].map((_, i) => [x1, y0 + 1 + i, x1 + 1, y0 + 1 + i]));
+  if (y0 > 0) sides.push([...Array(x1 - x0 - 1)].map((_, i) => [x0 + 1 + i, y0, x0 + 1 + i, y0 - 1]));
+  if (y1 < H - 1) sides.push([...Array(x1 - x0 - 1)].map((_, i) => [x0 + 1 + i, y1, x0 + 1 + i, y1 + 1]));
+  for (const side of sides) {
+    let last = -99, made = 0;
+    side.forEach(([wx, wy, ox, oy], i) => {
+      const inner = [wx + Math.sign(wx - ox), wy + Math.sign(wy - oy)];
+      if (i - last >= 4 && open(ox, oy) && L[0][inner[1]][inner[0]] === '.') { set(0, wx, wy, '.'); last = i; made++; }
+    });
+    if (!made) throw new Error('smallAtrium: no doorway possible on a side');
+  }
+  return L.map((lv) => '\n' + lv.map((r) => r.join('')).join('\n') + '\n');
+}
+
+// def.layout + def.atrium {x0, y0, x1, y1} -> a 3-floor def.
+export function withAtrium(def) {
+  const { layout, atrium: box, ...rest } = def;
+  const rows = layout.trim().split('\n').map((r) => r.trimEnd());
+  return { ...rest, floors: smallAtrium(rows, box || { x0: 18, y0: 0, x1: 32, y1: 16 }) };
+}

@@ -83,13 +83,15 @@ const wfind = (ch) => {
 };
 const wS = wfind('S')[0];
 
-// Build 85: the Backrooms are one copy (no Atrium, one floor), about the Playplace's size.
+// Build 85: the Backrooms are one copy, about the Playplace's size; build 87 put a small Atrium back in.
 const allCells = (g) => {
   const out = [];
   g.levels.forEach((rows, l) => rows.forEach((r, y) => [...r].forEach((c, x) => { if (g.walkable(x, y, l)) out.push([x, y, l]); })));
   return out;
 };
-test('backrooms: every walkable cell is reachable from the monster spawn', () => {
+test('backrooms: every walkable cell on all 3 floors (small Atrium, build 87) is reachable from the monster spawn', () => {
+  assert.equal(grid.levels.length, 3);
+  assert.ok(allCells(grid).some(([, , l]) => l === 2), 'has a top balcony');
   assert.ok(grid.w * map.cellSize < 60 && grid.h * map.cellSize < 60, 'about the Playplace size');
   const f = grid.field(grid.cellOf(exit));
   const bad = allCells(grid).filter(([x, y, l]) => !Number.isFinite(f[grid.idx(x, y, l)]));

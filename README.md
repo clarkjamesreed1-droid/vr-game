@@ -189,3 +189,6 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 86: Lights on
 - Be the Monster rounds are lit normally by default on every map (see down the halls, no blackouts). The Playplace keeps its flickering lights.
 - The NORMAL LIGHTING theme poster is now **DARK** (moon icon): the old dark round with close fog and blackouts.
+
+### Build 87: Atrium is back
+- The top-right quarter of the Backrooms maze is now a small Atrium: a room three floors tall with a wide balcony, a narrow top balcony, bridges across the drop, four pillars and stairs, joined to the maze by several doorways. The map is still the same size.

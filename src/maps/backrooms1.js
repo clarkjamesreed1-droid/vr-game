@@ -10,7 +10,11 @@
 
 // Build 85: the map is just this one copy (about the size of the Playplace);
 // it used to be joined into an L of copies plus the Atrium (expand.js).
-export default {
+// Build 87: the top-right quarter of the maze is now a small Atrium (see
+// withAtrium below): a 3-floor room with balconies, bridges and stairs.
+import { withAtrium } from './atrium.js';
+
+export default withAtrium({
   name: 'Backrooms 1',
   cellSize: 1.65,   // 10% bigger than the first version (1.5)
   wallHeight: 3.3,
@@ -52,4 +56,4 @@ export default {
 #......#.....#.....#.s..........#
 ########################G########
 `,
-};
+});
