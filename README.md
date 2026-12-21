@@ -178,3 +178,10 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 84: Bright Playplace
 - The Playplace no longer looks like the Backrooms: bright padded walls in primary colours, a painted sky ceiling, and a bright haze instead of black fog. The lights are on by default and still flicker (they dim, they never go black).
 - The intro page (before ENTER VR) now shows the build number, so you can tell if the browser loaded an old cached copy.
+
+### Build 85: Smaller maps
+- The Backrooms, Santa's Workshop, the Labyrinth and the Circus are now about the size of the Playplace (around 40-55 m across), so there's room to run but nowhere far away to hide.
+  - Backrooms: one copy of the maze (no more L of three copies or the Atrium).
+  - Workshop: one copy with roomier 2.2 m cells, still two floors.
+  - Labyrinth: 9 x 9 rooms instead of 29 x 29, no cut-off quarter.
+  - Circus: 21 cells across instead of 39, with a smaller big top.

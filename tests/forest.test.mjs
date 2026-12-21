@@ -107,13 +107,9 @@ test('the monster finds you only by sound', () => {
   brain(P(2, 3, 0, 5)); assert.equal(m.state, 'stalk');
 });
 
-test('Backrooms: the top-left quarter is cut, everything left is connected', () => {
+test('Backrooms: everything is connected', () => {
   const gb = new Grid(gridFromDef(backrooms1));
   const L = gb.levels[0];
-  const h = L.length, w = L[0].length;
-  let open = 0;
-  for (let y = 0; y < h / 3 - 1; y++) for (let x = 0; x < w / 3 - 1; x++) if (L[y][x] !== '@') open++;
-  assert.equal(open, 0, 'top-left copy removed');
   let s; L.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'S') s = [x, y, 0]; }));
   const f = gb.field(s);
   let bad = 0;

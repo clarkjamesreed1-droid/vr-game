@@ -12,7 +12,7 @@
 // moved to the bottom-left.
 // Same characters as the other maps (see backrooms1.js).
 
-export const ROOMS = 29;           // rooms per side (odd, so there's a middle)
+export const ROOMS = 9;            // rooms per side (odd, so there's a middle). Build 85: was 29, now about the Playplace's size
 const LOOPS = 0.09;                // share of inner walls knocked out for loops
 const KEY_SPOTS = 44;
 
@@ -62,7 +62,7 @@ export function labyrinthLayout(seed = 7) {
     if (r <= 4.6) g[y][x] = '.';
   }
   // Cut off the bottom-right quarter (but not the round chamber).
-  const cut = (x, y) => x >= cc + 2 && y >= cc + 2 && Math.hypot(x - cc, y - cc) > 5.4;
+  const cut = (x, y) => ROOMS >= 15 && x >= cc + 2 && y >= cc + 2 && Math.hypot(x - cc, y - cc) > 5.4;
   const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
     if (!cut(x, y)) continue;
@@ -109,6 +109,16 @@ export function labyrinthLayout(seed = 7) {
     if (ways === 1) dead.push([x, y]);
   }
   for (let i = dead.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [dead[i], dead[j]] = [dead[j], dead[i]]; }
+  // Small maze: not enough dead ends, so top up with other rooms outside the chamber.
+  if (dead.length < 18) {
+    const more = [];
+    for (let ry = 0; ry < ROOMS; ry++) for (let rx = 0; rx < ROOMS; rx++) {
+      const x = rx * 2 + 1, y = ry * 2 + 1;
+      if (!inChamber(rx, ry) && !(rx < 2 && ry < 2) && g[y][x] === '.' && !dead.some(([a, b]) => a === x && b === y)) more.push([x, y]);
+    }
+    for (let i = more.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [more[i], more[j]] = [more[j], more[i]]; }
+    dead.push(...more.slice(0, 18 - dead.length));
+  }
   for (const [x, y] of dead.slice(0, KEY_SPOTS)) g[y][x] = 's';
   return g.map((r) => r.join('')).join('\n');
 }

@@ -373,3 +373,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 84: Bright Playplace
 - Playtest feedback: the Playplace "is just the Backrooms" and the lighting didn't feel normal. Grey brick walls, a dark ceiling and black fog read as the Backrooms. The style now has `lit: true`: tick uses the bright light levels and a bright haze (scaled by the flicker, so dips still dim the room) without the NORMAL LIGHTING theme.
 - The intro page shows BUILD, because the play link can serve an old copy of some files for a while, which looks like a feature "not working".
+
+## Build 85: Smaller maps
+- Request: make all the maps about the size of the Playplace (42 m, ~2800 m² walkable). The round maps were 1.5-3.5x wider. Backrooms and Workshop no longer go through expandMap (expand.js and atrium.js stay for now, unused). Workshop cells went 1.65 -> 2.2 m so it isn't much smaller than the Playplace. Labyrinth ROOMS 29 -> 9 (45.6 m), the quarter cut only applies at 15+ rooms, and key spots are topped up from ordinary rooms when there are fewer than 18 dead ends. The Circus layout was redrawn for 21 cells; its ring, balls and bulb strings scale with the tent.
+- The Hospital (Extreme Survival) and the other modes' places were not changed: they're not round maps.

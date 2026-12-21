@@ -9,13 +9,14 @@
 // floors[0] is the ground floor, floors[1] the upper floor.
 // The layout below is one third of the map: the game joins 3 flipped copies
 // of it into an L shape (see expand.js), so the real map is 3x bigger.
-import { expandMap } from './expand.js';
 
-export default expandMap({
+// Build 85: just this one copy, with bigger cells (2.2 m), about the size of
+// the Playplace (it used to be 3 copies joined by expand.js).
+export default {
   name: "Santa's Workshop",
   style: 'workshop',
   origin: { x: 400, z: 0 },   // built away from the other maps
-  cellSize: 1.65,
+  cellSize: 2.2,
   floorHeight: 3.2,
   wallHeight: 3.2,
   ledgeHeight: 1.1,   // workbenches
@@ -53,4 +54,4 @@ export default expandMap({
 #.P.......h.......#
 ###################
 `],
-});
+};

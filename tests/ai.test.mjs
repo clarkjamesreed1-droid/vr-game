@@ -83,49 +83,17 @@ const wfind = (ch) => {
 };
 const wS = wfind('S')[0];
 
-// The Atrium (giant 3-floor room in the Backrooms' corner).
+// Build 85: the Backrooms are one copy (no Atrium, one floor), about the Playplace's size.
 const allCells = (g) => {
   const out = [];
   g.levels.forEach((rows, l) => rows.forEach((r, y) => [...r].forEach((c, x) => { if (g.walkable(x, y, l)) out.push([x, y, l]); })));
   return out;
 };
-test('backrooms: every walkable cell on all 3 floors is reachable from the monster spawn', () => {
-  assert.equal(grid.levels.length, 3);
+test('backrooms: every walkable cell is reachable from the monster spawn', () => {
+  assert.ok(grid.w * map.cellSize < 60 && grid.h * map.cellSize < 60, 'about the Playplace size');
   const f = grid.field(grid.cellOf(exit));
   const bad = allCells(grid).filter(([x, y, l]) => !Number.isFinite(f[grid.idx(x, y, l)]));
   assert.equal(bad.length, 0, `unreachable: ${bad.slice(0, 5).join(' | ')}`);
-  assert.ok(allCells(grid).some(([, , l]) => l === 2), 'has a top balcony');
-});
-
-test('backrooms: the Atrium has a second way out (main hallway blocked)', () => {
-  const n = 33, seam = n - 1;
-  const levels = grid.levels.map((rows) => [...rows]);
-  // Wall up every ground-floor doorway on the corner's left seam (the main hallway).
-  for (let y = seam; y < grid.h; y++) {
-    const r = levels[0][y];
-    if (r[seam] !== '#' && r[seam] !== '@') levels[0][y] = r.slice(0, seam) + '#' + r.slice(seam + 1);
-  }
-  const g2 = new Grid({ ...gridFromDef(map), levels });
-  const f = g2.field(g2.cellOf(exit));
-  const mid = [seam + 20, seam + 20, 0]; // middle of the giant room
-  assert.ok(g2.walkable(...mid));
-  assert.ok(Number.isFinite(f[g2.idx(...mid)]), 'room reachable without the main hallway');
-});
-
-test('backrooms: AI monster climbs to the top balcony of the Atrium', () => {
-  const top = allCells(grid).filter(([, , l]) => l === 2).map(([x, y, l]) => grid.center(x, y, l));
-  const target = top[Math.floor(top.length / 2)];
-  const m = new MonsterAI(grid, exit);
-  let t = 0, maxY = 0;
-  while (m.pos.distanceTo(target) > 0.6 && t < 200) {
-    m.update(1 / 30, target);
-    maxY = Math.max(maxY, m.pos.y);
-    const [cx, cy, l] = grid.cellOf(m.pos);
-    assert.ok(grid.walkable(cx, cy, l) || grid.stairOf(cx, cy, l) || grid.stairOf(cx, cy, l - 1), `inside wall at ${cx},${cy},${l}`);
-    t += 1 / 30;
-  }
-  assert.ok(t < 200, `reached the top balcony (stuck at ${m.pos.toArray().map((v) => v.toFixed(1))})`);
-  console.log(`     (reached y=${target.y.toFixed(1)} in ${t.toFixed(1)} s)`);
 });
 
 test('workshop: every spawn and scroll spot on both floors is reachable', () => {

@@ -834,21 +834,23 @@ function decoratePlayplace(root, rows, { cellX, cellZ, cs }) {
 function decorateCircus(root, rows, { cellX, cellZ, cs, WH }) {
   const h = rows.length, w = rows[0].length, cx = (w - 1) / 2, cy = (h - 1) / 2;
   const X = cellX(cx), Z = cellZ(cy);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(6.2 * cs / 2, 0.22, 8, 48), new THREE.MeshLambertMaterial({ color: 0xb01818 }));
+  const sc = (w - 1) / 38;   // build 85: the tent shrank with the map (was 39 cells wide)
+  const ringR = Math.max(2.5, 3.1 * sc) * cs;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.22, 8, 48), new THREE.MeshLambertMaterial({ color: 0xb01818 }));
   ring.rotation.x = Math.PI / 2; ring.position.set(X, 0.2, Z); root.add(ring);
-  const sand = new THREE.Mesh(new THREE.CircleGeometry(6.2 * cs / 2, 40), new THREE.MeshLambertMaterial({ color: 0x6a4a28 }));
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(ringR, 40), new THREE.MeshLambertMaterial({ color: 0x6a4a28 }));
   sand.rotation.x = -Math.PI / 2; sand.position.set(X, 0.01, Z); root.add(sand);
   const ballCols = [0xd02020, 0x2050d0, 0xe0c020, 0x20a040];
   let k = 0;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-    if (rows[y][x] !== 'b' || Math.hypot(x - cx, y - cy) > 6) continue;
+    if (rows[y][x] !== 'b' || Math.hypot(x - cx, y - cy) > 11 * sc) continue;
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 10), new THREE.MeshLambertMaterial({ color: ballCols[k++ % 4] }));
     ball.position.set(cellX(x), 0.9 + 0.35, cellZ(y)); root.add(ball);
   }
   // strings of bulbs from the edge of the tent up toward the middle
   const bulbs = [], cols = [0xffd040, 0xff4060, 0x40c0ff, 0x60ff80];
   for (let a = 0; a < 12; a++) {
-    const ang = a / 12 * Math.PI * 2, R0 = 11 * cs;
+    const ang = a / 12 * Math.PI * 2, R0 = 11 * sc * cs;
     for (let i = 1; i < 18; i++) { const f = i / 18; bulbs.push([X + Math.cos(ang) * R0 * (1 - f), WH - 0.4 - Math.sin(f * Math.PI) * 0.7, Z + Math.sin(ang) * R0 * (1 - f)]); }
   }
   const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs.length);
