@@ -396,3 +396,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Headlight: one SpotLight on the camera (intensity 0 when off), toggled on the left Y unless Y is busy (monster in a round, ghost, hide mode, hotel). Remote players get a pose flag `hl` and a glow + additive cone, not a real light.
 - Elevator: a cage outside the maze's west wall at the entrance (doorway cell (0,2) opened; solid for monsters), riding a 60 m shaft. Riding moves the player with the cage through host.moveBy. You must step clearly out of the cage once before standing in it sends you up (you arrive standing in it).
 - Junkyard: the `scrap` style got a junk-pile wall texture, dirt floor, `noPanels`, `ceilLift` (the roof is 9 m above the walls) and `darkFog` (lit, but the haze stays dark). Heaps on the walls are 3 InstancedMeshes (cars, tyres, barrels); floodlights are emissive heads plus a faint cone, no real lights, for speed on the Quest.
+
+## Build 90: open yard, rusty cage
+- "The junkyard isn't a maze": salvageLayout now places up to 70 rectangular heaps (never touching, kept clear of the entrance and the station), rejecting any heap that would cut off part of the yard. Heaps are 2.8 m (were 3.2 m walls). Junk spots can be any open cell next to a heap; the back-lot distance went 19 -> 25 cells (11 of 46 spots).
+- The cage uses two canvas rust textures (plates and bars) instead of flat grey.

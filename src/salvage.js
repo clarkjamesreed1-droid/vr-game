@@ -16,9 +16,9 @@ import { MONSTER_SKINS } from './monsters.js';
 import { progress, RARITIES, GEAR, MAX_TIER, tierCost, hasPerk, levelFromXp, PERKS } from './progress.js';
 
 // ---- Layout ------------------------------------------------------------------
-export const ROOMS = 15;                 // maze rooms per side -> 31 x 31 cells
+export const ROOMS = 15;                 // the yard is ROOMS * 2 + 1 = 31 cells (62 m) across
 export const CELL = 2.0;
-const LOOPS = 0.18;
+const HEAPS = 70;                        // junk heaps in the yard
 const JUNK_SPOTS = 46;
 
 function rng(seed) {
@@ -37,21 +37,24 @@ const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export function salvageLayout(seed = 11) {
   const R = rng(seed);
   const W = ROOMS * 2 + 1;
-  const g = Array.from({ length: W }, () => Array(W).fill('#'));
-  // Depth-first maze, then knock out some walls for loops.
-  const seen = new Set(['0,0']), stack = [[0, 0]];
-  g[1][1] = '.';
-  while (stack.length) {
-    const [x, y] = stack[stack.length - 1];
-    const next = N4.map(([dx, dy]) => [x + dx, y + dy, dx, dy]).filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < ROOMS && ny < ROOMS && !seen.has(`${nx},${ny}`));
-    if (!next.length) { stack.pop(); continue; }
-    const [nx, ny, dx, dy] = next[Math.floor(R() * next.length)];
-    seen.add(`${nx},${ny}`);
-    g[y * 2 + 1 + dy][x * 2 + 1 + dx] = '.';
-    g[ny * 2 + 1][nx * 2 + 1] = '.';
-    stack.push([nx, ny]);
+  // Build 90: an open yard (not a maze): a fence of junk round the edge and
+  // heaps of junk scattered about (1-3 cells each, never touching), always
+  // leaving every open spot reachable. You sneak from heap to heap.
+  const g = Array.from({ length: W }, (_, y) => Array.from({ length: W }, (_, x) => (x === 0 || y === 0 || x === W - 1 || y === W - 1 ? '#' : '.')));
+  const cc0 = (W - 1) / 2;
+  const keepClear = (x, y) => (x <= 5 && y <= 5) || (Math.abs(x - cc0) <= 5 && Math.abs(y - cc0) <= 5);
+  const openCount = () => g.reduce((a, r) => a + r.filter((c) => c !== '#').length, 0);
+  let placed = 0;
+  for (let tries = 0; tries < 600 && placed < HEAPS; tries++) {
+    const w = 1 + Math.floor(R() * 3), h = w === 3 ? 1 + Math.floor(R() * 2) : 1 + Math.floor(R() * 3);
+    const x0 = 2 + Math.floor(R() * (W - 4 - w)), y0 = 2 + Math.floor(R() * (W - 4 - h));
+    let ok = true;
+    for (let y = y0 - 1; y <= y0 + h && ok; y++) for (let x = x0 - 1; x <= x0 + w && ok; x++) if (g[y][x] !== '.' || keepClear(x, y)) ok = false;
+    if (!ok) continue;
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = '#';
+    if (reachable(g, [2, 2]).size !== openCount()) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = '.'; continue; }
+    placed++;
   }
-  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y][x] === '#' && x % 2 !== y % 2 && R() < LOOPS) g[y][x] = '.';
   // The entrance: an open 3 x 3 area in the top-left corner.
   for (let y = 1; y <= 3; y++) for (let x = 1; x <= 3; x++) g[y][x] = '.';
   // The salvage station: a 5 x 5 room in the middle, a doorway on each side.
@@ -90,7 +93,7 @@ export function salvageLayout(seed = 11) {
   // Junk spots: dead ends first, then other maze rooms against a wall.
   const blockedNear = (x, y) => (x <= 4 && y <= 4) || (x >= r0 - 1 && x <= r1 + 1 && y >= r0 - 1 && y <= r1 + 1);
   const cand = [];
-  for (let y = 1; y < W - 1; y += 2) for (let x = 1; x < W - 1; x += 2) {
+  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) {
     if (g[y][x] !== '.' || blockedNear(x, y)) continue;
     const walls = N4.filter(([dx, dy]) => g[y + dy][x + dx] === '#');
     if (!walls.length) continue;
@@ -99,7 +102,7 @@ export function salvageLayout(seed = 11) {
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
   cand.sort((a, b) => b.dead - a.dead);
   const junk = cand.slice(0, JUNK_SPOTS).map((c) => {
-    const far = Math.hypot(c.x - spawn[0], c.y - spawn[1]) > 19;
+    const far = Math.hypot(c.x - spawn[0], c.y - spawn[1]) > 25;   // the back corner of the yard
     const r = R();
     const type = r < 0.33 ? 'crate' : r < 0.62 ? 'locker' : r < 0.78 ? 'tv' : r < 0.9 ? 'vending' : 'safe';
     return { x: c.x, y: c.y, dir: c.dir, far, type };
@@ -173,7 +176,7 @@ export function salvageDef(seed = 11) {
     style: 'scrap',
     origin: { x: 2400, z: -2400 },
     cellSize: CELL,
-    wallHeight: 3.2,
+    wallHeight: 2.8,   // heaps, not walls
     ledgeHeight: 1.2,
     crateHeight: 0.9,
     fog: [6, 32],
@@ -328,11 +331,13 @@ export function buildSalvage(scene, lighting) {
   const shaftMat = new THREE.MeshLambertMaterial({ map: rockTexture(), side: THREE.BackSide });
   shaftMat.map.repeat.set(1, SHAFT_TOP / 4);
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.5, SHAFT_TOP + 6, CELL + 0.5), shaftMat);
-  shaft.position.set(ex, (SHAFT_TOP + 6) / 2 + 3.2, ez); root.add(shaft);   // starts above the maze's doorway
+  shaft.position.set(ex, (SHAFT_TOP + 6) / 2 + def.wallHeight, ez); root.add(shaft);   // starts above the maze's doorway
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffc060 });
   for (let y = 6; y < SHAFT_TOP + 4; y += 6) for (const side of [-1, 1]) boxMesh(0.12, 0.25, 0.12, lampMat, ex + side * (CELL / 2 + 0.18), y, ez + (side > 0 ? 0.6 : -0.6));
   const cage = new THREE.Group();
-  const iron = lam(0x4a4a4c), plate = lam(0x3a3632);
+  // Build 90: old and rusty: rust-streaked plates and bars, a dented roof, cables up the shaft.
+  const rustTex = rustTexture(), rustBars = rustTexture(true);
+  const iron = new THREE.MeshLambertMaterial({ map: rustBars }), plate = new THREE.MeshLambertMaterial({ map: rustTex });
   boxMesh(CELL, 0.12, CELL, plate, 0, -0.06, 0, cage);
   boxMesh(CELL, 0.1, CELL, iron, 0, 2.9, 0, cage);
   const bar = new THREE.CylinderGeometry(0.025, 0.025, 2.9, 6).translate(0, 1.45, 0);
@@ -341,9 +346,20 @@ export function buildSalvage(scene, lighting) {
     for (const [x, z] of [[-CELL / 2, u], [u, -CELL / 2], [u, CELL / 2]]) { const m = new THREE.Mesh(bar, iron); m.position.set(x, 0, z); cage.add(m); }
   }
   const door = new THREE.Group();   // a sliding grate on the maze side
-  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(bar, lam(0x6a5a30)); m.position.set(0, 0, -CELL / 2 + (k / 8) * CELL); door.add(m); }
+  const doorIron = new THREE.MeshLambertMaterial({ map: rustBars, color: 0xc08060 });
+  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(bar, doorIron); m.position.set(0, 0, -CELL / 2 + (k / 8) * CELL); door.add(m); }
+  for (const y of [0.15, 1.45, 2.75]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, CELL), doorIron); r.position.set(0, y, 0); door.add(r); }
   door.position.x = CELL / 2; cage.add(door);
-  const cageLight = new THREE.PointLight(0xffd8a0, 3, 7); cageLight.position.set(0, 2.6, 0); cage.add(cageLight);
+  // Cross rails round the cage, rust plates bolted on the back, cables up into the dark.
+  for (const y of [0.15, 1.45, 2.75]) {
+    boxMesh(0.06, 0.06, CELL, iron, -CELL / 2, y, 0, cage);
+    for (const z of [-CELL / 2, CELL / 2]) boxMesh(CELL, 0.06, 0.06, iron, 0, y, z, cage);
+  }
+  boxMesh(0.04, 1.2, CELL * 0.9, plate, -CELL / 2 - 0.03, 0.7, 0, cage);
+  const cable = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
+  for (const z of [-0.3, 0.3]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, SHAFT_TOP + 10, 5), cable); c.position.set(0, 2.95 + (SHAFT_TOP + 10) / 2, z); cage.add(c); }
+  boxMesh(0.5, 0.3, 0.9, plate, 0, 3.1, 0, cage);   // the winch block on the roof
+  const cageLight = new THREE.PointLight(0xffb070, 2.6, 7); cageLight.position.set(0, 2.6, 0); cage.add(cageLight);
   const upSign = signPlane('ELEVATOR: STAND INSIDE TO GO UP', '#60ff90', 1.9); upSign.position.set(-CELL / 2 + 0.05, 2.5, 0); upSign.rotation.y = Math.PI / 2; cage.add(upSign);
   cage.position.set(ex, 0, ez); root.add(cage);
   const outSign = signPlane('MINE ELEVATOR \u25b2 HUB', '#60ff90'); outSign.position.set(dc.x + CELL / 2 + 0.02, 2.75, dc.z); outSign.rotation.y = Math.PI / 2; root.add(outSign);
@@ -362,7 +378,21 @@ export function buildSalvage(scene, lighting) {
 }
 const CAR_COLORS = [0x7a2a1e, 0x2a4a6a, 0x3a5a2a, 0x8a7a50, 0x5a5a5a, 0x8a4a20, 0x4a2a4a, 0xb0a080];
 const BARREL_COLORS = [0x8a3a1a, 0x2a4a8a, 0xb09020, 0x3a6a3a, 0x5a4a3a];
-export const SHAFT_TOP = 60;     // how far up the hub is (m)
+export const SHAFT_TOP = 60;
+// Rusty metal: brown-orange with flaky patches and drips (bars: finer, darker).
+function rustTexture(bars = false) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = bars ? '#4a2a18' : '#5a3a26'; g.fillRect(0, 0, 128, 128);
+  for (let k = 0; k < (bars ? 260 : 180); k++) {
+    const v = Math.random();
+    g.fillStyle = v < 0.4 ? `rgba(160,80,30,${0.3 + Math.random() * 0.5})` : v < 0.7 ? `rgba(110,50,20,${0.4 + Math.random() * 0.4})` : v < 0.85 ? `rgba(70,64,58,${0.4 + Math.random() * 0.4})` : `rgba(200,110,40,${0.3 + Math.random() * 0.4})`;
+    g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 1 + Math.random() * (bars ? 3 : 7), 1 + Math.random() * (bars ? 3 : 5), Math.random() * 3, 0, 7); g.fill();
+  }
+  for (let k = 0; k < 14; k++) { g.fillStyle = 'rgba(120,55,20,0.45)'; g.fillRect(Math.random() * 128, Math.random() * 60, 2, 20 + Math.random() * 60); }   // drips
+  if (!bars) for (let x = 8; x < 128; x += 30) for (let y = 8; y < 128; y += 30) { g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }   // bolts
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}     // how far up the hub is (m)
 function rockTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');

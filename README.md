@@ -206,3 +206,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **Mine elevator:** the hub portal (JUNKYARD MINE ELEVATOR) puts you in a cage at the top of a 60 m mineshaft; it rumbles down past lamps on the rock and opens into the maze. To leave, step back into the cage and stand still: the door shuts and it takes you up to the hub.
 - **The Junkyard:** the Salvage Maze is now a junkyard in a huge cave: walls of piled-up junk (car doors, tyres, pipes, crates) with crushed cars, tyre stacks and barrels heaped on top, dirt underfoot, a dark cave roof far above, and floodlight poles.
 - Flares are now on **B** (right controller), since Y is the headlight.
+
+### Build 90: Open junkyard, rusty elevator
+- The Junkyard is no longer a maze: it's an open yard with a junk fence round the edge and about 70 heaps of junk scattered around (1 to 3 cells each) to sneak between and hide behind. The Salvage Station is still in the middle, with the arrows leading to it. The locked "back lot" is now just the far corner.
+- The mine elevator is old and rusty: rust-streaked bars and plates, rails round the cage, a winch on the roof and cables running up the shaft.
