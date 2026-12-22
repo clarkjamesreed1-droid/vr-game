@@ -31,7 +31,7 @@ export const MINES = [
 export const ORES = {
   copper: { name: 'COPPER', color: 0xd8783c, hp: 3, coins: 2, xp: 15, r: 0.13 },
   iron: { name: 'IRON', color: 0xc8c0b8, hp: 5, coins: 4, xp: 30, r: 0.14 },
-  crystal: { name: 'CRYSTAL', color: 0x80d8ff, hp: 7, coins: 9, xp: 70, r: 0.14, glow: true },
+  crystal: { name: 'CRYSTAL', color: 0x3aa0ff, hp: 7, coins: 9, xp: 70, r: 0.14, glow: true },
 };
 
 // Upgrades from the shop (coins). Each goes to tier 5.
@@ -139,7 +139,7 @@ export function mineDef(seed = 7) {
     name: 'The Starter Mine', style: 'mine',
     origin: { x: 3600, z: 3600 },
     cellSize: MINE_CELL, wallHeight: MINE_WALL, ledgeHeight: 1.2, crateHeight: 0.9,
-    fog: [4, 34],
+    fog: [3, 22],   // build 96: darker
     flicker: { every: [1e9, 1e9], len: [0, 0], dip: 1 },
     layout: L.rows.join('\n'),
     mine: L,
@@ -188,7 +188,9 @@ function lumpGeo(R, r) {
   return geo;
 }
 const oreMats = {};
-const oreMat = (O) => (oreMats[O.name] ||= new THREE.MeshLambertMaterial({ color: O.color, emissive: O.glow ? 0x2090c0 : O.color, emissiveIntensity: O.glow ? 0.9 : 0.3, flatShading: true }));
+// Build 96: every ore glows a little in the dark (crystals a lot), so you can spot it.
+const oreMat = (O) => (oreMats[O.name] ||= new THREE.MeshLambertMaterial({ color: O.color, emissive: O.glow ? 0x1878ff : O.color, emissiveIntensity: O.glow ? 1.0 : 0.7, flatShading: true }));
+export const oreGlowMats = {};   // the glow round each vein (pulses)
 const chunkRock = new THREE.MeshLambertMaterial({ color: 0x5a3c28, flatShading: true });
 // A loose piece of ore (what falls out of a vein): rock with metal or crystal in it.
 export function oreChunk(type, seed = 1) {
@@ -323,7 +325,7 @@ export function buildMine(scene, lighting) {
   const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
   const bulb = (v) => {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), bulbMat); b.position.copy(v); root.add(b);
-    const s = new THREE.Sprite(glowMat); s.scale.setScalar(1.3); s.position.copy(v); root.add(s);
+    const s = new THREE.Sprite(glowMat); s.scale.setScalar(0.9); s.position.copy(v); root.add(s);
     put('iron', railGeo, 0x2a2a2a, v.x, v.y + 0.28, v.z, 0, 0, 0, 0.01, 0.5, 0.01);   // the wire
   };
   for (const v of lamps) bulb(v);
@@ -331,8 +333,8 @@ export function buildMine(scene, lighting) {
   const light = (v, color = 0xffa860, power = 9, dist = 16) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.copy(v); root.add(l); realLights.push(l); };
   // In the camp, and in the 4 biggest chambers.
   const cc = C(4, 10);
-  light(new THREE.Vector3(cc.x - 3, 4.2, cc.z), 0xffb070, 14, 18); light(new THREE.Vector3(cc.x + 4, 4.2, cc.z), 0xffb070, 12, 18);
-  for (const r of [...L.rooms.slice(1)].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0)).slice(0, 4)) { const c = C(r.cx, r.cy); light(new THREE.Vector3(c.x, 4.6, c.z)); bulb(new THREE.Vector3(c.x, 4.6, c.z)); }
+  light(new THREE.Vector3(cc.x - 3, 4.2, cc.z), 0xffb070, 8, 16); light(new THREE.Vector3(cc.x + 4, 4.2, cc.z), 0xffb070, 7, 16);
+  // (Build 96: no lamps lighting the chambers any more: the crystals light them.)
   for (const [x, y] of [[2, 8], [6, 8], [2, 12], [6, 12]]) { const c = C(x, y); bulb(new THREE.Vector3(c.x, 4.4, c.z)); }
 
   // The elevator (on the west wall), with daylight falling down the shaft.
@@ -350,7 +352,7 @@ export function buildMine(scene, lighting) {
   {
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, MINE_WALL, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xc8d8e0, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     beam.position.set(ex.x + 1.6, MINE_WALL / 2, ex.z); root.add(beam);
-    light(new THREE.Vector3(ex.x + 1.5, MINE_WALL - 0.5, ex.z), 0xc8e0ff, 6, 12);
+    light(new THREE.Vector3(ex.x + 1.5, MINE_WALL - 0.5, ex.z), 0xc8e0ff, 4, 10);
   }
   // The board by the elevator: the mines and when they open.
   const boardC = document.createElement('canvas'); boardC.width = 512; boardC.height = 384;
@@ -441,6 +443,7 @@ export function buildMine(scene, lighting) {
 
   // Ore veins.
   const veinRock = new THREE.MeshLambertMaterial({ color: 0x4a2c1a, flatShading: true });
+  const whiteGlow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const veins = L.veins.map((v, i) => {
     const O = ORES[v.type], c = C(v.x, v.y), Rv = rng(500 + i);
     const g = new THREE.Group();
@@ -454,7 +457,8 @@ export function buildMine(scene, lighting) {
       const m = new THREE.Mesh(bits, oreMat(O)); m.position.set(d.x * 0.42, d.y * 0.46, d.z * 0.26);
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.scale.setScalar(O.glow ? 1.3 : 1.0 + Rv() * 0.7); g.add(m);
     }
-    if (O.glow) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x60c0ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(1.4); s.position.z = 0.2; g.add(s); }
+    { const gm = oreGlowMats[v.type] ||= new THREE.SpriteMaterial({ map: whiteGlow, color: O.glow ? 0x50b8ff : O.color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: O.glow ? 1 : 0.55 });
+      const s = new THREE.Sprite(gm); s.scale.setScalar(O.glow ? 2.2 : 1.1); s.position.z = 0.25; g.add(s); }
     g.position.copy(face).addScaledVector(out, 0.05);
     g.lookAt(face.clone().add(out));
     root.add(g);
@@ -467,6 +471,9 @@ export function buildMine(scene, lighting) {
     wood: new THREE.MeshLambertMaterial({ vertexColors: true }),
     iron: new THREE.MeshLambertMaterial({ vertexColors: true }),
   });
+  // Build 96: a few crystal veins really light up the rock round them (blue).
+  { const lit = [];
+    for (const v of veins) if (v.O.glow && lit.length < 4 && lit.every((q) => q.distanceTo(v.center) > 12)) { lit.push(v.center); const l = new THREE.PointLight(0x40a8ff, 3, 9, 1.6); l.position.copy(v.center).addScaledVector(v.out, 0.6); root.add(l); realLights.push(l); v.light = l; } }
   const colliders = () => [...map.colliders, ...extra, ...E.boxes()];
   return {
     def, map, root, C, veins, refinery: { chute: new THREE.Vector3(rx - 0.6, 1.5, rz + 0.95), lever: new THREE.Vector3(rx + 0.1, 1.68, rz + 0.95), leverArm, knobMat, fireMat, gears, sign: { c: refC, tex: refTex } },
@@ -519,7 +526,7 @@ export class Mine {
     if (this.pick) this.pick.visible = false;
   }
   hangPack() { const P = this.w.pack; P.mesh.visible = !this.worn; P.mesh.position.copy(P.home); P.mesh.rotation.set(0, P.rot, 0); }
-  restore(v) { v.broken = false; v.hp = v.O.hp; v.group.visible = true; v.group.scale.setScalar(1); }
+  restore(v) { v.broken = false; v.hp = v.O.hp; v.group.visible = true; v.group.scale.setScalar(1); if (v.light) v.light.visible = true; }
 
   // The pickaxe in your hand: made when your pickaxe tier changes.
   ensurePick(scene) {
@@ -542,6 +549,7 @@ export class Mine {
   }
   breakVein(v, mine) {
     v.broken = true; v.group.visible = false; v.respawnIn = 45 + Math.random() * 30;
+    if (v.light) v.light.visible = false;
     this.spray(v.center, v.O.color, 12);
     this.h.sound.clatter?.();
     if (!mine) return;
@@ -680,6 +688,8 @@ export class Mine {
     });
     if (!hands[this.pickHand] && this.pick) this.pick.visible = false;
     for (const b of this.w.shop.buttons) b.cool = Math.max(0, b.cool - dt);
+    // The glow breathes.
+    for (const [k, gm] of Object.entries(oreGlowMats)) gm.opacity = (ORES[k].glow ? 0.8 : 0.4) + Math.sin(t * (ORES[k].glow ? 2.2 : 1.5) + k.length) * (ORES[k].glow ? 0.2 : 0.12);
     // Veins shake when hit, and come back after a while (when you're not right there).
     for (const v of this.w.veins) {
       if (v.shake > 0) { v.shake -= dt; const k = v.shake > 0 ? 1 + Math.sin(v.shake * 80) * 0.06 : 1; v.group.scale.setScalar(k); }

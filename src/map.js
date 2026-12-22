@@ -73,8 +73,8 @@ const STYLES = {
     floor: () => mineFloor(),
     ceiling: () => caveRoof(),
     crate: 0x7a5030, ledge: 0x5a4a3a, slab: 0x3a2a1e,
-    light: 0xffc080, ambient: 0xa07050, fog: 0x140a05, panel: 0x000000, noPanels: true,
-    lit: true, darkFog: true, lightMul: 0.55,
+    light: 0xffc080, ambient: 0x806050, fog: 0x050302, panel: 0x000000, noPanels: true,
+    lit: true, darkFog: true, lightMul: 0.12,   // build 96: dark, so the ore glows (use your headlight)
   },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),

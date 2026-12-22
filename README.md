@@ -243,3 +243,6 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **Levels go to 100.** The board by the elevator shows the mines: Crystal Caverns opens at level 20, the Lava Mines at 50 and The Deep at 100 (they come in the next builds).
 - **Multiplayer:** everyone in the mine sees each other, and when someone breaks a vein it breaks for everybody.
 - Also: the school is darker, and there are no more invisible walls (the Junkyard's are gone with it).
+
+### Build 96: Darker mines, glowing ore
+- The mine is much darker (only the camp keeps its lamps), so the ore glows in the rock: copper and iron give off a soft glow, and blue crystals shine and light up the rock round them. Use your headlight (Y) to find your way.

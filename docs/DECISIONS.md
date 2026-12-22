@@ -429,3 +429,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Mine upgrades and mined counts are saved in `hush.mine` (kept apart from `hush.salvage`); XP still goes into `progress` (levels, perks, monster unlocks). MAX_LEVEL is now 100 (3500 XP a level after 30).
 - Multiplayer: gameState `mine` makes remote players show; `{t:'mn', i}` breaks vein i for everyone in the mine (only the player who broke it gets the ore).
 - Not done yet: Crystal Caverns / Lava Mines / The Deep, the leaderboard (needs an online database for worldwide scores), trading, secret rooms, other players' pickaxes.
+
+## Build 96
+- Mine style lightMul 0.55 -> 0.12, fog 3-22 m near black; the chamber point lights are gone, replaced by up to 4 blue point lights at crystal veins (12 m apart, off while the vein is broken). Every vein has a pulsing glow sprite in its ore's colour; ore materials are emissive.
