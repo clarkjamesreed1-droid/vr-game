@@ -45,7 +45,7 @@ test('levels: quick at first, a grind later; 30 is the top', () => {
   assert.equal(levelFromXp(150).level, 2);
   assert.equal(levelFromXp(xpForLevel(10)).level, 10);
   assert.ok(xpToNext(25) > xpToNext(15) && xpToNext(15) > xpToNext(8) && xpToNext(8) > xpToNext(2));
-  assert.equal(levelFromXp(1e9).level, 30);
+  assert.equal(levelFromXp(1e9).level, 100);
   assert.ok(PERKS.every((p, i) => !i || p.level > PERKS[i - 1].level));
 });
 test('banking, perks and upgrades', () => {

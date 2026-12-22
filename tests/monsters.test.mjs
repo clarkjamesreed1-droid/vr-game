@@ -76,7 +76,7 @@ test('level unlocks', () => {
   assert.equal(M.isUnlocked(M.skinById('scrapper')), false);
   assert.deepEqual(M.unlockedByLevel(3).map((s) => s.id), ['hag']);
   P.reset({ xp: 1e6 });                    // max level
-  assert.equal(P.level, 30);
+  assert.equal(P.level, 100);   // build 95: levels go to 100
   assert.equal(M.selectSkin('scrapper'), true);
   assert.equal(M.mySkin().junk, true);
   // already unlocked by level: the escape doesn't announce it again

@@ -10,14 +10,15 @@
 export const RARITIES = ['common', 'uncommon', 'rare', 'core'];
 export const PART_XP = { common: 5, uncommon: 15, rare: 40, core: 120 };
 export const ESCAPE_XP = 25;
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 100;   // build 95: The Deep (the mines) opens at level 100
 
 // XP needed to go from `level` to `level + 1`: quick at first, a grind later.
 export function xpToNext(level) {
   if (level <= 5) return 150;
   if (level <= 10) return 450;
   if (level <= 20) return 1200;
-  return 2700;
+  if (level <= 30) return 2700;
+  return 3500;   // build 95: levels 31-100 (the deeper mines pay much more)
 }
 // Total XP -> { level, into (XP into this level), need (XP for the next) }.
 export function levelFromXp(xp) {

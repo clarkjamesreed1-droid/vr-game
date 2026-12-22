@@ -167,9 +167,9 @@ export function buildHub(scene, portalDefs) {
     box(bx, 0, cz1, SHf, H, z1, rock);
     box(bx, 3.3, cz0, SHf, H, cz1, rock);
     // Signs.
-    plane(2.4, 0.6, signTex('MINE ELEVATOR \u25bc SCHOOL', { bg: '#2a1a10', fg: '#ffd020', border: '#ffd020' }), SHf + 0.02, 3.9, SH.z, Math.PI / 2);
-    plane(3.0, 0.55, signTex('SCHOOL + SALVAGE', { bg: '#102010', fg: '#80ff60', border: '#80ff60' }), -HW + 0.03, 4.9, SH.z, Math.PI / 2);
-    plane(2.4, 0.5, signTex('TO THE SCHOOL', { bg: '#2a1a10', fg: '#ffd020', border: '#ffd020' }), SHx0 - 12, 3, SCHOOL_HALL.z - SCHOOL_HALL.half + 0.02, 0);
+    plane(2.4, 0.6, signTex('MINE ELEVATOR \u25bc THE MINES', { bg: '#2a1a10', fg: '#ffd020', border: '#ffd020' }), SHf + 0.02, 3.9, SH.z, Math.PI / 2);
+    plane(3.0, 0.55, signTex('THE MINES', { bg: '#102010', fg: '#80ff60', border: '#80ff60' }), -HW + 0.03, 4.9, SH.z, Math.PI / 2);
+    plane(2.4, 0.5, signTex('TO THE MINES', { bg: '#2a1a10', fg: '#ffd020', border: '#ffd020' }), SHx0 - 12, 3, SCHOOL_HALL.z - SCHOOL_HALL.half + 0.02, 0);
   }
 
   // ---- Hall shell -----------------------------------------------------------

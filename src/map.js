@@ -68,6 +68,14 @@ const STYLES = {
     light: 0x8ea0b8, ambient: 0x6a7a90, fog: 0x030504, panel: 0x000000, noPanels: true,
     lit: true, darkFog: true, ceilLift: 40, lightMul: 0.4,   // build 94: a big forest at night (moonlight; use your headlight)
   },
+  mine: {   // build 95: the Starter Mine (warm lamplit rock, like a real old mine)
+    wall: () => mineRock(),
+    floor: () => mineFloor(),
+    ceiling: () => caveRoof(),
+    crate: 0x7a5030, ledge: 0x5a4a3a, slab: 0x3a2a1e,
+    light: 0xffc080, ambient: 0xa07050, fog: 0x140a05, panel: 0x000000, noPanels: true,
+    lit: true, darkFog: true, lightMul: 0.55,
+  },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),
     floor: () => planks('#7a5530', '#5a3a1a', true),
@@ -219,6 +227,23 @@ function forestFloor() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 // Build 89: the cave roof over the junkyard, far up in the dark.
+// Build 95: mine rock (orange-brown, cracked) and a wet dirt floor.
+function mineRock() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#5c4636'; g.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 260; k++) { const v = Math.random(); g.fillStyle = v < 0.4 ? `rgba(130,90,60,${0.25 + Math.random() * 0.4})` : v < 0.8 ? `rgba(40,20,10,${0.2 + Math.random() * 0.4})` : `rgba(170,130,96,${0.15 + Math.random() * 0.25})`; g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 26, 2 + Math.random() * 12, Math.random() * 3, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(20,10,4,0.7)'; g.lineWidth = 2;
+  for (let k = 0; k < 18; k++) { let x = Math.random() * 256, y = Math.random() * 256; g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) { x += (Math.random() - 0.5) * 50; y += Math.random() * 30; g.lineTo(x, y); } g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function mineFloor() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2e2018'; g.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 500; k++) { const v = Math.random(); g.fillStyle = v < 0.5 ? `rgba(80,52,34,${0.3 + Math.random() * 0.5})` : v < 0.85 ? `rgba(14,10,8,${0.3 + Math.random() * 0.5})` : `rgba(130,90,60,${0.3 + Math.random() * 0.4})`; g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 6, 1 + Math.random() * 4, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 function caveRoof() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');

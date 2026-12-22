@@ -232,3 +232,14 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **Fix: stuck frozen.** Screams, webs and the Scrapper's junk froze you forever in the school and the Junkyard (the unfreeze timer only ran in normal rounds). Now they wear off, and getting caught always lets you go.
 - **The Junkyard forest** is much bigger (98 m across instead of 62 m, with 150 wrecks and piles, 320 trees inside and a deeper forest round the edge) and much darker: night, moonlight and close fog, so use your headlight. 100 pieces of junk and 44 boxes.
 - **More lifelike:** soft shadows where floors meet walls on every map, shadows under monsters, junk and boxes, sharper floors and walls at a distance, and filmic colour.
+
+### Build 95: The Mines (Starter Mine)
+- **Salvaging is gone.** The school and the Junkyard are replaced by **the Mines**. Walk down the long hallway off the hub to the rusty elevator and ride it down into the **Starter Mine**.
+- **The Starter Mine** is an old lamplit mine: rocky tunnels with timber supports, rails, a minecart, puddles, and daylight falling down the elevator shaft. The **camp** next to the elevator has THE REFINERY, the Miner's Shop and the backpack.
+- **Mining:** you hold a pickaxe (A/X moves it to that hand). Swing it at the ore veins in the rock: **copper** near the camp, **iron** further in, glowing **crystals** deep inside. A broken vein drops ore; grip it and let go over your shoulder to put it in your backpack. Veins grow back.
+- **The backpack** hangs on the camp wall: grip it and put it over your shoulder to wear it. You can't carry ore until you do.
+- **THE REFINERY:** drop ore in the chute, or pull the lever to sell everything in your backpack, for **coins and XP**.
+- **Miner's Shop (coins):** BACKPACK (holds more), PICKAXE (stone → iron → gold → diamond → crystal → magma, harder hits), FASTER MINING and MINING GLOVES (a chance of extra ore). Five levels each.
+- **Levels go to 100.** The board by the elevator shows the mines: Crystal Caverns opens at level 20, the Lava Mines at 50 and The Deep at 100 (they come in the next builds).
+- **Multiplayer:** everyone in the mine sees each other, and when someone breaks a vein it breaks for everybody.
+- Also: the school is darker, and there are no more invisible walls (the Junkyard's are gone with it).

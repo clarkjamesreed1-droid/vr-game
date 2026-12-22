@@ -420,3 +420,12 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Lift: parked at awayY until someone comes within 3 m of the cage; leaves empty once nobody is in it and the player is over 4 m away (or on another floor) for 1 s. A landing gate (with a collider) closes whenever the cage isn't there. Rides only move the player if they were inside when it set off.
 - Junkyard: ROOMS 15 -> 24, scenery merged per 20 m chunk (so out-of-view parts are culled; about 255k triangles in total, a fraction of that drawn), style `lightMul` 0.4, fog 3-24 m.
 - Wall-base shadow strips are built in buildMap for every map (one mesh, gradient texture). ACES tone mapping at exposure 1.25, and anisotropy 4 on repeating textures.
+
+## Build 95: the Mines
+- Salvage (school + Junkyard, `src/salvage.js`/`src/school.js`) is no longer built or reachable; the user asked for mining instead. The files stay (their layout tests still run, and `buildLift`/`Lift`/`blobShadow`/`rng` are shared with `src/mine.js`).
+- `src/mine.js`: the Starter Mine is a buildMap grid (3 m cells, 6 m walls, style `mine`) so floors, walls and collisions match what you see. Rock lumps along the walls stick out 0.3 m at most. Rock, timber and rails are merged per 20 m chunk (about 200k triangles in total; about 100k and 165 draw calls in view).
+- Only 6-7 real point lights (camp, the shaft, the 4 biggest chambers); every other lamp is a bulb with a glow sprite.
+- Pickaxe: the controller's aim direction; the tip is 0.62 m along it. A hit needs the tip moving faster than 2.2 m/s (less with FASTER MINING) within 0.5 m of a vein.
+- Mine upgrades and mined counts are saved in `hush.mine` (kept apart from `hush.salvage`); XP still goes into `progress` (levels, perks, monster unlocks). MAX_LEVEL is now 100 (3500 XP a level after 30).
+- Multiplayer: gameState `mine` makes remote players show; `{t:'mn', i}` breaks vein i for everyone in the mine (only the player who broke it gets the ore).
+- Not done yet: Crystal Caverns / Lava Mines / The Deep, the leaderboard (needs an online database for worldwide scores), trading, secret rooms, other players' pickaxes.
