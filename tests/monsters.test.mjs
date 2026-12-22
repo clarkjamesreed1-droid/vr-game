@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } };
 const M = await import('../src/monsters.js');
+const P = (await import('../src/progress.js')).progress;
+P.reset({ xp: 1e9 });   // max level: in the first tests, only escapes are missing
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('  ok -', name); };
 
@@ -64,23 +66,27 @@ test('a picked monster that is locked again falls back to the pale one', () => {
   M.setEscapes(5);
   assert.equal(M.mySkin().id, 'pale');
 });
-test('build 88: monsters also unlock by salvage level; the Scrapper only by level 30', async () => {});
-const P = (await import('../src/progress.js')).progress;
-test('level unlocks', () => {
-  M.setEscapes(0);
-  P.reset();
+test('build 97: a monster needs its escapes AND its level', () => {
+  M.setEscapes(0); P.reset();
   assert.equal(M.selectSkin('hag'), false);
-  P.reset({ xp: 450 });                    // level 4 (>= 3)
+  P.reset({ xp: 450 });                    // level 4: the Hag's level (3), but no escapes
   assert.ok(P.level >= 3);
+  assert.equal(M.selectSkin('hag'), false, 'the level alone is not enough');
+  assert.deepEqual(M.unlockedByLevel(3).map((s) => s.id), [], 'no escapes yet: the level unlocks nothing');
+  M.setEscapes(19);
+  assert.deepEqual(M.addEscape().map((s) => s.id), ['hag'], 'the 20th escape unlocks it (you had the level)');
   assert.equal(M.selectSkin('hag'), true);
+  // Escapes first, then the level: the level up announces it.
+  P.reset(); M.setEscapes(40);
+  assert.equal(M.selectSkin('watcher'), false, 'the escapes alone are not enough');
+  assert.deepEqual(M.unlockedByLevel(6).map((s) => s.id), ['watcher']);
+  // The Scrapper: 250 escapes and level 30.
+  P.reset({ xp: 1e9 }); M.setEscapes(249);
   assert.equal(M.isUnlocked(M.skinById('scrapper')), false);
-  assert.deepEqual(M.unlockedByLevel(3).map((s) => s.id), ['hag']);
-  P.reset({ xp: 1e6 });                    // max level
-  assert.equal(P.level, 100);   // build 95: levels go to 100
+  assert.equal(P.level, 100);
+  M.setEscapes(250);
   assert.equal(M.selectSkin('scrapper'), true);
   assert.equal(M.mySkin().junk, true);
-  // already unlocked by level: the escape doesn't announce it again
-  P.reset({ xp: 450 }); M.setEscapes(19);
-  assert.deepEqual(M.addEscape().map((s) => s.id), []);
+  P.reset(); M.setEscapes(0);
 });
 console.log(`${passed} tests passed`);

@@ -432,3 +432,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 96
 - Mine style lightMul 0.55 -> 0.12, fog 3-22 m near black; the chamber point lights are gone, replaced by up to 4 blue point lights at crystal veins (12 m apart, off while the vein is broken). Every vein has a pulsing glow sprite in its ore's colour; ore materials are emissive.
+
+## Build 97
+- `isUnlocked` = escapes >= need AND level >= lvl (was OR). The Scrapper's need went from Infinity (level only) to 250. `addEscape` reports a monster only if you already have its level; `unlockedByLevel` only if you already have its escapes. Monsters unlocked before stay locked again until both are met.

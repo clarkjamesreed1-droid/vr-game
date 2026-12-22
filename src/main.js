@@ -79,7 +79,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Darker mines, glowing ore - build 96';
+export const BUILD = 'Monsters need escapes AND level - build 97';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1411,8 +1411,9 @@ function updateMonsterRoom(place, dt, t, head = null) {
   } else {
     sound.beep(140, 0.3, 0.2, 'sawtooth');
     pulse(p.hand, 0.3, 300);
-    const more = p.skin.need - escapes();
-    hud.announce([`LOCKED: ${p.skin.name}`, p.skin.ability, Number.isFinite(more) ? `${more} MORE ESCAPE${more === 1 ? '' : 'S'} OR SALVAGE LEVEL ${p.skin.lvl}` : `SALVAGE LEVEL ${p.skin.lvl} TO UNLOCK`], 4, '#ff3030');
+    const more = Math.max(0, p.skin.need - escapes()), lv = p.skin.lvl ?? 1;
+    const need = [more ? `${more} MORE ESCAPE${more === 1 ? '' : 'S'}` : '', progress.level < lv ? `LEVEL ${lv}` : ''].filter(Boolean).join(' AND ');
+    hud.announce([`LOCKED: ${p.skin.name}`, p.skin.ability, `NEEDS ${need}`], 4, '#ff3030');
   }
 }
 function pulse(slot, strength, ms) {

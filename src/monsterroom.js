@@ -161,16 +161,17 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY }) 
     if (selected) { g.fillStyle = '#60ff80'; g.font = 'bold 38px sans-serif'; g.fillText('SELECTED', W / 2, 262); }
     else if (unlocked) { g.fillStyle = '#f2e6b0'; g.font = 'bold 36px sans-serif'; g.fillText('PRESS THE BUTTON', W / 2, 262); }
     else {
-      const more = s.skin.need - esc;
+      const more = Math.max(0, s.skin.need - esc), lv = s.skin.lvl ?? 1;
       g.fillStyle = '#ff4040'; g.font = 'bold 30px sans-serif';
-      // Build 88: escapes OR a salvage level, whichever comes first.
-      g.fillText(Number.isFinite(more) ? `LOCKED: ${more} MORE ESCAPE${more === 1 ? '' : 'S'} OR LEVEL ${s.skin.lvl}` : `LOCKED: SALVAGE LEVEL ${s.skin.lvl}`, W / 2, 250);
+      // Build 97: escapes AND a level, both.
+      const need = [more ? `${more} MORE ESCAPE${more === 1 ? '' : 'S'}` : '', progress.level < lv ? `LEVEL ${lv}` : ''].filter(Boolean).join(' + ');
+      fit(`LOCKED: ${need}`, 30); g.fillText(`LOCKED: ${need}`, W / 2, 250);
       // Progress bar.
       const bx = 40, bw = W - 80, by = 280, bh = 22;
       g.fillStyle = '#301010'; g.fillRect(bx, by, bw, bh);
-      g.fillStyle = '#c03030'; g.fillRect(bx, by, bw * Math.min(1, Math.max(Number.isFinite(s.skin.need) ? esc / s.skin.need : 0, progress.level / s.skin.lvl)), bh);
+      g.fillStyle = '#c03030'; g.fillRect(bx, by, bw * Math.min(1, s.skin.need ? esc / s.skin.need : 1, progress.level / (s.skin.lvl ?? 1)), bh);   // the one you're furthest from
       g.strokeStyle = '#802020'; g.lineWidth = 3; g.strokeRect(bx, by, bw, bh);
-      g.fillStyle = '#ffd0c0'; g.font = 'bold 18px sans-serif'; g.fillText(Number.isFinite(s.skin.need) ? `${esc} / ${s.skin.need} escapes  ·  level ${progress.level} / ${s.skin.lvl}` : `level ${progress.level} / ${s.skin.lvl}`, W / 2, by + bh / 2 + 1);
+      g.fillStyle = '#ffd0c0'; g.font = 'bold 18px sans-serif'; g.fillText(`${Math.min(esc, s.skin.need)} / ${s.skin.need} escapes  ·  level ${Math.min(progress.level, s.skin.lvl ?? 1)} / ${s.skin.lvl ?? 1}`, W / 2, by + bh / 2 + 1);
     }
     s.sign.tex.needsUpdate = true;
     s.cage.visible = !unlocked;

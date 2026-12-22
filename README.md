@@ -246,3 +246,6 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 96: Darker mines, glowing ore
 - The mine is much darker (only the camp keeps its lamps), so the ore glows in the rock: copper and iron give off a soft glow, and blue crystals shine and light up the rock round them. Use your headlight (Y) to find your way.
+
+### Build 97: Monsters need escapes AND a level
+- Each monster in Be the Monster now unlocks only when you have **both** its escapes **and** its level (it used to be whichever came first). The Bog Hag needs 20 escapes and level 3, the Watcher 40 and level 6, the Hollow 60 and 9, the Shade 80 and 12, the Screecher 100 and 15, the Lurker 150 and 20, the Weaver 200 and 25, and the Scrapper 250 escapes and level 30. The monster room shows what you still need.
