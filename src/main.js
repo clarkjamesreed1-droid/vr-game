@@ -79,7 +79,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Huge caves, the Crawler, minecart - build 98';
+export const BUILD = 'MIMIC game mode - build 99';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -435,6 +435,10 @@ const INFECT_FREEZE = 2.5; // seconds you're stuck while you turn
 let hideMode = false;
 let decoys = null;
 let disguise = -1;           // index into PROPS, -1 = yourself
+// Build 99, MIMIC mode: the monster can copy any player (or turn into a prop).
+let mimic = false, mimicOf = null, mimicIdx = -1, mimicCool = 0;
+const mimicLatch = { on: false, off: false };
+const MIMIC_TOUCH = 0.45, MIMIC_STUN = 2.5, MIMIC_COOLDOWN = 8;
 let disguiseCool = 0;
 let myProp = null;            // your own prop (you see it at your feet)
 const disguiseLatch = { on: false, off: false };
@@ -563,6 +567,7 @@ net.on('pose', (m) => {
   r.gun = (m.s === 'hotel' || m.s === 'pb') && !!m.gn;
   r.pbTeam = m.s === 'pb' ? pb?.st.ro[m.f]?.tm || '' : '';
   r.disguise = m.s === 'round' && Number.isInteger(m.dz) && !(r.revealUntil > now) ? m.dz : -1;
+  r.mimicOf = m.s === 'round' && m.k === 'monster' && typeof m.mo === 'string' && !(r.revealUntil > now) ? m.mo : null;
   r.sp = m.sp; r.rid = m.rid; r.voice = +m.vo || 0;
   r.radioCh = Math.max(0, Math.min(4, Math.floor(+m.rc || 0))); r.radioTx = !!m.rt && r.radioCh > 0;
   r.skin = skinById(m.ms).id;
@@ -1031,22 +1036,26 @@ function updateRemote(remote, dt) {
   const sameHotel = gameState !== 'hotel' || (remote.sp === hotel.place && (hotel.place !== 'run' || (hotel.rid && remote.rid === hotel.rid)));
   const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && gameState !== 'idle' && (!remote.dead || remote.ghost) && !(gameState === 'carn' && carn?.isClown(remote.id)) && !(gameState === 'granny' && granny?.isClown(remote.id));
   updateRemoteGun(remote, show && remote.gun);
-  updateRemoteKnife(remote, show && knifeMap() && remote.look === 'monster' && !remote.dead);
+  // MIMIC: a monster copying a player looks exactly like them (colour, name, level, arms, hats).
+  const copy = remote.mimicOf && !(remote.disguise >= 0) ? (remote.mimicOf === net.id ? { color: myColor, name: myName, dev: isDev, lvl: progress.level, arms: arms.mine, ac: wearFromList(wearList()) } : remotes.get(remote.mimicOf)) : null;
+  const asMonster = remote.look === 'monster' && !copy;
+  updateRemoteKnife(remote, show && knifeMap() && asMonster && !remote.dead);
   remote.hear = show;   // voice chat: only players you can see (same place)
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
-  const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`) + (remote.tiny ? ':tiny' : '');
+  const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : copy ? `survivor:${copy.color}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`) + (remote.tiny ? ':tiny' : '');
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show && !remote.iv && !(remote.disguise >= 0) && !(remote.hprop >= 0);
   if (remote.lamp && !show) remote.lamp.visible = false;
   if (!show) return;
   if (!remote.model) {
-    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize() * (remote.tiny ? TINY : 1)) : makeSurvivor(remote.color, SIZE.survivor * (remote.tiny ? TINY : 1));
+    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : copy ? makeSurvivor(copy.color, SIZE.survivor) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize() * (remote.tiny ? TINY : 1)) : makeSurvivor(remote.color, SIZE.survivor * (remote.tiny ? TINY : 1));
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
-  const tagKey = `${remote.name}|${remote.color}|${remote.dev}|${remote.lvl}`;
-  if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(remote.name || 'PLAYER', MONKEY_COLORS[remote.color].crack, remote.dev, remote.lvl); }
+  const who = copy || remote;
+  const tagKey = `${who.name}|${who.color}|${who.dev}|${who.lvl}`;
+  if (tagKey !== remote.tagKey) { remote.tagKey = tagKey; remote.tag.draw(who.name || 'PLAYER', MONKEY_COLORS[who.color].crack, who.dev, who.lvl); }
   const k = 1 - Math.exp(-dt * 14);
   // A teleport (or any big jump): appear there at once, don't slide.
   if (remote.snap || remote.shownHead.distanceTo(remote.head) > 4) { remote.shownHead.copy(remote.head); remote.hands.forEach((h, i) => h && remote.shownHands[i].copy(h)); remote.snap = false; }
@@ -1067,24 +1076,24 @@ function updateRemote(remote, dt) {
     remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
     return;
   }
-  const off = remote.look === 'monster' ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(remote.model.size || SIZE.monster) : remote.tiny ? _off.copy(MONKEY_HEAD).multiplyScalar(TINY) : MONKEY_HEAD;
+  const off = asMonster ? _off.copy(remote.model.head || PALE_HEAD).multiplyScalar(remote.model.size || SIZE.monster) : remote.tiny ? _off.copy(MONKEY_HEAD).multiplyScalar(TINY) : MONKEY_HEAD;
   _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
   if (remote.model.setArm && !remote.ghost) {
-    const ar = remote.state === 'round' && remote.arms ? remote.arms : [remote.color, remote.color];
+    const ar = copy ? (copy.arms || [copy.color, copy.color]) : remote.state === 'round' && remote.arms ? remote.arms : [remote.color, remote.color];
     for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
   }
   remote.model.reach(hands);
   remote.model.fist?.(remote.fist);
   if (remote.ghost) ghostShimmer(remote.model, performance.now() / 1000, remote.color);
-  else dressModel(remote.model, remote.ac);
+  else dressModel(remote.model, copy ? copy.ac : remote.ac);
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
   // IT SEES YOU: as the monster, a survivor standing still is invisible to you (and so is their name tag).
   if (seesRound() && role === 'monster' && remote.look !== 'monster' && !remote.dead && stillHidden(remote, remote.speed || 0, dt)) { remote.model.root.visible = false; if (remote.tag) remote.tag.visible = false; }
   remote.ai.pos.set(_rootPos.x, 0, _rootPos.z);
-  remote.tag.position.copy(remote.shownHead).y += remote.look === 'monster' ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * (remote.model.size || SIZE.monster) : 0) + (remote.model.size > SIZE.monster ? 0.4 : 0) : 0.35;
-  if (remote.ac?.creator) remote.tag.position.y += remote.look === 'monster' ? 0.8 : 0.5;   // name tag above the CREATOR cone
+  remote.tag.position.copy(remote.shownHead).y += asMonster ? 0.55 + (remote.model.face ? (remote.model.face.y - remote.model.head.y) * (remote.model.size || SIZE.monster) : 0) + (remote.model.size > SIZE.monster ? 0.4 : 0) : 0.35;
+  if ((copy ? copy.ac : remote.ac)?.creator) remote.tag.position.y += asMonster ? 0.8 : 0.5;   // name tag above the CREATOR cone
 }
 
 const _arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
@@ -1097,7 +1106,7 @@ function sendPose(dt, headWorld, yaw) {
     t: 'pose', s: gameState, k: playerLook, c: myColor, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
-    d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: (gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0) || (gameState === 'pb' && pb.gun.model.visible) ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined,
+    d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: (gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0) || (gameState === 'pb' && pb.gun.model.visible) ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined, mo: mimicOf && gameState === 'round' && role === 'monster' ? mimicOf : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, lv: progress.level, hl: headLampOn ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
@@ -1454,7 +1463,7 @@ function clearAI() {
   beingHeldBy = null;
   roundPlayers = null;
   myDead = myOut = false;
-  decoys?.remove(); decoys = null; disguise = -1; if (myProp) { myProp.removeFrom(scene); myProp = null; } disguiseCool = 0; hideMode = false;
+  decoys?.remove(); decoys = null; disguise = -1; mimicOf = null; mimicIdx = -1; mimicCool = 0; if (myProp) { myProp.removeFrom(scene); myProp = null; } disguiseCool = 0; hideMode = false;
   ghostPowers.reset(); ghostVel.set(0, 0, 0); flickerAt = -99;
   scare.done = false;
   for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
@@ -2118,10 +2127,12 @@ function startRound(setup, mp = null, local = false) {
   roundSetup = setup;
   infection = !!mp && setup.mode?.id === 'infection';
   hideMode = setup.theme?.id === 'hide';
+  mimic = !!mp && setup.mode?.id === 'mimic';
+  mimicOf = null; mimicIdx = -1; mimicCool = 0;
   challenge('round');
   const survivorCount = mp ? Object.values(mp.roles).filter((r) => r === 'survivor').length : 1;
   round.reset(survivorCount, setup.theme.id);
-  if (hideMode && grid) decoys = placeDecoys(scene, grid, setup.seed ?? Math.floor(Math.random() * 1e9));
+  if ((hideMode || mimic) && grid) decoys = placeDecoys(scene, grid, setup.seed ?? Math.floor(Math.random() * 1e9));
   gameState = 'round';
   setFog(...(world.def?.fog || [3, 16]));   // the Playplace sees further (build 83)
   for (const w of Object.values(worlds)) { w.setBright?.(false); w.setDim?.(false); }
@@ -2143,12 +2154,14 @@ function startRound(setup, mp = null, local = false) {
       loco.setSpawn(randomSpawn());
       const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : round.theme === 'hide' ? 'HIDE! A/X turns you into a prop' : 'Survive for 2:30';
       if (infection) hud.announce(['INFECTION!', `${names(monsterIds)} is infected`, 'One touch and you turn into a monster', `Last humans standing win ${INFECT_COINS} coins`], 6, '#8aff60');
+      else if (mimic) hud.announce(['MIMIC!', 'The monster can look like ANY of you, or a prop', "Touch someone you don't trust:", 'if it is the Mimic, it is stunned. RUN!'], 7, '#ff8040');
       else hud.announce(['YOU ARE A SURVIVOR', goal, seesRound() ? "IT SEES YOU: freeze and it can't see you" : `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
     } else {
       const k = monsterIds.indexOf(net.id);
       loco.setSpawn(world.monsterSpawn.clone().add(DROP).add(new THREE.Vector3(k * 1.2, 0, 0)));
       frozenAt = loco.rig.clone();
-      if (infection) hud.announce(['YOU ARE PATIENT ZERO', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to infect`, 'Just TOUCH them with a hand'], 6, '#8aff60');
+      if (mimic) hud.announce(['YOU ARE THE MIMIC', 'A/X: look like a player (again = the next one, then props)', 'B/Y: turn back. You can only grab in your real form', 'If they touch you while disguised, you are stunned'], 8, '#ff8040');
+      else if (infection) hud.announce(['YOU ARE PATIENT ZERO', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to infect`, 'Just TOUCH them with a hand'], 6, '#8aff60');
       else hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, seesRound() ? 'IT SEES YOU: you only see them when they MOVE' : 'Grab them, then rip them apart'], 6, '#ff5040');
     }
     return;
@@ -2290,7 +2303,7 @@ function updateDisguise(dt, live) {
       }
     }
     if (off && !disguiseLatch.off && disguise >= 0) { disguise = -1; hud.announce(['YOU TURNED BACK'], 1.5, '#f2e6b0'); }
-  } else disguise = -1;
+  } else if (!(mimic && role === 'monster')) disguise = -1;
   disguiseLatch.on = on; disguiseLatch.off = off;
   // You see your own prop around your feet.
   if (myProp && myProp.idx !== disguise) { myProp.removeFrom(scene); myProp = null; }
@@ -2331,6 +2344,77 @@ net.on('reveal', (m) => {
     const r = remotes.get(m.v);
     if (r) { r.disguise = -1; r.revealUntil = performance.now() + 700; }
   }
+});
+// ---- MIMIC mode (build 99) -----------------------------------------------
+const mimicDisguised = () => mimic && role === 'monster' && (!!mimicOf || disguise >= 0);
+function mimicTurnBack(loud) {
+  if (!mimicDisguised()) return;
+  mimicOf = null; disguise = -1; mimicIdx = -1;
+  if (loud) { net.send({ t: 'mimback' }); sound.growl(); pulseBoth(0.8, 200); }
+}
+function updateMimic(dt, live) {
+  if (!mimic) return;
+  mimicCool = Math.max(0, mimicCool - dt);
+  if (role === 'monster') {
+    const on = pressed(0, BTN.ax) || pressed(1, BTN.ax), off = pressed(0, BTN.by) || pressed(1, BTN.by);
+    if (!live || myDead) { mimicTurnBack(false); mimicLatch.on = on; mimicLatch.off = off; return; }
+    // The forms: every survivor still alive, then every prop.
+    const forms = [];
+    for (const [id, r] of roundPlayers || []) if (r === 'survivor' && remotes.get(id) && !remotes.get(id).dead && !remotes.get(id).out) forms.push({ id });
+    for (let k = 0; k < PROPS.length; k++) forms.push({ prop: k });
+    if (on && !mimicLatch.on) {
+      if (mimicCool > 0) hud.announce([`DISGUISE IN ${Math.ceil(mimicCool)}s`], 1, '#ff6050');
+      else if (forms.length) {
+        mimicIdx = (mimicIdx + 1) % forms.length;
+        const f = forms[mimicIdx];
+        mimicOf = f.id || null; disguise = f.prop ?? -1;
+        hud.announce(mimicOf ? [`YOU LOOK LIKE ${remoteName(mimicOf)}`, 'Act normal...', 'B/Y: turn back and GRAB'] : [`YOU ARE A ${PROPS[disguise].name}`, 'Stand still!', 'B/Y: turn back and GRAB'], 2.5, '#ff8040');
+        sound.whoosh(); pulseBoth(0.4, 80);
+      }
+    }
+    if (off && !mimicLatch.off && mimicDisguised()) { mimicTurnBack(true); screamLatch = true; hud.announce(['REAL FORM', 'GRAB THEM!'], 1.5, '#ff5040'); }
+    // The player you copied is gone (caught, out or left): turn back.
+    if (mimicOf && !forms.some((f) => f.id === mimicOf)) mimicTurnBack(true);
+    mimicLatch.on = on; mimicLatch.off = off;
+    return;
+  }
+  // Survivors: touch someone you suspect. If it's the Mimic, it's stunned and shown.
+  if (role !== 'survivor' || myDead || myOut) return;
+  const c = new THREE.Vector3();
+  for (let i = 0; i < 2; i++) {
+    if (!handLocals[i]) continue;
+    const hp = loco.hands[i].visual;
+    decoys?.bumpAt(hp);
+    for (const r of remotes.values()) {
+      if (!r.model || roundPlayers?.get(r.id) !== 'monster' || !(r.mimicOf || r.disguise >= 0)) continue;
+      const at = r.model.isProp ? r.model.center(c) : c.copy(r.shownHead).setY(r.shownHead.y - 0.35);
+      if (at.distanceTo(hp) > (r.model.isProp ? REVEAL_RANGE : MIMIC_TOUCH)) continue;
+      net.send({ t: 'unmask', v: r.id });
+      r.mimicOf = null; r.disguise = -1; r.revealUntil = performance.now() + 900;
+      sound.screech(); pulse(i, 1, 300);
+      hud.announce(['IT WAS THE MIMIC!', 'It is stunned. RUN!'], 2.5, '#ff3030');
+    }
+  }
+}
+net.on('unmask', (m) => {
+  if (!inMyRound(m)) return;
+  if (m.v === net.id) {
+    if (!mimicDisguised()) return;
+    mimicTurnBack(false); mimicCool = MIMIC_COOLDOWN;
+    frozenAt = loco.rig.clone(); stunT = MIMIC_STUN;
+    sound.screech(); pulseBoth(1, 400);
+    hud.announce(['FOUND OUT!', `${remoteName(m.f)} touched you`, `Stunned for ${MIMIC_STUN} seconds`], 2.5, '#ff3030');
+  } else {
+    const r = remotes.get(m.v);
+    if (r) { r.mimicOf = null; r.disguise = -1; r.revealUntil = performance.now() + 900; }
+    if (role === 'survivor') hud.announce([`${remoteName(m.f)} FOUND THE MIMIC!`, 'RUN!'], 2, '#ff3030');
+  }
+});
+// The Mimic turned back into its real form: everyone near hears it.
+net.on('mimback', (m) => {
+  if (!inMyRound(m)) return;
+  const r = remotes.get(m.f);
+  if (r && r.head.distanceTo(loco.rig.clone().add(headLocal)) < 14) { sound.growl(); hud.announce(['YOU HEAR SOMETHING CHANGE...'], 1.5, '#ff5040'); }
 });
 // An AI monster can't tell a still prop from a real one: it wanders between
 // the props until you move (or it bumps right into you).
@@ -3321,7 +3405,9 @@ function frame(time) {
       // IT SEES YOU: you (the monster) can't see it while it stands still (unless you're holding it)
       if (bot?.model.root) bot.model.root.visible = !(seesRound() && role === 'monster' && !bot.held && stillHidden(bot, bot.ai.moving || 0, dt));
     }
-    if (role === 'monster') updateGrab(dt, loose, headWorld);
+    if (role === 'monster') updateMimic(dt, live);   // it can pick a disguise while it waits to be let out
+    else if (mimic && live) updateMimic(dt, live);
+    if (role === 'monster') updateGrab(dt, loose && !mimicDisguised(), headWorld);
     // Frozen by a scream: let go after a moment.
     if (stunT > 0 && (stunT -= dt) <= 0) frozenAt = null;
     // Monster abilities: the Y button.
@@ -3329,7 +3415,7 @@ function frame(time) {
     screamCooldown = Math.max(0, screamCooldown - dt);
     if (shadowT > 0 && (shadowT -= dt) <= 0) { shadowT = 0; sound.shadowFade(false); hud.announce(['VISIBLE AGAIN'], 1.5, '#b080ff'); }
     const screamBtn = pressed(0, BTN.by); // Y (left controller): monster ability
-    if (role === 'monster' && loose && screamBtn && !screamLatch && screamCooldown <= 0) {
+    if (role === 'monster' && loose && screamBtn && !screamLatch && screamCooldown <= 0 && !mimicDisguised()) {
       const sk = mySkin();
       if (sk.scream) doScream(headWorld);
       else if (sk.shadow) doShadowWalk(headWorld);
@@ -3356,6 +3442,7 @@ function frame(time) {
       const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : sk.web ? 'WEB' : '';
       const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: Y`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
+      if (mimic) wristLines[0] = mimicOf ? `YOU LOOK LIKE ${remoteName(mimicOf)}` : disguise >= 0 ? `YOU ARE A ${PROPS[disguise].name}` : mimicCool > 0 ? `MIMIC IN ${Math.ceil(mimicCool)}s` : 'HUNT · A/X = DISGUISE';
     }
     else if (myDead && live) { wristLines = [`GHOST · ${round.alive} alive · ${formatTime(round.timeLeft)}`, ghostPowers.wrist()]; wristColor = '#bfe6ff'; }
     else if (myOut && live) { wristLines = ['ESCAPED!', `${round.alive} still inside`]; wristColor = '#60ff80'; }
@@ -3471,4 +3558,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

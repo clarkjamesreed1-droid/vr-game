@@ -87,6 +87,22 @@ const ICONS = {
     }
     g.fillStyle = '#fff6d0'; g.fillRect(cx - 40, cy - 92, 80, 10);
   },
+  mimic(g, cx, cy) {
+    // Two players that look the same... but one has a grin full of teeth.
+    for (const [dx, fake] of [[-62, false], [62, true]]) {
+      const x = cx + dx;
+      g.fillStyle = '#6a4a30'; g.beginPath(); g.arc(x, cy - 10, 52, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#d8b890'; g.beginPath(); g.ellipse(x, cy, 34, 30, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#6a4a30'; g.fillRect(x - 40, cy + 40, 80, 60);
+      g.fillStyle = fake ? '#ff2020' : '#1a1410';
+      for (const ex of [-14, 14]) { g.beginPath(); g.arc(x + ex, cy - 10, 6, 0, Math.PI * 2); g.fill(); }
+      if (fake) {
+        g.fillStyle = '#1a0606'; g.beginPath(); g.ellipse(x, cy + 14, 22, 9, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff'; for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(x + k * 6 - 3, cy + 7); g.lineTo(x + k * 6 + 3, cy + 7); g.lineTo(x + k * 6, cy + 15); g.fill(); }
+      } else { g.strokeStyle = '#1a1410'; g.lineWidth = 3; g.beginPath(); g.arc(x, cy + 6, 10, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke(); }
+    }
+    g.fillStyle = '#ff3030'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.fillText('?', cx, cy - 70);
+  },
   infection(g, cx, cy) {
     g.fillStyle = '#3cbf3c';
     g.beginPath(); g.arc(cx, cy - 10, 70, 0, Math.PI * 2); g.fill();

@@ -52,7 +52,7 @@ test('changing your vote replaces it', () => {
   v.vote('a', 0);
   run(v, PHASE_SECONDS + 0.05);
   v.vote('a', 0); v.vote('a', 1);
-  assert.deepEqual(v.counts(), [0, 1, 0]);
+  assert.deepEqual(v.counts(), [0, 1, 0, 0]);
 });
 
 test('ties are broken at random among the leaders', () => {

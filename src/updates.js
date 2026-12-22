@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [99, 'MIMIC mode', 'New game mode: the monster can look like any player or a prop. Touch someone you suspect to stun it!'],
   [98, 'Huge caves + the Crawler', 'The mine is a real cave now, 5x bigger. Ride the minecart deep in. A blind Crawler hunts by sound: mine quietly.'],
   [97, 'Monster unlocks', 'A monster now needs BOTH its escapes and its level to unlock. The Scrapper: 250 escapes + level 30.'],
   [96, 'Darker mines', 'The mine is much darker now, so the ore glows: copper and iron shine, and crystals light up the rock blue.'],

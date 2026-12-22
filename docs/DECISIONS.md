@@ -442,3 +442,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Colliders match the mesh: tall boxes on every solid cell next to open floor (row-merged), ceiling boxes 0.3 m under the ceiling. `colliders(pos)` returns only boxes from the 3x3 8 m buckets round the player (the old list had ~100 boxes; the cave has thousands).
 - The minecart follows the rail polyline (Catmull-Rom through the MST route to the farthest chamber), up to 7 m/s, moving the player with `shiftPlayer` while they stay inside it. The Crawler pathfinds by BFS on the 1 m grid (repaths every 0.5 s while hunting) and can't enter the camp or the doorway. Being caught drops half your stored ore, then 4 s of stun and 3 s of grace.
 - Veins more than 30 m away (45 m for crystals) are hidden: 317 -> 140 draw calls in the worst view.
+
+## Build 99
+- MIMIC is a vote mode (`mode.id === 'mimic'`, one monster, multiplayer only). The Mimic sends `mo: <player id>` in its pose when copying a player, or the existing `dz` prop index; receivers draw a survivor with the copied player's colour, name tag, level, arms and accessories (copying *you* uses your own look). Prop decoys are placed in Mimic rounds too.
+- Grab and the Y ability are off while disguised. Survivors' hands within 0.45 m of a disguised Mimic's body (or REVEAL_RANGE of its prop) send `unmask`: it turns back, 2.5 s stun, 8 s cooldown. Turning back on purpose sends `mimback`, a growl for players within 14 m.

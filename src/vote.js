@@ -22,6 +22,7 @@ export const PHASES = [
       { id: 'infection', label: 'INFECTION', icon: 'infection' },
       { id: 'one', label: 'ONE MONSTER', icon: 'one' },
       { id: 'two', label: 'TWO MONSTERS', icon: 'two' },
+      { id: 'mimic', label: 'MIMIC', icon: 'mimic' },   // build 99: the monster can look like anyone (needs 2+ players)
     ],
   },
   {
