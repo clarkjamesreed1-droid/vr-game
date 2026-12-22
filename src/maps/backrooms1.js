@@ -13,8 +13,10 @@
 // Build 87: the top-right quarter of the maze is now a small Atrium (see
 // withAtrium below): a 3-floor room with balconies, bridges and stairs.
 import { withAtrium } from './atrium.js';
+import { addCreative } from './creative.js';
+// Build 101: addCreative adds windows (inside and out), sofa corners, an arcade corner, pillars, plants and skylights.
 
-export default withAtrium({
+export default addCreative(withAtrium({
   name: 'Backrooms 1',
   cellSize: 1.65,   // 10% bigger than the first version (1.5)
   wallHeight: 3.3,
@@ -56,4 +58,4 @@ export default withAtrium({
 #......#.....#.....#.s..........#
 ########################G########
 `,
-});
+}), { windows: 7, outer: 10, sky: 0, lounges: 3, arcades: 3, pillars: 3, plants: 5, low: 3 });

@@ -48,7 +48,8 @@ export function circusLayout() {
   return g.map((r) => r.join('')).join('\n');
 }
 
-export default {
+import { addCreative } from './creative.js';
+export default addCreative({
   name: 'The Circus',
   style: 'circus',
   origin: { x: 1200, z: -1200 },   // built away from everything else
@@ -58,4 +59,4 @@ export default {
   crateHeight: 0.9,               // pedestals and prop crates
   knife: true,                    // monsters hold a knife (main.js)
   layout: circusLayout(),
-};
+}, { windows: 6, outer: 10, sky: 3, lounges: 3, arcades: 2, pillars: 0, plants: 2, low: 2 });   // build 101: windows, dressing-room sofas, carnival arcade games, skylights

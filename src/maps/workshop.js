@@ -12,7 +12,9 @@
 
 // Build 85: just this one copy, with bigger cells (2.2 m), about the size of
 // the Playplace (it used to be 3 copies joined by expand.js).
-export default {
+import { addCreative } from './creative.js';
+// Build 101: windows out at a snowy night, a cosy sofa corner, pillars, plants, skylights upstairs.
+export default addCreative({
   name: "Santa's Workshop",
   style: 'workshop',
   origin: { x: 400, z: 0 },   // built away from the other maps
@@ -54,4 +56,4 @@ export default {
 #.P.......h.......#
 ###################
 `],
-};
+}, { windows: 4, outer: 12, sky: 3, lounges: 2, arcades: 0, pillars: 2, plants: 3, low: 1 });

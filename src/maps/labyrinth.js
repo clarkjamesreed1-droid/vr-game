@@ -123,7 +123,8 @@ export function labyrinthLayout(seed = 7) {
   return g.map((r) => r.join('')).join('\n');
 }
 
-export default {
+import { addCreative } from './creative.js';
+export default addCreative({
   name: 'The Labyrinth',
   style: 'labyrinth',
   origin: { x: -600, z: 600 },   // built away from everything else
@@ -135,4 +136,4 @@ export default {
   monsterSize: 2,                // the monster is a giant
   monsterLook: 'minotaur',
   layout: labyrinthLayout(),
-};
+}, { windows: 8, outer: 10, sky: 5, lounges: 0, arcades: 0, pillars: 4, plants: 6, low: 3 });   // build 101: windows in the stone, moonlit skylights, pillars, overgrown plants

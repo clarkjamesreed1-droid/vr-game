@@ -268,3 +268,11 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **Locked doors:** the key is somewhere in the room (on a desk or a shelf, glowing).
 - Caught: you see the room you reached, earn a coin for every 5 rooms plus XP, and start again from the lobby. Your best room is on the lobby wall. Checking out pays 60 coins.
 - Friends who come in together get the same inn. Each player has their own monsters for now. The lobby has a portal back to the hub.
+
+### Build 101: More creative maps
+- Every Be the Monster map (Backrooms, Santa's Workshop, the Labyrinth, the Circus, the Playplace) has new spots:
+  - **Windows** between rooms (see who's coming), and **windows in the outer walls** looking out at the night: a town with streetlights, snowy pine hills at the Workshop, a far-off carnival from the Circus, mountains from the Labyrinth. Each window has a deep sill you can lean on. They're glass, so you can't walk through them.
+  - **Hangout corners:** a sofa against the wall with a coffee table, a rug and a glowing floor lamp.
+  - **An arcade corner** (in the Backrooms, the Circus and the Playplace): a row of machines with glowing screens.
+  - **Pillars, big potted plants, low walls** you can see and climb over, and **moonlit skylights** in the roof.
+- Every map is checked so nothing new cuts off a spawn, a scroll or the gate, and every player gets the same map.

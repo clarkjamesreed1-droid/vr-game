@@ -69,7 +69,8 @@ export function playplaceLayout() {
   return [txt(g0), txt(g1)];
 }
 
-export default {
+import { addCreative } from './creative.js';
+export default addCreative({
   name: 'The Playplace',
   style: 'playplace',
   origin: { x: -1200, z: 1200 },   // built away from everything else
@@ -82,4 +83,4 @@ export default {
   flicker: { every: [2.5, 6], len: [0.2, 0.9], dip: 0.35, fogFar: 16 },
   noBlackout: true,
   floors: playplaceLayout(),
-};
+}, { windows: 0, outer: 12, sky: 0, lounges: 2, arcades: 4, pillars: 0, plants: 3, low: 0 });   // build 101: an arcade corner, parents' sofas, windows out at the town
