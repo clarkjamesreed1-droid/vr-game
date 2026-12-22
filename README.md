@@ -259,3 +259,12 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - A new choice in the lobby's GAME MODE vote: **MIMIC** (needs 2 or more players; alone it plays like One Monster).
 - **The Mimic (monster):** press **A/X** to look exactly like one of the survivors (their colour, name tag, level, arms and hats). Press again for the next survivor, then the props. **B/Y** turns you back into your real form. You can only grab in your real form, and turning back makes a sound everyone near you hears. You can pick a disguise while you're waiting to be let out.
 - **Survivors:** there are props scattered around the map, and anyone could be the Mimic. **Touch someone you don't trust:** if it's the Mimic, it turns back, is stunned for 2.5 seconds and can't disguise for 8, and everyone is told to RUN.
+
+### Build 100: NO VACANCY
+- A new choice in the **Escape the Monsters** vote room: **NO VACANCY**, a creepy old inn. Start in the lobby and go through the numbered doors to **ROOM 100**, where you check out. The rooms are made as you go (bedrooms, long corridors, studies full of books, big halls, some with the lights out), so every run is different.
+- **THE HOWL:** when the lights start to flicker and you hear a roar building up, something is coming. **Hide in a wardrobe or under a bed** (get close and press **A/X**, or reach in and pull the trigger; press again to get out). It tears through the rooms with a white grin, and if you're out in the open, it gets you. Deeper in the inn it sometimes comes back the other way.
+- **THE LANDLORD:** doesn't like guests hiding in its furniture. Stay hidden too long and you'll hear knocking. Get out, or it opens the door.
+- Some beds are already taken: something under there shoves you out.
+- **Locked doors:** the key is somewhere in the room (on a desk or a shelf, glowing).
+- Caught: you see the room you reached, earn a coin for every 5 rooms plus XP, and start again from the lobby. Your best room is on the lobby wall. Checking out pays 60 coins.
+- Friends who come in together get the same inn. Each player has their own monsters for now. The lobby has a portal back to the hub.

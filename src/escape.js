@@ -23,6 +23,7 @@ export const ESC_MODES = [
   { id: 'forest', label: 'THE FOREST', icon: 'forest' },
   { id: 'carn', label: 'THE CARNIVAL', icon: 'carnival' },
   { id: 'granny', label: "GRANDMA'S HOUSE", icon: 'granny' },
+  { id: 'nvac', label: 'NO VACANCY', icon: 'nvac' },   // build 100: hide in wardrobes and under beds
 ];
 
 // ---- Pure helpers (unit-tested) ---------------------------------------------------

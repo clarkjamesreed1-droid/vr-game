@@ -187,6 +187,17 @@ const ICONS = {
     g.strokeStyle = '#806090'; g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx - 45, cy + 92); g.moveTo(cx, cy - 10); g.lineTo(cx + 45, cy + 92); g.stroke();
     g.fillStyle = '#e01010'; g.beginPath(); g.arc(cx + 80, cy + 60, 18, 0, Math.PI * 2); g.fill();
   },
+  nvac(g, cx, cy) {
+    // A numbered door, and a wardrobe with eyes peeking out between the slats.
+    g.fillStyle = '#2a1a10'; g.fillRect(cx - 120, cy - 100, 240, 200);
+    g.fillStyle = '#5a3a22'; g.fillRect(cx - 100, cy - 80, 80, 170);
+    g.fillStyle = '#e8c070'; g.fillRect(cx - 82, cy - 70, 44, 20); g.fillStyle = '#2a1a10'; g.font = 'bold 18px serif'; g.textAlign = 'center'; g.fillText('042', cx - 60, cy - 54);
+    g.fillStyle = '#c8a040'; g.beginPath(); g.arc(cx - 32, cy + 10, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#4a2e1a'; g.fillRect(cx + 10, cy - 80, 100, 170);
+    g.fillStyle = '#0a0604'; for (let y = cy - 66; y < cy + 80; y += 12) g.fillRect(cx + 18, y, 84, 4);
+    g.fillStyle = '#ffffff'; for (const ex of [cx + 48, cx + 72]) { g.beginPath(); g.arc(ex, cy - 30, 4, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#ff3020'; g.font = 'bold 22px sans-serif'; g.fillText('NO VACANCY', cx, cy + 108);
+  },
   granny(g, cx, cy) {
     // A dark house with one lit window, and grandma's silhouette in it.
     g.fillStyle = '#0c0a10'; g.fillRect(cx - 115, cy - 95, 230, 190);

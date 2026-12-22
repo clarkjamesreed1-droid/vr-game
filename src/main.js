@@ -46,6 +46,7 @@ import { buildPaintball, Paintball, makeMarkerModel } from './paintball.js';
 import { buildCarnival, Carnival, makeKnife } from './carnival.js';
 import { buildEscapeRoom, buildBoardSpot, EscapeQueue } from './escape.js';
 import { buildGrandmaHouse, GRANDMA_LEVEL } from './grandma.js';
+import { NoVacancy } from './novacancy.js';
 import { buildUpdateBoard } from './updates.js';
 import { buildDevRoom } from './devroom.js';
 import { buildElevator, Elevator, decorateHubDoor } from './elevator.js';
@@ -79,7 +80,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'MIMIC game mode - build 99';
+export const BUILD = 'NO VACANCY: hide from the Howl - build 100';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1034,7 +1035,8 @@ function updateRemote(remote, dt) {
   const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
   const sameForest = gameState !== 'forest' || (remote.sp === forest.place && (forest.place !== 'run' || (forest.rid && remote.rid === forest.rid)));
   const sameHotel = gameState !== 'hotel' || (remote.sp === hotel.place && (hotel.place !== 'run' || (hotel.rid && remote.rid === hotel.rid)));
-  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && gameState !== 'idle' && (!remote.dead || remote.ghost) && !(gameState === 'carn' && carn?.isClown(remote.id)) && !(gameState === 'granny' && granny?.isClown(remote.id));
+  const sameInn = gameState !== 'nvac' || remote.rid === nv?.seed;
+  const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && sameInn && gameState !== 'idle' && (!remote.dead || remote.ghost) && !(gameState === 'carn' && carn?.isClown(remote.id)) && !(gameState === 'granny' && granny?.isClown(remote.id));
   updateRemoteGun(remote, show && remote.gun);
   // MIMIC: a monster copying a player looks exactly like them (colour, name, level, arms, hats).
   const copy = remote.mimicOf && !(remote.disguise >= 0) ? (remote.mimicOf === net.id ? { color: myColor, name: myName, dev: isDev, lvl: progress.level, arms: arms.mine, ac: wearFromList(wearList()) } : remotes.get(remote.mimicOf)) : null;
@@ -1110,7 +1112,7 @@ function sendPose(dt, headWorld, yaw) {
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, lv: progress.level, hl: headLampOn ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
-    rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : undefined,
+    rid: gameState === 'survival' ? survival.rid : gameState === 'forest' ? forest.rid : gameState === 'hotel' ? hotel.rid : gameState === 'nvac' ? nv?.seed : undefined,
     vo: gameState === 'forest' && forest.voice > 0.02 ? +forest.voice.toFixed(2) : undefined,
     rc: radio.on ? radio.ch : undefined, rt: radio.on && radio.tx ? 1 : undefined,
   });
@@ -2022,10 +2024,51 @@ function goGranny() {
   granny.enter();
 }
 function leaveGranny() {
+  leaveNv();
   if (!granny?.active) return;
   granny.leave();
   setPlayerLook('survivor');
   if (grannySaved) { setFog(grannySaved.near, grannySaved.ffar); scene.fog.color.setHex(grannySaved.color); scene.background.copy(scene.fog.color); grannySaved = null; }
+}
+// ---- NO VACANCY (build 100): door to door through a creepy inn, hide from the Howl ----
+const nv = TEST_ROOM ? null : new NoVacancy(scene, {
+  sound, hud, pulseBoth: (s, ms) => pulseBoth(s, ms),
+  teleport: (p) => { frozenAt = null; stunT = 0; loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
+  setSpawn: (p) => loco.spawn.set(p.x, p.y + SPAWN_DROP, p.z),
+  freeze: (p) => { frozenAt = p ? p.clone() : null; stunT = 0; if (p) { loco.rig.copy(p); loco.velocity.set(0, 0, 0); rig.position.copy(loco.rig); } },
+  headHeight: () => headLocal.y,
+  caughtFx: () => { sound.growl(); pulseBoth(1, 600); deathFx.material.color.setHex(0x8a0000); deathFade = 0.9; },
+  earnCoins: (n, why) => earnCoins(n, why),
+  addXp: (n) => { const ups = progress.addXp(n); if (ups.length) levelUp(ups); },
+  goHub: () => goHub(),
+  send: (m) => { if (mpOn()) net.send(m); },
+  myId: () => net.id || 'me',
+});
+net.on('nv', (m) => nv?.onNet(m));
+let nvSaved = null;
+function goNv() {
+  clearAI();
+  vents?.leave(0);
+  if (survival?.active) survival.leave();
+  if (forest?.active) forest.leave();
+  leaveHotel();
+  leaveLab();     // (also leaves every other mode)
+  showSurvivalPlaces(false);
+  gameState = 'nvac';
+  sound.stopSiren();
+  scrolls.clear();
+  useMap(null);
+  showPlace(null);
+  if (!nvSaved) nvSaved = { near: scene.fog.near, ffar: scene.fog.far, color: scene.fog.color.getHex() };
+  setFog(2, 16); scene.fog.color.setHex(0x0a0706); scene.background.copy(scene.fog.color);
+  nv.enter();
+  loco.boxes = nv.colliders();
+}
+function leaveNv() {
+  if (!nv?.active) return;
+  nv.leave();
+  frozenAt = null;
+  if (nvSaved) { setFog(nvSaved.near, nvSaved.ffar); scene.fog.color.setHex(nvSaved.color); scene.background.copy(scene.fog.color); nvSaved = null; }
 }
 // Another player's gun in their right hand (the hotel seeker, or a paintball gun).
 function updateRemoteGun(remote, on) {
@@ -2083,7 +2126,7 @@ const escQ = TEST_ROOM ? null : new EscapeQueue(escRoom, escSpot, {
   pulse: (s, ms) => pulseBoth(s, ms),
   enter: () => goEscRoom(),
   teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, SPAWN_DROP, p.z)); rig.position.copy(loco.rig); },
-  go: (id) => ({ forest: goForest, carn: goCarn, granny: goGranny })[id]?.(),
+  go: (id) => ({ forest: goForest, carn: goCarn, granny: goGranny, nvac: goNv })[id]?.(),
   goHub: () => goHub(),
 });
 net.on('eb', (m) => { if (gameState === 'hub' || gameState === 'evote') escQ?.onMessage(m); });
@@ -3083,7 +3126,7 @@ function frame(time) {
   headLamp.intensity = headLampOn ? 9 : 0;
   const respawnNow = pressed(0, BTN.ax) || pressed(1, BTN.ax);
   // Respawn only in the hub and lobby (not during a round).
-  if (respawnNow && !respawnLatch && radio.held < 0 && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn) && gameState !== 'mine') loco.respawn();
+  if (respawnNow && !respawnLatch && radio.held < 0 && gameState !== 'round' && (gameState !== 'survival' || survival.allowRespawn) && (gameState !== 'forest' || forest.allowRespawn) && (gameState !== 'hotel' || hotel.allowRespawn) && gameState !== 'mine' && gameState !== 'nvac') loco.respawn();
   respawnLatch = respawnNow;
 
   // Hub: walk through a portal to enter that mode's lobby.
@@ -3247,6 +3290,12 @@ function frame(time) {
     const out = (gameState === 'carn' ? carn : granny).update({ dt, t, head: headWorld, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i) } : null)) });
     gore.update(dt);
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
+  }
+  // NO VACANCY.
+  if (gameState === 'nvac' && nv) {
+    loco.boxes = nv.colliders();
+    const out = nv.update({ dt, t, head: headWorld, btnAx: pressed(0, BTN.ax) || pressed(1, BTN.ax), hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)) });
+    if (out) { wristLines = out; wristColor = nv.hidden ? '#e8c070' : '#ff8060'; }
   }
   // Monster vs Monster.
   if (gameState === 'mvm') {
@@ -3512,7 +3561,8 @@ function frame(time) {
   }
   if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)
   if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(1, 10); scene.background.copy(scene.fog.color); }
-  if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }   // a dark old house
+  if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }
+  if (gameState === 'nvac') { scene.fog.color.setHex(0x0a0706); setFog(2, 16); scene.background.copy(scene.fog.color); }   // a dark old house
   if (gameState === 'evote') { scene.fog.color.setHex(0x0a0404); setFog(9, 30); scene.background.copy(scene.fog.color); }   // a purple foggy night
   hub?.tick(t);
   mirrors.render(renderer, scene, camera);
@@ -3558,4 +3608,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

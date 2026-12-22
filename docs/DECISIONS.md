@@ -446,3 +446,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 99
 - MIMIC is a vote mode (`mode.id === 'mimic'`, one monster, multiplayer only). The Mimic sends `mo: <player id>` in its pose when copying a player, or the existing `dz` prop index; receivers draw a survivor with the copied player's colour, name tag, level, arms and accessories (copying *you* uses your own look). Prop decoys are placed in Mimic rounds too.
 - Grab and the Y ability are off while disguised. Survivors' hands within 0.45 m of a disguised Mimic's body (or REVEAL_RANGE of its prop) send `unmask`: it turns back, 2.5 s stun, 8 s cooldown. Turning back on purpose sends `mimback`, a growl for players within 14 m.
+
+## Build 100
+- NO VACANCY (src/novacancy.js) is the 4th Escape-the-Monsters mode (`nvac`). The original idea was "a game like Doors"; it keeps the genre (numbered rooms, hiding from a rushing monster) with its own name, inn, monsters and look.
+- `planRun(seed)`: 101 rooms in a straight line towards -z, each room's entry door lined up with the last exit door. The Howl is planned per room (from room 7, 5-14 rooms apart, doubles after room 60). `furnish(room)`: wardrobes, beds, desks, shelves, kept clear of both doors; a hiding spot is placed first so every room has one; a locked door's key is in the same room. Unit-tested over 400 seeds (39,600 rooms).
+- Only rooms cur-1..cur+3 exist (built and disposed as you go): about 50 colliders, ~240 draw calls at worst. Hiding freezes the rig (inside the wardrobe, or eye height 0.22 m under the bed) and removes that piece's collider so your hands aren't pushed out.
+- Multiplayer: everyone sends their seed on entering; while still in the lobby, the smallest id's seed wins. Remote players are only shown in the same inn (pose `rid` = seed). Monsters are local to each player.
