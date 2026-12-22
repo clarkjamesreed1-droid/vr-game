@@ -228,7 +228,7 @@ function forestFloor() {
 }
 // Build 89: the cave roof over the junkyard, far up in the dark.
 // Build 95: mine rock (orange-brown, cracked) and a wet dirt floor.
-function mineRock() {
+export function mineRock() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   g.fillStyle = '#5c4636'; g.fillRect(0, 0, 256, 256);
@@ -237,7 +237,7 @@ function mineRock() {
   for (let k = 0; k < 18; k++) { let x = Math.random() * 256, y = Math.random() * 256; g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) { x += (Math.random() - 0.5) * 50; y += Math.random() * 30; g.lineTo(x, y); } g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-function mineFloor() {
+export function mineFloor() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   g.fillStyle = '#2e2018'; g.fillRect(0, 0, 256, 256);

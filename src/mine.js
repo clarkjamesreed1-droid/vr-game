@@ -8,16 +8,11 @@
 // Multiplayer: the mine is one place, so everyone down here sees each other
 // (gameState 'mine'). When someone breaks a vein, it breaks for everybody.
 import * as THREE from '../lib/three/three.module.js';
-import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
-import { buildMap } from './map.js';
+import { mergeGeometries, mergeVertices } from '../lib/three/BufferGeometryUtils.js';
+import { buildMap, mineRock, mineFloor } from './map.js';
 import { buildLift, Lift, blobShadow, rng, N4 } from './salvage.js';
 import { progress, levelFromXp } from './progress.js';
 
-export const MINE_CELL = 3.0;
-export const MINE_WALL = 6.0;
-const W = 29, H = 21;                 // cells (87 m x 63 m)
-export const CAMP = { x0: 1, y0: 7, x1: 7, y1: 13 };   // the camp's floor cells
-const EXIT = [0, 10];                 // the elevator's doorway (west wall)
 
 // The mines, deepest last. Only the Starter Mine is built so far.
 export const MINES = [
@@ -70,80 +65,142 @@ export const mineSave = {
   reset() { this.d = { ups: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), mined: Object.fromEntries(Object.keys(ORES).map((k) => [k, 0])) }; this.save(); },
 };
 
-// ---- The layout -------------------------------------------------------------
-// A camp by the elevator, then chambers joined by tunnels. '#' rock, '.' floor.
-export function mineLayout(seed = 7) {
-  const R = rng(seed);
-  const g = Array.from({ length: H }, () => Array(W).fill('#'));
-  const rooms = [{ ...CAMP, cx: 4, cy: 10, camp: true }];
-  const carve = (r) => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) g[y][x] = '.'; };
-  carve(CAMP);
-  g[EXIT[1]][EXIT[0]] = '.';
-  // Chambers: random rooms that don't touch each other (or the camp).
-  for (let tries = 0; tries < 600 && rooms.length < 11; tries++) {
-    const w = 3 + Math.floor(R() * 3), h = 3 + Math.floor(R() * 2);
-    const x0 = 9 + Math.floor(R() * (W - 10 - w)), y0 = 1 + Math.floor(R() * (H - 2 - h));
-    const r = { x0, y0, x1: x0 + w - 1, y1: y0 + h - 1 };
-    if (rooms.some((q) => r.x0 <= q.x1 + 2 && r.x1 >= q.x0 - 2 && r.y0 <= q.y1 + 2 && r.y1 >= q.y0 - 2)) continue;
-    r.cx = Math.floor((r.x0 + r.x1) / 2); r.cy = Math.floor((r.y0 + r.y1) / 2);
-    rooms.push(r); carve(r);
-  }
-  // Tunnels: join each chamber to the nearest one already joined (an L shape),
-  // then a few extra loops so it isn't all dead ends.
-  const tunnel = (a, b) => {
-    let x = a.cx, y = a.cy; const hFirst = R() < 0.5;
-    const stepX = () => { while (x !== b.cx) { x += Math.sign(b.cx - x); g[y][x] = '.'; } };
-    const stepY = () => { while (y !== b.cy) { y += Math.sign(b.cy - y); g[y][x] = '.'; } };
-    if (hFirst) { stepX(); stepY(); } else { stepY(); stepX(); }
-  };
-  const joined = [rooms[0]], rest = rooms.slice(1).sort((a, b) => a.cx - b.cx);
-  // The main tunnel: straight east out of the camp to the first chamber.
-  const first = rest.shift();
-  for (let x = CAMP.x1 + 1; x <= first.cx; x++) g[10][x] = '.';
-  tunnel({ cx: first.cx, cy: 10 }, first);
-  joined.push(first);
-  for (const r of rest) {
-    const near = joined.slice(1).reduce((b, q) => (Math.hypot(q.cx - r.cx, q.cy - r.cy) < Math.hypot(b.cx - r.cx, b.cy - r.cy) ? q : b), joined[1]);   // (not the camp)
-    tunnel(near, r); joined.push(r);
-  }
-  for (let k = 0; k < 3; k++) { const a = joined[1 + Math.floor(R() * (joined.length - 1))], b = joined[1 + Math.floor(R() * (joined.length - 1))]; if (a !== b) tunnel(a, b); }
-  // Keep the camp's walls whole except the main tunnel and the elevator.
-  for (let y = CAMP.y0 - 1; y <= CAMP.y1 + 1; y++) for (let x = CAMP.x0 - 1; x <= CAMP.x1 + 1; x++) {
-    const edge = x === CAMP.x0 - 1 || x === CAMP.x1 + 1 || y === CAMP.y0 - 1 || y === CAMP.y1 + 1;
-    if (edge && !(x === CAMP.x1 + 1 && y === 10) && !(x === EXIT[0] && y === EXIT[1])) g[y][x] = '#';
-  }
-  // Ore veins: on the rock next to floor cells outside the camp, spread out.
-  const spots = [];
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-    if (g[y][x] !== '.' || (x <= CAMP.x1 + 1 && y >= CAMP.y0 - 1 && y <= CAMP.y1 + 1)) continue;
-    for (const [dx, dy] of N4) if (g[y + dy][x + dx] === '#') spots.push({ x, y, dir: [dx, dy] });
-  }
-  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
-  const veins = [], used = new Set();
-  for (const s of spots) {
-    if (veins.length >= 80) break;
-    const k = `${s.x},${s.y},${s.dir}`;
-    if (used.has(k) || veins.some((v) => v.dir[0] === s.dir[0] && v.dir[1] === s.dir[1] && Math.abs(v.x - s.x) + Math.abs(v.y - s.y) < 2)) continue;
-    used.add(k);
-    const d = Math.hypot(s.x - 4, s.y - 10), r = R();
-    // Copper near the camp, iron further in, crystals deep.
-    const type = d < 12 ? (r < 0.75 ? 'copper' : 'iron') : d < 19 ? (r < 0.35 ? 'copper' : r < 0.85 ? 'iron' : 'crystal') : (r < 0.15 ? 'copper' : r < 0.6 ? 'iron' : 'crystal');
-    veins.push({ ...s, type, h: 0.7 + R() * 1.1, along: (R() - 0.5) * 1.4 });
-  }
-  return { rows: g.map((r) => r.join('')), rooms, veins };
-}
+// ---- The cave (build 98) ---------------------------------------------------
+// The Starter Mine is a real cave now: a 1 m grid of open/solid cells carved
+// into winding tunnels and big round chambers, five times the size it was.
+// The camp (by the elevator) and the tunnel out of it were dug by miners:
+// straight walls, flat ceilings and timber. The rest is natural.
+export const FW = 196, FH = 142;            // cells (1 m): 196 m x 142 m
+export const MINE_ORIGIN = { x: 3600, z: 3600 };
+export const OX = MINE_ORIGIN.x - FW / 2, OZ = MINE_ORIGIN.z - FH / 2;   // world x/z of cell (0, 0)'s corner
+export const CAMP = { i0: 4, j0: 56, i1: 24, j1: 76 };   // camp cells (21 m x 21 m)
+export const DOOR = { i0: 0, i1: 3, j0: 65, j1: 66 };     // the doorway to the elevator (2 m wide)
+export const DUG = { i0: 25, i1: 52, j0: 64, j1: 68 };    // the timbered tunnel out of the camp
+export const REG = { natural: 0, camp: 1, dug: 2 };
 
-export function mineDef(seed = 7) {
-  const L = mineLayout(seed);
-  return {
-    name: 'The Starter Mine', style: 'mine',
-    origin: { x: 3600, z: 3600 },
-    cellSize: MINE_CELL, wallHeight: MINE_WALL, ledgeHeight: 1.2, crateHeight: 0.9,
-    fog: [3, 22],   // build 96: darker
-    flicker: { every: [1e9, 1e9], len: [0, 0], dip: 1 },
-    layout: L.rows.join('\n'),
-    mine: L,
+// Value noise (smooth, repeatable).
+function hash3(x, y, z) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+export function noise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+  const s = (t) => t * t * (3 - 2 * t), u = s(xf), v = s(yf), w = s(zf);
+  const l = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => hash3(xi + dx, yi + dy, zi + dz);
+  return l(l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v), l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+const noise2 = (x, z) => noise3(x, 7.3, z);
+
+export function caveField(seed = 7) {
+  const R = rng(seed), N = FW * FH;
+  const open = new Uint8Array(N), region = new Uint8Array(N);
+  const id = (i, j) => j * FW + i, inb = (i, j) => i >= 1 && j >= 1 && i < FW - 1 && j < FH - 1;
+  const stamp = (cx, cz, r) => {
+    for (let j = Math.floor(cz - r - 1); j <= cz + r + 1; j++) for (let i = Math.floor(cx - r - 1); i <= cx + r + 1; i++) {
+      if (inb(i, j) && region[id(i, j)] === REG.natural && (i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2 < r * r) open[id(i, j)] = 1;
+    }
   };
+  const rect = (a, v, o, pad = 0) => { for (let j = a.j0 - pad; j <= a.j1 + pad; j++) for (let i = a.i0 - pad; i <= a.i1 + pad; i++) if (i >= 0 && j >= 0 && i < FW && j < FH) { if (v != null) region[id(i, j)] = v; if (o && !pad) open[id(i, j)] = 1; } };
+  // Dug parts first (their region keeps the natural carving out).
+  rect(DUG, REG.dug, false, 1); rect(DOOR, REG.dug, false, 1); rect(CAMP, REG.camp, false, 1);
+  rect(CAMP, null, true); rect(DOOR, null, true); rect(DUG, null, true);
+  // Chambers: the first one where the dug tunnel comes out.
+  const chambers = [{ x: 63, z: 66.5, r: 11 }];
+  for (let tries = 0; tries < 3000 && chambers.length < 21; tries++) {
+    const r = 7 + R() * 10, x = 55 + R() * (FW - 66), z = 9 + R() * (FH - 18);
+    if (chambers.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r + 6)) continue;
+    chambers.push({ x, z, r });
+  }
+  for (const c of chambers) {
+    const k = R() * 100;
+    for (let j = Math.floor(c.z - c.r * 1.5); j <= c.z + c.r * 1.5; j++) for (let i = Math.floor(c.x - c.r * 1.5); i <= c.x + c.r * 1.5; i++) {
+      if (!inb(i, j) || region[id(i, j)] !== REG.natural) continue;
+      const d = Math.hypot(i + 0.5 - c.x, j + 0.5 - c.z), a = Math.atan2(j - c.z, i - c.x);
+      if (d < c.r * (0.72 + 0.55 * noise2(Math.cos(a) * 1.6 + k, Math.sin(a) * 1.6 + k))) open[id(i, j)] = 1;
+    }
+  }
+  // Tunnels: a tree joining every chamber (nearest first), plus a few loops.
+  const tunnel = (a, b) => {
+    const L = Math.hypot(b.x - a.x, b.z - a.z), nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L;
+    const amp = 2 + R() * 6, ph = R() * 6, waves = 1 + Math.floor(R() * 2), k = R() * 100;
+    for (let s = 0; s <= L; s += 0.7) {
+      const t = s / L, off = Math.sin(t * Math.PI * waves + ph) * amp * Math.sin(t * Math.PI);
+      stamp(a.x + (b.x - a.x) * t + nx * off, a.z + (b.z - a.z) * t + nz * off, 1.9 + noise2(s * 0.15 + k, k) * 1.8);
+    }
+  };
+  const inTree = [chambers[0]], out = chambers.slice(1), links = [];
+  while (out.length) {
+    let best = null;
+    for (const a of inTree) for (const b of out) { const d = Math.hypot(a.x - b.x, a.z - b.z); if (!best || d < best.d) best = { a, b, d }; }
+    links.push([best.a, best.b]); inTree.push(best.b); out.splice(out.indexOf(best.b), 1);
+  }
+  for (let k = 0; k < 5; k++) { const a = chambers[1 + Math.floor(R() * (chambers.length - 1))], b = chambers[1 + Math.floor(R() * (chambers.length - 1))]; if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 70) links.push([a, b]); }
+  for (const [a, b] of links) tunnel(a, b);
+  // The minecart line: from the end of the dug tunnel, through chambers, to the far station.
+  const far = [...chambers].sort((a, b) => b.x - a.x)[0];
+  const route = [chambers[0]];
+  { let cur = chambers[0]; const seen = new Set([cur]);
+    while (cur !== far) {   // walk the tree towards the far chamber
+      const nb = links.filter(([a, b]) => a === cur || b === cur).map(([a, b]) => (a === cur ? b : a)).filter((c) => !seen.has(c));
+      if (!nb.length) break;
+      cur = nb.reduce((p, c) => (Math.hypot(c.x - far.x, c.z - far.z) < Math.hypot(p.x - far.x, p.z - far.z) ? c : p)); seen.add(cur); route.push(cur);
+    } }
+  const railPts = [{ x: CAMP.i1 - 3 + 0.5, z: 66.5 }, { x: DUG.i1 + 0.5, z: 66.5 }, ...route.map((c) => ({ x: c.x, z: c.z }))];
+  // Smooth it (Catmull-Rom) and carve a clear path along it.
+  const rail = [];
+  for (let k = 0; k < railPts.length - 1; k++) {
+    const p0 = railPts[Math.max(0, k - 1)], p1 = railPts[k], p2 = railPts[k + 1], p3 = railPts[Math.min(railPts.length - 1, k + 2)];
+    const n = Math.max(2, Math.ceil(Math.hypot(p2.x - p1.x, p2.z - p1.z) / 0.5));
+    for (let s = 0; s < n; s++) {
+      const t = s / n, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      rail.push({ x: f(p0.x, p1.x, p2.x, p3.x), z: f(p0.z, p1.z, p2.z, p3.z) });
+    }
+  }
+  rail.push(railPts[railPts.length - 1]);
+  for (const p of rail) stamp(p.x, p.z, 2.4);
+  // Smooth the natural walls (cellular automaton), then keep only what you can reach.
+  for (let pass = 0; pass < 2; pass++) {
+    const nx = open.slice();
+    for (let j = 1; j < FH - 1; j++) for (let i = 1; i < FW - 1; i++) {
+      if (region[id(i, j)] !== REG.natural) continue;
+      let n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if ((di || dj) && open[id(i + di, j + dj)]) n++;
+      if (open[id(i, j)] && n < 3) nx[id(i, j)] = 0; else if (!open[id(i, j)] && n >= 5) nx[id(i, j)] = 1;
+    }
+    open.set(nx);
+  }
+  for (const p of rail) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i = Math.floor(p.x) + di, j = Math.floor(p.z) + dj; if (inb(i, j)) open[id(i, j)] = 1; }
+  const pathDist = new Float32Array(N).fill(-1);   // walking distance from the camp
+  { const q = [id(CAMP.i0 + 10, 66)]; pathDist[q[0]] = 0;
+    for (let h = 0; h < q.length; h++) { const c = q[h], i = c % FW, j = (c - i) / FW;
+      for (const [di, dj] of N4) { const n = id(i + di, j + dj); if (i + di >= 0 && j + dj >= 0 && i + di < FW && j + dj < FH && open[n] && pathDist[n] < 0) { pathDist[n] = pathDist[c] + 1; q.push(n); } } } }
+  for (let k = 0; k < N; k++) if (open[k] && pathDist[k] < 0) open[k] = 0;
+  // Signed distance to the rock (+ in the open, - in the rock), in metres (chamfer).
+  const sd = new Float32Array(N);
+  for (const inside of [1, 0]) {
+    const d = new Float32Array(N).fill(1e9);
+    for (let k = 0; k < N; k++) if ((open[k] === 1) !== (inside === 1)) d[k] = 0;
+    const relax = (i, j, di, dj, w) => { const a = id(i, j), i2 = i + di, j2 = j + dj; if (i2 < 0 || j2 < 0 || i2 >= FW || j2 >= FH) return; const b = id(i2, j2); if (d[b] + w < d[a]) d[a] = d[b] + w; };
+    for (let j = 0; j < FH; j++) for (let i = 0; i < FW; i++) { relax(i, j, -1, 0, 1); relax(i, j, 0, -1, 1); relax(i, j, -1, -1, 1.414); relax(i, j, 1, -1, 1.414); }
+    for (let j = FH - 1; j >= 0; j--) for (let i = FW - 1; i >= 0; i--) { relax(i, j, 1, 0, 1); relax(i, j, 0, 1, 1); relax(i, j, 1, 1, 1.414); relax(i, j, -1, 1, 1.414); }
+    for (let k = 0; k < N; k++) if ((open[k] === 1) === (inside === 1)) sd[k] = inside ? d[k] - 0.5 : -(d[k] - 0.5);
+  }
+  // Ore veins: on the natural rock, spread out; better ore the further in.
+  const spots = [];
+  for (let j = 1; j < FH - 1; j++) for (let i = 1; i < FW - 1; i++) {
+    const k = id(i, j);
+    if (!open[k] || region[k] !== REG.natural) continue;
+    for (const [di, dj] of N4) if (!open[id(i + di, j + dj)]) spots.push({ i, j, dir: [di, dj] });
+  }
+  for (let k = spots.length - 1; k > 0; k--) { const m = Math.floor(R() * (k + 1)); [spots[k], spots[m]] = [spots[m], spots[k]]; }
+  const veins = [];
+  for (const s of spots) {
+    if (veins.length >= 230) break;
+    if (veins.some((v) => Math.abs(v.i - s.i) + Math.abs(v.j - s.j) < 5)) continue;
+    if (rail.some((p) => Math.hypot(p.x - s.i - 0.5, p.z - s.j - 0.5) < 2.2)) continue;   // not over the rails
+    const d = pathDist[id(s.i, s.j)], r = R();
+    const type = d < 60 ? (r < 0.8 ? 'copper' : 'iron') : d < 120 ? (r < 0.3 ? 'copper' : r < 0.85 ? 'iron' : 'crystal') : (r < 0.1 ? 'copper' : r < 0.55 ? 'iron' : 'crystal');
+    veins.push({ ...s, type, h: 0.6 + R() * 1.2, d });
+  }
+  return { open, region, sd, pathDist, chambers, rail, veins, id };
 }
 
 // ---- Shared pieces -------------------------------------------------------------
@@ -225,153 +282,218 @@ export function makePickaxe(tier) {
 }
 
 // ---- Building it -----------------------------------------------------------------
+const WALL_ROWS = 5;
+// Wall height where the rock meets the ceiling, and the ceiling's height.
+function regionAt(F, x, z) { const i = Math.min(FW - 1, Math.max(0, Math.floor(x - OX))), j = Math.min(FH - 1, Math.max(0, Math.floor(z - OZ))); return F.region[F.id(i, j)]; }
+const wallTop = (F, x, z) => { const r = regionAt(F, x, z); return r === REG.camp ? 6 : r === REG.dug ? 4.2 : 2.4 + noise3(x * 0.13, 3.1, z * 0.13) * 1.4; };
+// Bumps in the rock (the same for the same spot, so walls and ceiling meet).
+function bump(F, v) {
+  const r = regionAt(F, v.x, v.z), A = r === REG.natural ? 0.32 : 0.05;
+  const s = 0.35;
+  v.x += (noise3(v.x * s, v.y * s, v.z * s) - 0.5) * 2 * A;
+  v.z += (noise3(v.x * s + 41, v.y * s, v.z * s) - 0.5) * 2 * A;
+  if (v.y > 0.01) v.y += (noise3(v.x * s, v.y * s + 17, v.z * s) - 0.5) * 2 * A * 1.6;
+  return v;
+}
+
 export function buildMine(scene, lighting) {
-  const def = mineDef(), L = def.mine;
-  const map = buildMap(scene, def, lighting);
-  const root = map.root;
-  root.visible = false;
-  const cs = MINE_CELL, rows = L.rows;
-  const ox = def.origin.x - (W * cs) / 2, oz = def.origin.z - (H * cs) / 2;
-  const C = (x, y) => new THREE.Vector3(ox + (x + 0.5) * cs, 0, oz + (y + 0.5) * cs);
-  const open = (x, y) => rows[y]?.[x] === '.';
-  const R = rng(95), M = new Merger();
-  const extra = [];   // more colliders
-  const box = (x0, y0, z0, x1, y1, z1) => extra.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+  const F = caveField();
+  // (A tiny grid map only for the lights and fog of the 'mine' style.)
+  const tiny = buildMap(scene, { name: 'mine-lights', style: 'mine', origin: { x: OX - 400, z: OZ }, cellSize: 1, wallHeight: 1, ledgeHeight: 0.5, crateHeight: 0.5, flicker: { every: [1e9, 1e9], len: [0, 0], dip: 1 }, layout: '###\n#.#\n###' }, lighting);
+  tiny.root.visible = false;
+  const def = { name: 'The Starter Mine', fog: [3, 22] };
+  const root = new THREE.Group(); root.visible = false; scene.add(root);
+  const isOpen = (i, j) => (i >= 0 && j >= 0 && i < FW && j < FH ? F.open[F.id(i, j)] === 1 : i < 0 && j >= DOOR.j0 && j <= DOOR.j1 && i >= -2);
+  const sdAt = (i, j) => (i >= 0 && j >= 0 && i < FW && j < FH ? F.sd[F.id(i, j)] : isOpen(i, j) ? 0.5 : -1);
+  const ceilAt = (i, j) => {   // ceiling height over a cell centre
+    const x = OX + i + 0.5, z = OZ + j + 0.5, r = regionAt(F, x, z);
+    if (r !== REG.natural) return wallTop(F, x, z);
+    return wallTop(F, x, z) + Math.min(Math.max(0, sdAt(i, j)), 12) * 0.95 + noise3(x * 0.2, 9, z * 0.2) * 0.8;
+  };
+  // ---- Rock: walls and ceiling, by marching squares over the cell centres ----
+  const chunks = {};
+  const chunk = (x, z) => (chunks[`${Math.floor((x - OX) / 24)},${Math.floor((z - OZ) / 24)}`] ||= { pos: [], col: [] });
+  const V = (x, y, z) => bump(F, new THREE.Vector3(x, y, z));
+  const tri = (c, a, b, d, shadeA = 1, shadeB = 1, shadeD = 1) => {
+    c.pos.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z);
+    for (const sh of [shadeA, shadeB, shadeD]) c.col.push(sh, sh, sh);
+  };
+  const tint = (x, z) => 0.75 + noise3(x * 0.07, 5, z * 0.07) * 0.5;
+  for (let j = -1; j < FH; j++) for (let i = -2; i < FW; i++) {
+    const cs = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+    const v = cs.map(([a, b]) => sdAt(a, b));
+    if (v.every((q) => q <= 0)) continue;
+    const P = cs.map(([a, b]) => ({ x: OX + a + 0.5, z: OZ + b + 0.5 }));
+    const poly = [], cross = [];
+    for (let k = 0; k < 4; k++) {
+      const k2 = (k + 1) % 4;
+      if (v[k] > 0) poly.push({ x: P[k].x, z: P[k].z, y: ceilAt(...cs[k]) });
+      if ((v[k] > 0) !== (v[k2] > 0)) {
+        const t = v[k] / (v[k] - v[k2]), x = P[k].x + (P[k2].x - P[k].x) * t, z = P[k].z + (P[k2].z - P[k].z) * t;
+        const p = { x, z, y: wallTop(F, x, z) }; poly.push(p); cross.push(p);
+      }
+    }
+    const cx = (P[0].x + P[2].x) / 2, cz = (P[0].z + P[2].z) / 2;
+    const ch = chunk(cx, cz);
+    // Ceiling (skip over the elevator's shaft).
+    if (!(i < 0)) {
+      const vs = poly.map((p) => V(p.x, p.y, p.z));
+      for (let k = 1; k < vs.length - 1; k++) {
+        let a = vs[0], b = vs[k], d = vs[k + 1];
+        const nY = (b.x - a.x) * (d.z - a.z) - (b.z - a.z) * (d.x - a.x);   // facing down?
+        if (nY < 0) [b, d] = [d, b];
+        const s = 0.55 * tint(cx, cz);
+        tri(ch, a, b, d, s, s, s);
+      }
+    }
+    // Walls.
+    const pairs = cross.length === 2 ? [[0, 1]] : cross.length === 4 ? (v[0] > 0 ? [[0, 1], [2, 3]] : [[1, 2], [3, 0]]) : [];
+    // Which way is open: towards the open corners.
+    const inside = cs.map((c, k) => (v[k] > 0 ? P[k] : null)).filter(Boolean);
+    const ix = inside.reduce((s, p) => s + p.x, 0) / inside.length, iz = inside.reduce((s, p) => s + p.z, 0) / inside.length;
+    for (const [m, n] of pairs) {
+      let p = cross[m], q = cross[n];
+      const ax = q.x - p.x, az = q.z - p.z, mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+      if (-az * (ix - mx) + ax * (iz - mz) < 0) [p, q] = [q, p];
+      for (let r = 0; r < WALL_ROWS; r++) {
+        const y0p = p.y * r / WALL_ROWS, y1p = p.y * (r + 1) / WALL_ROWS, y0q = q.y * r / WALL_ROWS, y1q = q.y * (r + 1) / WALL_ROWS;
+        const a = V(p.x, y0p, p.z), b = V(q.x, y0q, q.z), c = V(q.x, y1q, q.z), d = V(p.x, y1p, p.z);
+        const t = tint(mx, mz), s0 = t * (0.45 + 0.55 * Math.min(1, r / 1.5)), s1 = t * (0.45 + 0.55 * Math.min(1, (r + 1) / 1.5));
+        tri(ch, a, b, c, s0, s0, s1); tri(ch, a, c, d, s0, s1, s1);
+      }
+    }
+  }
+  const rockTex = mineRock(); rockTex.repeat.set(1, 1);
+  const rockMat = new THREE.MeshLambertMaterial({ map: rockTex, vertexColors: true });
+  for (const c of Object.values(chunks)) {
+    if (!c.pos.length) continue;
+    let g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3));
+    g = mergeVertices(g, 0.02);
+    g.computeVertexNormals();
+    // Texture by world position (no stretching): walls by x+z and height, ceiling by x/z.
+    const pa = g.attributes.position, nm = g.attributes.normal, uv = new Float32Array(pa.count * 2);
+    for (let k = 0; k < pa.count; k++) { const up = Math.abs(nm.getY(k)) > 0.6; uv[k * 2] = (up ? pa.getX(k) : pa.getX(k) + pa.getZ(k)) * 0.3; uv[k * 2 + 1] = (up ? pa.getZ(k) : pa.getY(k)) * 0.3; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    root.add(new THREE.Mesh(g, rockMat));
+  }
+  // The floor.
+  const floorTex = mineFloor(); floorTex.repeat.set(FW / 3, FH / 3);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(FW + 4, FH), new THREE.MeshLambertMaterial({ map: floorTex }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(OX + FW / 2 - 2, 0, OZ + FH / 2); root.add(floor);
+
+  // ---- Collisions: rock next to open cells (tall boxes), the ceiling, the floor ----
+  const boxes = [];
+  const B = (x0, y0, z0, x1, y1, z1) => { const b = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) }; boxes.push(b); return b; };
+  for (let j = 0; j < FH; j++) {
+    let run = -1;
+    for (let i = 0; i <= FW; i++) {
+      let edge = false;
+      if (i < FW && !isOpen(i, j)) for (let dj = -1; dj <= 1 && !edge; dj++) for (let di = -1; di <= 1; di++) if (isOpen(i + di, j + dj)) { edge = true; break; }
+      if (edge && run < 0) run = i;
+      if (!edge && run >= 0) { B(OX + run, -1, OZ + j, OX + i, 40, OZ + j + 1); run = -1; }
+    }
+  }
+  for (let j = 0; j < FH; j++) {
+    let run = -1, h0 = 0;
+    for (let i = 0; i <= FW; i++) {
+      const h = i < FW && isOpen(i, j) ? Math.floor((ceilAt(i, j) - 0.3) * 2) / 2 : null;
+      if (run >= 0 && h !== h0) { B(OX + run, h0, OZ + j, OX + i, 40, OZ + j + 1); run = -1; }
+      if (h != null && run < 0) { run = i; h0 = h; }
+    }
+  }
+  B(OX - 3, -1, OZ, OX + FW, 0, OZ + FH);   // the floor
+  const extra = [];   // furniture etc.
+  const box = (x0, y0, z0, x1, y1, z1) => { const b = { min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) }; extra.push(b); return b; };
+
+  // ---- Natural decoration: stalactites, stalagmites, boulders, rubble, crystals ----
+  const R = rng(98), M = new Merger();
   const mat4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   const put = (kind, geo, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { M.add(kind, geo, mat4.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), sc.set(sx, sy, sz)), color); };
   const ROCK = [0x6a4a34, 0x5a3e2a, 0x7a5a40, 0x4a3424, 0x86664a];
-  const lumps = [0.5, 0.7, 0.95].map((r) => lumpGeo(R, r));
-
-  // Rocky walls: lumps of rock all along every wall face (so it doesn't look
-  // like boxes). They stick out a little, and you bump into the wall behind.
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!open(x, y)) continue;
-    const c = C(x, y);
-    for (const [dx, dy] of N4) {
-      if (open(x + dx, y + dy) || (x + dx === -1)) continue;
-      const fx = c.x + dx * cs / 2, fz = c.z + dy * cs / 2;
-      for (let k = 0; k < 4; k++) {
-        const along = (R() - 0.5) * cs, hy = R() * MINE_WALL, gi = Math.floor(R() * 3), s = 0.8 + R() * 0.6;
-        put('rock', lumps[gi], ROCK[Math.floor(R() * ROCK.length)], fx + (dy ? along : 0) + dx * 0.55, hy, fz + (dx ? along : 0) + dy * 0.55, R() * 3, R() * 3, 0, s, s * 1.3, s * 0.5);   // (sticks out 0.3 m at most)
-      }
-      // A big one at the bottom (makes the floor meet the wall).
-      put('rock', lumps[2], ROCK[Math.floor(R() * ROCK.length)], fx + (dy ? (R() - 0.5) * cs : 0) + dx * 0.55, 0.1, fz + (dx ? (R() - 0.5) * cs : 0) + dy * 0.55, R(), R() * 3, 0, 1, 0.55, 0.7);
+  const rc = () => ROCK[Math.floor(R() * ROCK.length)];
+  const lumps = [0.5, 0.8, 1.2].map((r) => lumpGeo(R, r));
+  const cone = new THREE.ConeGeometry(1, 1, 7);
+  const nearRail = (x, z, r) => F.rail.some((pt) => Math.hypot(OX + pt.x - x, OZ + pt.z - z) < r);
+  const shardGeo = new THREE.ConeGeometry(0.06, 0.4, 5);
+  const dustGlow = new THREE.MeshLambertMaterial({ color: 0x3a90ff, emissive: 0x1050ff, emissiveIntensity: 0.8, flatShading: true });
+  const shards = [];
+  for (let j = 1; j < FH - 1; j++) for (let i = 1; i < FW - 1; i++) {
+    const k = F.id(i, j);
+    if (!F.open[k] || F.region[k] !== REG.natural) continue;
+    const x = OX + i + 0.5, z = OZ + j + 0.5, d = F.sd[k], H = ceilAt(i, j);
+    // Stalactites hang from the ceiling (high enough not to hit your head).
+    if (R() < 0.05 && H > 3.5) { const len = Math.min(H - 2.6, 0.5 + R() * 2.5), r = 0.1 + R() * 0.25; put('rock', cone, rc(), x + R() - 0.5, H - len / 2 + 0.2, z + R() - 0.5, Math.PI, R() * 3, 0, r, len, r); }
+    // Stalagmites and boulders out in the chambers (solid).
+    if (d > 3 && R() < 0.012 && !nearRail(x, z, 3)) {
+      if (R() < 0.6) { const h = 0.6 + R() * 2.2, r = 0.2 + R() * 0.35; put('rock', cone, rc(), x, h / 2, z, 0, R() * 3, 0, r, h, r); box(x - r * 0.7, 0, z - r * 0.7, x + r * 0.7, h, z + r * 0.7); }
+      else { const s = 0.6 + R() * 0.9; put('rock', lumps[2], rc(), x, s * 0.45, z, R(), R() * 3, 0, s, s * 0.75, s); box(x - s * 0.9, 0, z - s * 0.9, x + s * 0.9, s * 1.2, z + s * 0.9); }
     }
-    // Stalactites, and rubble on the floor.
-    if (R() < 0.35) { const cone = new THREE.ConeGeometry(0.15 + R() * 0.2, 0.6 + R() * 1.2, 6); put('rock', cone, ROCK[3], c.x + (R() - 0.5) * 2, MINE_WALL - 0.4, c.z + (R() - 0.5) * 2, Math.PI, 0, 0); }
-    if (R() < 0.6) for (let k = 0; k < 3; k++) put('rock', lumps[0], ROCK[Math.floor(R() * ROCK.length)], c.x + (R() - 0.5) * 2.6, 0, c.z + (R() - 0.5) * 2.6, R() * 3, R() * 3, 0, 0.12 + R() * 0.15, 0.1, 0.12 + R() * 0.15);
+    // Rubble along the bottom of the walls.
+    if (d < 1.2 && R() < 0.35) put('rock', lumps[0], rc(), x + (R() - 0.5) * 0.8, 0.05, z + (R() - 0.5) * 0.8, R() * 3, R() * 3, 0, 0.2 + R() * 0.35, 0.18 + R() * 0.2, 0.2 + R() * 0.35);
+    // Tiny glowing crystals deep in the cave (just pretty: you can't mine these).
+    if (d < 1.2 && F.pathDist[k] > 90 && R() < 0.06) shards.push([x, z]);
   }
-
-  // Timber supports in the tunnels (posts against the rock and a beam across),
-  // with a lamp hanging from every other one.
-  const lamps = [];
-  const beamGeo = new THREE.BoxGeometry(1, 1, 1);
-  let nth = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!open(x, y) || (x >= CAMP.x0 && x <= CAMP.x1 && y >= CAMP.y0 && y <= CAMP.y1)) continue;
-    const ew = open(x - 1, y) && open(x + 1, y) && !open(x, y - 1) && !open(x, y + 1);
-    const ns = open(x, y - 1) && open(x, y + 1) && !open(x - 1, y) && !open(x + 1, y);
-    if (!ew && !ns || (x + y) % 2) continue;
-    const c = C(x, y), wood = 0x6a4a2a;
-    for (const s of [-1, 1]) {
-      const px = c.x + (ns ? s * (cs / 2 - 0.14) : 0), pz = c.z + (ew ? s * (cs / 2 - 0.14) : 0);
-      put('wood', beamGeo, wood, px, 2.3, pz, 0, 0, 0, 0.24, 4.6, 0.24);
-      box(px - 0.12, 0, pz - 0.12, px + 0.12, 4.6, pz + 0.12);
-    }
-    put('wood', beamGeo, 0x5a3e22, c.x, 4.6, c.z, 0, 0, 0, ns ? cs : 0.26, 0.28, ew ? cs : 0.26);
-    if (nth++ % 2 === 0) lamps.push(new THREE.Vector3(c.x, 4.05, c.z));
-  }
-
-  // Rails: from the elevator, through the camp and along the main tunnel.
-  const railGeo = new THREE.BoxGeometry(1, 1, 1);
-  const railCells = [];
-  for (let x = 0; x <= W - 1 && open(x, 10); x++) railCells.push([x, 10]);
-  for (const [x, y] of railCells) {
-    const c = C(x, y);
-    for (const s of [-0.42, 0.42]) put('iron', railGeo, 0x6a4a3a, c.x, 0.06, c.z + s, 0, 0, 0, cs, 0.06, 0.06);
-    for (let k = 0; k < 4; k++) put('wood', railGeo, 0x3a281a, c.x - cs / 2 + (k + 0.5) * cs / 4, 0.025, c.z, 0, 0, 0, 0.18, 0.05, 1.2);
-  }
-  // A minecart on the rails at the edge of the camp.
-  {
-    const c = C(CAMP.x1, 10), g = new THREE.Group();
-    const cart = new THREE.MeshLambertMaterial({ color: 0x5a3020, flatShading: true });
-    for (const [w, h, d, x, y, z] of [[1.3, 0.08, 0.9, 0, 0.35, 0], [1.3, 0.6, 0.06, 0, 0.65, 0.42], [1.3, 0.6, 0.06, 0, 0.65, -0.42], [0.06, 0.6, 0.9, 0.62, 0.65, 0], [0.06, 0.6, 0.9, -0.62, 0.65, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cart); m.position.set(x, y, z); g.add(m); }
-    for (const [x, z] of [[-0.45, -0.42], [0.45, -0.42], [-0.45, 0.42], [0.45, 0.42]]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12), new THREE.MeshLambertMaterial({ color: 0x2a2a2a })); wh.rotation.x = Math.PI / 2; wh.position.set(x, 0.18, z); g.add(wh); }
-    for (let k = 0; k < 6; k++) { const o = oreChunk(k % 2 ? 'iron' : 'copper', 40 + k); o.scale.setScalar(1.4); o.position.set(-0.4 + (k % 3) * 0.4, 0.42, k < 3 ? -0.18 : 0.18); g.add(o); }
-    g.position.set(c.x, 0, c.z); root.add(g);
-    box(c.x - 0.68, 0, c.z - 0.48, c.x + 0.68, 0.95, c.z + 0.48);
-  }
-  // Barrels and crates here and there (in the camp and in chamber corners).
-  const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.9, 12);
-  const crateGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
-  const clutter = (x, z) => {
-    if (R() < 0.5) { put('wood', barrelGeo, R() < 0.5 ? 0x6a3a1a : 0x4a3a2a, x, 0.45, z); box(x - 0.32, 0, z - 0.32, x + 0.32, 0.9, z + 0.32); }
-    else { const ry = R(); put('wood', crateGeo, 0x8a6038, x, 0.4, z, 0, ry, 0); box(x - 0.5, 0, z - 0.5, x + 0.5, 0.8, z + 0.5); }
-  };
-  for (const r of L.rooms.slice(1)) if (R() < 0.6) { const c = C(r.x0, r.y0); clutter(c.x - 0.6, c.z - 0.6); }
-
-  // Puddles (shiny, they catch the lamplight).
+  for (const [x, z] of shards) for (let n = 0; n < 4; n++) { const m = new THREE.Mesh(shardGeo, dustGlow); m.position.set(x + (R() - 0.5) * 0.5, 0.15, z + (R() - 0.5) * 0.5); m.rotation.set((R() - 0.5) * 0.9, R() * 3, (R() - 0.5) * 0.9); m.scale.setScalar(0.6 + R()); m.matrixAutoUpdate = false; m.updateMatrix(); M.add('glow', shardGeo, m.matrix, 0xffffff); }
+  // Puddles.
   const puddleMat = new THREE.MeshPhongMaterial({ color: 0x140c08, specular: 0xa07050, shininess: 90, transparent: true, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -1 });
-  for (let k = 0; k < 40; k++) {
-    const x = Math.floor(R() * W), y = Math.floor(R() * H);
-    if (!open(x, y)) continue;
-    const c = C(x, y), pd = new THREE.Mesh(new THREE.CircleGeometry(0.4 + R() * 0.7, 14), puddleMat);
-    pd.rotation.x = -Math.PI / 2; pd.scale.set(1, 0.5 + R() * 0.8, 1); pd.position.set(c.x + (R() - 0.5) * 1.5, 0.008, c.z + (R() - 0.5) * 1.5); root.add(pd);
+  for (let k = 0; k < 90; k++) {
+    const i = Math.floor(R() * FW), j = Math.floor(R() * FH);
+    if (!isOpen(i, j) || F.sd[F.id(i, j)] < 1.5) continue;
+    const pd = new THREE.Mesh(new THREE.CircleGeometry(0.4 + R() * 0.9, 14), puddleMat);
+    pd.rotation.x = -Math.PI / 2; pd.scale.set(1, 0.5 + R() * 0.8, 1); pd.position.set(OX + i + 0.5, 0.008, OZ + j + 0.5); root.add(pd);
   }
 
-  // Lamps: glowing bulbs everywhere, and a few real lights (they're costly).
+  // ---- The camp and the dug tunnel: timber, lamps ----
+  const camp = { x0: OX + CAMP.i0, x1: OX + CAMP.i1 + 1, z0: OZ + CAMP.j0, z1: OZ + CAMP.j1 + 1 };
+  const ccx = (camp.x0 + camp.x1) / 2, ccz = (camp.z0 + camp.z1) / 2;
+  const beamGeo = new THREE.BoxGeometry(1, 1, 1);
+  const lamps = [];
+  for (let x = camp.x0 + 2; x < camp.x1 - 1; x += 4) {   // ceiling beams and posts along the north and south walls
+    put('wood', beamGeo, 0x5a3e22, x, 5.75, ccz, 0, 0, 0, 0.3, 0.3, camp.z1 - camp.z0);
+    for (const z of [camp.z0 + 0.15, camp.z1 - 0.15]) put('wood', beamGeo, 0x6a4a2a, x, 2.9, z, 0, 0, 0, 0.28, 5.8, 0.28);
+  }
+  const dx0 = OX + DUG.i0, dx1 = OX + DUG.i1 + 1, dz0 = OZ + DUG.j0, dz1 = OZ + DUG.j1 + 1;
+  for (let x = dx0 + 1.5; x < dx1; x += 4) {
+    for (const z of [dz0 + 0.14, dz1 - 0.14]) { put('wood', beamGeo, 0x6a4a2a, x, 2.05, z, 0, 0, 0, 0.24, 4.1, 0.24); box(x - 0.12, 0, z - 0.12, x + 0.12, 4.1, z + 0.12); }
+    put('wood', beamGeo, 0x5a3e22, x, 4.05, (dz0 + dz1) / 2, 0, 0, 0, 0.26, 0.28, dz1 - dz0);
+    lamps.push(new THREE.Vector3(x, 3.6, (dz0 + dz1) / 2));
+  }
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffc070 });
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,190,110,0.9)'); gr.addColorStop(0.35, 'rgba(255,150,60,0.35)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
   const bulb = (v) => {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), bulbMat); b.position.copy(v); root.add(b);
     const s = new THREE.Sprite(glowMat); s.scale.setScalar(0.9); s.position.copy(v); root.add(s);
-    put('iron', railGeo, 0x2a2a2a, v.x, v.y + 0.28, v.z, 0, 0, 0, 0.01, 0.5, 0.01);   // the wire
   };
   for (const v of lamps) bulb(v);
+  for (const [x, z] of [[camp.x0 + 3, camp.z0 + 3], [camp.x1 - 3, camp.z0 + 3], [camp.x0 + 3, camp.z1 - 3], [camp.x1 - 3, camp.z1 - 3]]) bulb(new THREE.Vector3(x, 5.2, z));
   const realLights = [];
-  const light = (v, color = 0xffa860, power = 9, dist = 16) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.copy(v); root.add(l); realLights.push(l); };
-  // In the camp, and in the 4 biggest chambers.
-  const cc = C(4, 10);
-  light(new THREE.Vector3(cc.x - 3, 4.2, cc.z), 0xffb070, 8, 16); light(new THREE.Vector3(cc.x + 4, 4.2, cc.z), 0xffb070, 7, 16);
-  // (Build 96: no lamps lighting the chambers any more: the crystals light them.)
-  for (const [x, y] of [[2, 8], [6, 8], [2, 12], [6, 12]]) { const c = C(x, y); bulb(new THREE.Vector3(c.x, 4.4, c.z)); }
+  const light = (v, color, power, dist) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.copy(v); root.add(l); realLights.push(l); return l; };
+  light(new THREE.Vector3(ccx - 4, 5, ccz), 0xffb070, 9, 18); light(new THREE.Vector3(ccx + 5, 5, ccz), 0xffb070, 8, 18);
 
-  // The elevator (on the west wall), with daylight falling down the shaft.
-  const ex = C(EXIT[0], EXIT[1]);
-  const cageX = ex.x - cs / 2 - 1.0;
-  const E = buildLift(root, { x: cageX, z: ex.z, dir: [-1, 0], awayY: 30, inText: 'ELEVATOR: STAND INSIDE TO GO UP', alcove: 0, shaftFrom: MINE_WALL });
+  // ---- The elevator (west), with pale light down the shaft ----
+  const doorZ = OZ + (DOOR.j0 + DOOR.j1 + 1) / 2;
+  const E = buildLift(root, { x: OX - 1, z: doorZ, dir: [-1, 0], awayY: 30, inText: 'ELEVATOR: STAND INSIDE TO GO UP', alcove: 0, shaftFrom: 4.2 });
   E.id = 'hub';
-  // Rock either side of the cage door (the doorway is wider than the cage).
-  for (const s of [-1, 1]) {
-    const z0 = ex.z + s * 1.0, z1 = ex.z + s * cs / 2;
-    box(ex.x - cs / 2 - 0.4, 0, Math.min(z0, z1), ex.x - cs / 2, MINE_WALL, Math.max(z0, z1));
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, MINE_WALL, 0.5), new THREE.MeshLambertMaterial({ color: 0x4a2a16 })); m.position.set(ex.x - cs / 2 - 0.2, MINE_WALL / 2, ex.z + s * 1.25); root.add(m);
-  }
-  // A shaft of pale light coming down from far above.
   {
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, MINE_WALL, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xc8d8e0, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.set(ex.x + 1.6, MINE_WALL / 2, ex.z); root.add(beam);
-    light(new THREE.Vector3(ex.x + 1.5, MINE_WALL - 0.5, ex.z), 0xc8e0ff, 4, 10);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, 4.2, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xc8d8e0, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.set(OX + 1.5, 2.1, doorZ); root.add(beam);
+    light(new THREE.Vector3(OX + 2, 3.8, doorZ), 0xc8e0ff, 3, 9);
   }
-  // The board by the elevator: the mines and when they open.
+  // The board by the doorway: the mines and when they open.
   const boardC = document.createElement('canvas'); boardC.width = 512; boardC.height = 384;
   const boardTex = new THREE.CanvasTexture(boardC); boardTex.colorSpace = THREE.SRGBColorSpace;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: boardTex }));
-  const bc = C(1, 8); board.position.set(bc.x - cs / 2 + 0.03, 2.2, bc.z + 0.3); board.rotation.y = Math.PI / 2; root.add(board);
-
-  // ---- The camp -------------------------------------------------------------
-  const campTop = C(4, CAMP.y0).z - cs / 2;   // the north wall's face
-  const campBottom = C(4, CAMP.y1).z + cs / 2;
-  const campEast = C(CAMP.x1, 10).x + cs / 2;
+  board.position.set(camp.x0 + 0.04, 2.2, ccz - 4.5); board.rotation.y = Math.PI / 2; root.add(board);
   const campSign = signPlane('STARTER MINE  \u00b7  CAMP', '#ffb060', 3);
-  campSign.position.set(C(CAMP.x1, 10).x + cs / 2 + 0.03, 5.1, C(CAMP.x1, 10).z); campSign.rotation.y = Math.PI / 2; root.add(campSign);
-  const tunnelSign = signPlane('ORE THIS WAY \u25b6', '#ffb060', 1.8);
-  tunnelSign.position.set(campEast - 0.05, 5.1, C(CAMP.x1, 10).z); tunnelSign.rotation.y = -Math.PI / 2; root.add(tunnelSign);
+  campSign.position.set(camp.x0 + 0.04, 4.6, doorZ); campSign.rotation.y = Math.PI / 2; root.add(campSign);
+  const tunnelSign = signPlane('THE CAVES \u25b6   (MINECART \u25b6)', '#ffb060', 2.4);
+  tunnelSign.position.set(camp.x1 - 0.04, 4.9, OZ + 66.5); tunnelSign.rotation.y = -Math.PI / 2; root.add(tunnelSign);
 
-  // THE REFINERY (north wall): drop ore in the chute, or pull the lever to sell
-  // everything in your backpack. Coins and XP come out.
-  const rx = C(4, CAMP.y0).x, rz = campTop + 0.9;
+  // THE REFINERY (north wall).
+  const rx = ccx, rz = camp.z0 + 0.9;
   const refinery = new THREE.Group();
   const ironMat = new THREE.MeshLambertMaterial({ color: 0x3a3430, flatShading: true });
   const rustMat = new THREE.MeshLambertMaterial({ color: 0x6a3a22, flatShading: true });
@@ -380,19 +502,15 @@ export function buildMine(scene, lighting) {
   add(new THREE.BoxGeometry(3.3, 0.15, 1.7), rustMat, 0, 2.65, 0);
   add(new THREE.BoxGeometry(3.3, 0.15, 1.7), rustMat, 0, 0.1, 0);
   const fireMat = new THREE.MeshBasicMaterial({ color: 0xff7020 });
-  const fire = add(new THREE.PlaneGeometry(1.0, 0.5), fireMat, 0.8, 0.6, 0.81);
+  add(new THREE.PlaneGeometry(1.0, 0.5), fireMat, 0.8, 0.6, 0.81);
   for (let k = 0; k < 5; k++) add(new THREE.BoxGeometry(0.05, 0.5, 0.04), ironMat, 0.4 + k * 0.2, 0.6, 0.83);
-  const chimney = add(new THREE.CylinderGeometry(0.25, 0.3, MINE_WALL - 2.6, 10), rustMat, -1.1, 2.6 + (MINE_WALL - 2.6) / 2, -0.3);
-  chimney.userData.chimney = true;
-  // The chute: a funnel at the front you drop ore into.
+  add(new THREE.CylinderGeometry(0.25, 0.3, 3.2, 10), rustMat, -1.1, 4.2, -0.3);
   const chute = add(new THREE.CylinderGeometry(0.42, 0.2, 0.45, 4, 1, true), new THREE.MeshLambertMaterial({ color: 0x8a7a6a, side: THREE.DoubleSide }), -0.6, 1.55, 0.95);
   chute.rotation.y = Math.PI / 4;
   add(new THREE.BoxGeometry(0.3, 0.6, 0.3), ironMat, -0.6, 1.1, 0.9);
   const hole = add(new THREE.CircleGeometry(0.2, 4), new THREE.MeshBasicMaterial({ color: 0x050302 }), -0.6, 1.36, 0.95); hole.rotation.x = -Math.PI / 2; hole.rotation.z = Math.PI / 4;
-  // Gears on the side that turn while it works.
   const gears = [];
   for (const [x, y, r] of [[1.62, 1.8, 0.4], [1.62, 1.1, 0.28]]) { const gm = add(new THREE.CylinderGeometry(r, r, 0.08, 10), rustMat, x, y, 0.2); gm.rotation.z = Math.PI / 2; gears.push(gm); }
-  // The lever (pull it down to sell everything).
   const lever = new THREE.Group(); lever.position.set(0.1, 1.25, 0.86); refinery.add(lever);
   add(new THREE.BoxGeometry(0.16, 0.16, 0.08), ironMat, 0, 0, 0, lever);
   const leverArm = new THREE.Group(); lever.add(leverArm);
@@ -409,79 +527,259 @@ export function buildMine(scene, lighting) {
   const helpSign = signPlane('DROP ORE IN THE CHUTE, OR PULL THE LEVER: SELL ALL', '#ffd020', 2.6);
   helpSign.position.set(rx, 2.85, rz + 0.86); root.add(helpSign);
 
-  // THE SHOP (east part of the south wall): upgrades for coins.
-  const sx = C(5, CAMP.y1).x, sz = campBottom - 0.3;
+  // THE SHOP (south wall).
+  const sx = ccx + 3, sz = camp.z1 - 0.3;
   const shopC = document.createElement('canvas'); shopC.width = 1024; shopC.height = 600;
   const shopTex = new THREE.CanvasTexture(shopC); shopTex.colorSpace = THREE.SRGBColorSpace;
   const shopPanel = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.52), new THREE.MeshBasicMaterial({ map: shopTex }));
-  shopPanel.position.set(sx, 2.05, campBottom - 0.04); shopPanel.rotation.y = Math.PI; root.add(shopPanel);
+  shopPanel.position.set(sx, 2.05, camp.z1 - 0.04); shopPanel.rotation.y = Math.PI; root.add(shopPanel);
   const counter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.95, 0.6), new THREE.MeshLambertMaterial({ color: 0x5a3e26, flatShading: true }));
   counter.position.set(sx, 0.475, sz); root.add(counter);
   const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.05, 0.66), new THREE.MeshLambertMaterial({ color: 0xd0a040 })); counterTop.position.set(sx, 0.97, sz); root.add(counterTop);
-  box(sx - 1.3, 0, sz - 0.3, sx + 1.3, 0.95, campBottom);
+  box(sx - 1.3, 0, sz - 0.3, sx + 1.3, 0.95, camp.z1);
   const shopButtons = UPGRADES.map((up, k) => {
     const mat = new THREE.MeshLambertMaterial({ color: 0x505050, emissive: 0x000000 });
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.05, 16), mat);
-    // Columns on the board run left to right as you face it (looking south).
     b.position.set(sx + 0.975 - k * 0.65, 1.01, sz - 0.05); root.add(b);
     return { up, mesh: b, mat, pos: b.position.clone(), cool: 0 };
   });
 
-  // The backpack on its hook (west wall, south of the elevator): put it on.
-  const hook = new THREE.Vector3(C(CAMP.x0, 12).x - cs / 2 + 0.12, 1.5, C(CAMP.x0, 12).z);
+  // The backpack on its hook (west wall, south of the doorway).
+  const hook = new THREE.Vector3(camp.x0 + 0.12, 1.5, ccz + 4);
   { const h = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), new THREE.MeshLambertMaterial({ color: 0x2a2a2a })); h.position.set(hook.x - 0.04, hook.y + 0.14, hook.z); root.add(h); }
   const pack = new THREE.Group();
   { const m = (w, h, d, c, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); b.position.set(x, y, z); pack.add(b); };
     m(0.38, 0.5, 0.22, 0x6a4a2a, 0, 0, 0); m(0.32, 0.22, 0.06, 0x5a3c20, 0, -0.08, -0.14); m(0.39, 0.07, 0.23, 0x4a3018, 0, 0.22, 0);
-    for (const x of [-0.11, 0.11]) m(0.045, 0.46, 0.03, 0x1a1410, x, 0, 0.12);
-    const pick = makePickaxe(0); pick.scale.setScalar(0.5); pick.rotation.set(0, 0, 0.3); pick.position.set(0.2, 0.1, 0.1); pack.add(pick); }
+    for (const x of [-0.11, 0.11]) m(0.045, 0.46, 0.03, 0x1a1410, x, 0, 0.12); }
   pack.rotation.y = Math.PI / 2; const packHome = hook.clone().add(new THREE.Vector3(0.14, -0.14, 0)); pack.position.copy(packHome); root.add(pack);
   const packSign = signPlane('BACKPACK: GRIP IT, PUT IT ON YOUR BACK', '#80ff60', 1.9);
-  packSign.position.set(hook.x - 0.09, 2.2, hook.z); packSign.rotation.y = Math.PI / 2; root.add(packSign);
-  // A few barrels and crates round the camp.
-  for (const [x, y, dx, dz] of [[1, 7, -0.6, -0.6], [7, 7, 0.6, -0.6], [7, 13, 0.6, 0.6], [1, 13, -0.6, 0.6]]) { const c = C(x, y); clutter(c.x + dx, c.z + dz); }
+  packSign.position.set(camp.x0 + 0.04, 2.2, hook.z); packSign.rotation.y = Math.PI / 2; root.add(packSign);
+  const barrelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.9, 12), crateGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+  const clutter = (x, z) => {
+    if (R() < 0.5) { put('wood', barrelGeo, R() < 0.5 ? 0x6a3a1a : 0x4a3a2a, x, 0.45, z); box(x - 0.32, 0, z - 0.32, x + 0.32, 0.9, z + 0.32); }
+    else { put('wood', crateGeo, 0x8a6038, x, 0.4, z, 0, R(), 0); box(x - 0.5, 0, z - 0.5, x + 0.5, 0.8, z + 0.5); }
+  };
+  for (const [x, z] of [[camp.x0 + 1, camp.z0 + 1], [camp.x1 - 1, camp.z0 + 1], [camp.x1 - 1, camp.z1 - 1], [camp.x0 + 1, camp.z1 - 1], [camp.x0 + 2, camp.z0 + 1]]) clutter(x, z);
 
-  // Ore veins.
+  // ---- The minecart line: rails from the camp, through the dug tunnel and the caves ----
+  const railW = F.rail.map((pt) => new THREE.Vector3(OX + pt.x, 0, OZ + pt.z));
+  const railLen = [0];
+  for (let k = 1; k < railW.length; k++) railLen.push(railLen[k - 1] + railW[k].distanceTo(railW[k - 1]));
+  for (let k = 0; k < railW.length - 1; k++) {
+    const a = railW[k], b = railW[k + 1], L = a.distanceTo(b), yaw = Math.atan2(b.x - a.x, b.z - a.z), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    const nx = Math.cos(yaw), nz = -Math.sin(yaw);
+    for (const s of [-0.45, 0.45]) put('iron', beamGeo, 0x6a4a3a, mx + nx * s, 0.06, mz + nz * s, 0, yaw, 0, 0.06, 0.06, L + 0.02);
+    if (k % 2 === 0) put('wood', beamGeo, 0x3a281a, mx, 0.025, mz, 0, yaw, 0, 1.25, 0.05, 0.18);
+  }
+  // A station at each end: a buffer, a lamp and a sign.
+  const ends = [railW[0], railW[railW.length - 1]];
+  ends.forEach((v, k) => {
+    const nb = k ? railW[railW.length - 2] : railW[1], dir = new THREE.Vector3().subVectors(v, nb).normalize();
+    const bp = v.clone().addScaledVector(dir, 0.9);
+    put('wood', beamGeo, 0x8a2a1a, bp.x, 0.45, bp.z, 0, Math.atan2(dir.x, dir.z), 0, 1.3, 0.5, 0.3);
+    box(bp.x - 0.45, 0, bp.z - 0.45, bp.x + 0.45, 0.7, bp.z + 0.45);
+    if (k) { bulb(new THREE.Vector3(v.x, 3.2, v.z)); light(new THREE.Vector3(v.x, 3.2, v.z), 0xffb070, 4, 10);
+      const sg = signPlane('FAR STATION: STAND IN THE CART TO GO BACK', '#ffb060', 2.4); sg.position.set(v.x, 2.6, v.z); sg.lookAt(nb.x, 2.6, nb.z); root.add(sg); }
+  });
+  // The cart itself.
+  const cart = new THREE.Group();
+  { const cm = new THREE.MeshLambertMaterial({ color: 0x5a3020, flatShading: true }), trim = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
+    for (const [w, h, d, x, y, z, m] of [[1.1, 0.08, 1.6, 0, 0.3, 0, cm], [0.06, 0.75, 1.6, 0.55, 0.68, 0, cm], [0.06, 0.75, 1.6, -0.55, 0.68, 0, cm], [1.1, 0.75, 0.06, 0, 0.68, 0.8, cm], [1.1, 0.75, 0.06, 0, 0.68, -0.8, cm], [1.16, 0.06, 1.66, 0, 1.06, 0, trim]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); cart.add(b); }
+    for (const [x, z] of [[-0.45, -0.55], [0.45, -0.55], [-0.45, 0.55], [0.45, 0.55]]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12), trim); wh.rotation.z = Math.PI / 2; wh.position.set(x, 0.18, z); cart.add(wh); }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), bulbMat); lamp.position.set(0, 1.0, 0.82); cart.add(lamp); }
+  root.add(cart);
+  const cartLight = light(new THREE.Vector3(), 0xffc080, 5, 12);
+
+  // ---- Ore veins ----
   const veinRock = new THREE.MeshLambertMaterial({ color: 0x4a2c1a, flatShading: true });
   const whiteGlow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.85)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-  const veins = L.veins.map((v, i) => {
-    const O = ORES[v.type], c = C(v.x, v.y), Rv = rng(500 + i);
-    const g = new THREE.Group();
-    const face = new THREE.Vector3(c.x + v.dir[0] * cs / 2, v.h, c.z + v.dir[1] * cs / 2);
-    face.x += v.dir[1] ? v.along : 0; face.z += v.dir[0] ? v.along : 0;
+  const veins = F.veins.map((v, i) => {
+    const O = ORES[v.type], Rv = rng(500 + i);
     const out = new THREE.Vector3(-v.dir[0], 0, -v.dir[1]);
-    const rock = new THREE.Mesh(lumpGeo(Rv, 0.5), veinRock); rock.scale.set(1, 1.1, 0.5); g.add(rock);
-    const bits = O.glow ? new THREE.ConeGeometry(0.06, 0.32, 5) : new THREE.OctahedronGeometry(0.08);
+    const face = new THREE.Vector3(OX + v.i + 0.5 + v.dir[0] * 0.5, v.h, OZ + v.j + 0.5 + v.dir[1] * 0.5);
+    // The rock lump is part of the wall (merged); the ore bits and the glow come and go.
+    const look = new THREE.Matrix4().lookAt(face, face.clone().add(out), new THREE.Vector3(0, 1, 0));
+    const rq = new THREE.Quaternion().setFromRotationMatrix(look);
+    M.add('vein', lumpGeo(Rv, 0.5), mat4.compose(face.clone().addScaledVector(out, -0.05), rq, sc.set(1, 1.1, 0.5)), 0xffffff);
+    const g = new THREE.Group();
+    const bitGeo = O.glow ? new THREE.ConeGeometry(0.06, 0.32, 5) : new THREE.OctahedronGeometry(0.08);
+    const parts = [];
     for (let k = 0; k < (O.glow ? 7 : 9); k++) {
       const d = new THREE.Vector3((Rv() - 0.5) * 1.6, (Rv() - 0.5) * 1.6, 0.8 + Rv() * 0.3).normalize();
-      const m = new THREE.Mesh(bits, oreMat(O)); m.position.set(d.x * 0.42, d.y * 0.46, d.z * 0.26);
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.scale.setScalar(O.glow ? 1.3 : 1.0 + Rv() * 0.7); g.add(m);
+      const m = new THREE.Object3D(); m.position.set(d.x * 0.42, d.y * 0.46, d.z * 0.26);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.scale.setScalar(O.glow ? 1.3 : 1.0 + Rv() * 0.7); m.updateMatrix();
+      const bg = bitGeo.clone().applyMatrix4(m.matrix); parts.push(bg.index ? bg.toNonIndexed() : bg);
     }
-    { const gm = oreGlowMats[v.type] ||= new THREE.SpriteMaterial({ map: whiteGlow, color: O.glow ? 0x50b8ff : O.color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: O.glow ? 1 : 0.55 });
-      const s = new THREE.Sprite(gm); s.scale.setScalar(O.glow ? 2.2 : 1.1); s.position.z = 0.25; g.add(s); }
-    g.position.copy(face).addScaledVector(out, 0.05);
-    g.lookAt(face.clone().add(out));
+    g.add(new THREE.Mesh(mergeGeometries(parts), oreMat(O)));
+    const gm = oreGlowMats[v.type] ||= new THREE.SpriteMaterial({ map: whiteGlow, color: O.glow ? 0x50b8ff : O.color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: O.glow ? 1 : 0.55 });
+    const s = new THREE.Sprite(gm); s.scale.setScalar(O.glow ? 2.2 : 1.1); s.position.z = 0.25; g.add(s);
+    g.position.copy(face).addScaledVector(out, -0.05); g.quaternion.copy(rq);
     root.add(g);
-    return { i, type: v.type, O, group: g, center: face.clone().addScaledVector(out, 0.25), out, hp: O.hp, broken: false, respawnIn: 0, shake: 0 };
+    return { i, type: v.type, O, group: g, center: face.clone().addScaledVector(out, 0.2), out, hp: O.hp, broken: false, respawnIn: 0, shake: 0, d: v.d };
   });
+  { const lit = [];   // a few crystal veins light up the rock round them
+    for (const v of veins) if (v.O.glow && lit.length < 5 && lit.every((q) => q.distanceTo(v.center) > 20)) { lit.push(v.center); v.light = light(v.center.clone().addScaledVector(v.out, 0.6), 0x40a8ff, 3, 9); } }
 
-  // Build all the merged rock, timber and iron.
   M.build(root, {
     rock: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    vein: veinRock,
     wood: new THREE.MeshLambertMaterial({ vertexColors: true }),
     iron: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    glow: dustGlow,
   });
-  // Build 96: a few crystal veins really light up the rock round them (blue).
-  { const lit = [];
-    for (const v of veins) if (v.O.glow && lit.length < 4 && lit.every((q) => q.distanceTo(v.center) > 12)) { lit.push(v.center); const l = new THREE.PointLight(0x40a8ff, 3, 9, 1.6); l.position.copy(v.center).addScaledVector(v.out, 0.6); root.add(l); realLights.push(l); v.light = l; } }
-  const colliders = () => [...map.colliders, ...extra, ...E.boxes()];
+
+  // Collisions near a point (a grid of 8 m buckets), so the player only checks what's close.
+  const BK = 8, buckets = new Map();
+  for (const b of [...boxes, ...extra]) {
+    for (let bz = Math.floor((b.min.z - OZ) / BK); bz <= Math.floor((b.max.z - OZ) / BK); bz++) for (let bx = Math.floor((b.min.x - OX) / BK); bx <= Math.floor((b.max.x - OX) / BK); bx++) {
+      const k = `${bx},${bz}`; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(b);
+    }
+  }
+  const near = new Map();
+  const nearBoxes = (pos) => {
+    const bx = Math.floor((pos.x - OX) / BK), bz = Math.floor((pos.z - OZ) / BK), key = `${bx},${bz}`;
+    if (!near.has(key)) { const s = new Set(); for (let z = bz - 1; z <= bz + 1; z++) for (let x = bx - 1; x <= bx + 1; x++) for (const b of buckets.get(`${x},${z}`) || []) s.add(b); near.set(key, [...s]); }
+    return near.get(key);
+  };
+  let cartBoxes = [];
+  const colliders = (pos = new THREE.Vector3(OX + 6, 0, doorZ)) => [...nearBoxes(pos), ...E.boxes(), ...cartBoxes];
   return {
-    def, map, root, C, veins, refinery: { chute: new THREE.Vector3(rx - 0.6, 1.5, rz + 0.95), lever: new THREE.Vector3(rx + 0.1, 1.68, rz + 0.95), leverArm, knobMat, fireMat, gears, sign: { c: refC, tex: refTex } },
+    def, map: tiny, root, F, veins, camp, campSpawn: new THREE.Vector3(camp.x0 + 3, 0, doorZ),
+    refinery: { chute: new THREE.Vector3(rx - 0.6, 1.5, rz + 0.95), lever: new THREE.Vector3(rx + 0.1, 1.68, rz + 0.95), leverArm, knobMat, fireMat, gears, sign: { c: refC, tex: refTex } },
     shop: { c: shopC, tex: shopTex, buttons: shopButtons }, pack: { mesh: pack, home: packHome, rot: pack.rotation.y },
     board: { c: boardC, tex: boardTex }, elevator: E, realLights,
-    camp: { x0: C(CAMP.x0, CAMP.y0).x - cs / 2, x1: campEast, z0: campTop, z1: campBottom },
+    cart: { mesh: cart, light: cartLight, rail: railW, len: railLen, setBoxes: (b) => { cartBoxes = b; } },
+    ceilAt, isOpen,
     colliders,
   };
+}
+
+// ---- THE CRAWLER (build 98): the monster that lives in the caves -------------
+// It's blind. It hears you: pickaxe hits carry far, running carries a bit,
+// and it feels you when you're close. It never comes into the camp.
+// Caught: you drop half the ore in your backpack and wake up in the camp.
+const CRAWL = { wander: 1.3, search: 2.1, hunt: 3.1, feel: 7, hearRun: 15, hearHit: 24, catch: 1.0 };
+export function makeCrawler() {
+  const root = new THREE.Group();
+  const skin = new THREE.MeshLambertMaterial({ color: 0x8a8270, flatShading: true });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x3a3428, flatShading: true });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xc8ff60 });
+  const body = new THREE.Group(); body.position.y = 0.9; root.add(body);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), skin); torso.scale.set(0.75, 0.6, 1.5); body.add(torso);
+  for (let k = 0; k < 6; k++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 5), dark); sp.position.set(0, 0.3, -0.5 + k * 0.2); sp.rotation.x = -0.4; body.add(sp); }   // spine ridges
+  const neck = new THREE.Group(); neck.position.set(0, 0.1, 0.7); body.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), skin); head.scale.set(0.9, 0.75, 1.3); head.position.set(0, -0.05, 0.3); neck.add(head);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.35), dark); jaw.position.set(0, -0.22, 0.38); neck.add(jaw);
+  for (let k = 0; k < 6; k++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.09, 4), new THREE.MeshLambertMaterial({ color: 0xe0dcc8 })); t.position.set(-0.12 + k * 0.048, -0.17, 0.52); t.rotation.x = Math.PI; neck.add(t); }
+  // Six tiny glowing eyes (useless: it's blind, but you'll see them in the dark).
+  for (const [x, y] of [[-0.09, 0.05], [0.09, 0.05], [-0.15, 0], [0.15, 0], [-0.05, 0.1], [0.05, 0.1]]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), eyeMat); e.position.set(x, y, 0.62); neck.add(e); }
+  const eyeGlow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xa0ff40, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
+  eyeGlow.scale.setScalar(0.35); eyeGlow.position.set(0, 0.05, 0.62); neck.add(eyeGlow);
+  // Four long legs (two joints each).
+  const legs = [];
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const hip = new THREE.Group(); hip.position.set(sx * 0.3, 0, sz * 0.45); body.add(hip);
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.8, 6), skin); up.position.y = 0.4; hip.add(up);
+    const knee = new THREE.Group(); knee.position.y = 0.8; hip.add(knee);
+    const low = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.02, 1.1, 6), skin); low.position.y = -0.55; knee.add(low);
+    for (let c = -1; c <= 1; c++) { const cl = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.18, 4), dark); cl.position.set(c * 0.04, -1.12, 0.04); cl.rotation.x = Math.PI * 0.85; knee.add(cl); }
+    hip.rotation.z = sx * 0.9; knee.rotation.z = -sx * 2.1;
+    legs.push({ hip, knee, sx, sz });
+  }
+  return { root, body, neck, jaw, legs, eyeGlow };
+}
+class Crawler {
+  constructor(F, model) {
+    this.F = F; this.m = model;
+    this.pos = new THREE.Vector3(); this.heading = 0;
+    this.mode = 'wander'; this.target = null; this.path = []; this.repath = 0; this.stun = 0; this.walk = 0; this.growl = 3; this.click = 1;
+    this.prev = new Int32Array(FW * FH); this.queue = new Int32Array(FW * FH);
+  }
+  // Where it may go: open cells outside the camp (and not in the doorway).
+  ok(i, j) { if (i < 0 || j < 0 || i >= FW || j >= FH) return false; const k = this.F.id(i, j); return this.F.open[k] === 1 && this.F.region[k] !== REG.camp && !(i <= DOOR.i1 + 1 && j >= DOOR.j0 - 1 && j <= DOOR.j1 + 1); }
+  cell(p) { return [Math.floor(p.x - OX), Math.floor(p.z - OZ)]; }
+  spawnFar(from) {
+    const F = this.F;
+    for (let t = 0; t < 400; t++) {
+      const i = Math.floor(Math.random() * FW), j = Math.floor(Math.random() * FH);
+      if (!this.ok(i, j) || F.sd[F.id(i, j)] < 1.5) continue;
+      const x = OX + i + 0.5, z = OZ + j + 0.5;
+      if (from && Math.hypot(x - from.x, z - from.z) < 45) continue;
+      this.pos.set(x, 0, z); this.path = []; this.mode = 'wander'; this.target = null; return;
+    }
+  }
+  // Breadth-first path on the 1 m grid (cut off after `cap` cells).
+  findPath(to, cap = 20000) {
+    const [si, sj] = this.cell(this.pos), [ti, tj] = this.cell(to);
+    if (!this.ok(ti, tj) || !this.ok(si, sj)) return [];
+    const prev = this.prev, q = this.queue; prev.fill(-1);
+    const s = this.F.id(si, sj), goal = this.F.id(ti, tj);
+    let h = 0, n = 0; q[n++] = s; prev[s] = s;
+    while (h < n && n < cap) {
+      const c = q[h++]; if (c === goal) break;
+      const i = c % FW, j = (c - i) / FW;
+      for (const [di, dj] of N4) { const i2 = i + di, j2 = j + dj; if (!this.ok(i2, j2)) continue; const k = this.F.id(i2, j2); if (prev[k] < 0) { prev[k] = c; q[n++] = k; } }
+    }
+    if (prev[goal] < 0) return [];
+    const out = []; for (let c = goal; c !== s; c = prev[c]) { const i = c % FW; out.push(new THREE.Vector3(OX + i + 0.5, 0, OZ + (c - i) / FW + 0.5)); }
+    out.reverse();
+    // Skip straight stretches (smoother walking).
+    return out.filter((_, k) => k % 2 === 1 || k === out.length - 1);
+  }
+  hear(p, radius, loud) {
+    if (this.stun > 0 || this.mode === 'hunt') return;
+    if (this.pos.distanceTo(p) > radius) return;
+    this.mode = 'search'; this.target = p.clone(); this.path = this.findPath(p); this.searchT = loud ? 12 : 7;
+  }
+  update(dt, head, playerSpeed, safe) {
+    if (this.stun > 0) { this.stun -= dt; this.animate(dt, 0); return null; }
+    const feet = new THREE.Vector3(head.x, 0, head.z), d = this.pos.distanceTo(feet);
+    // It feels you when you're close (unless you're in the camp), and hears you run.
+    if (!safe && (d < CRAWL.feel || (playerSpeed > 2.2 && d < CRAWL.hearRun))) { if (this.mode !== 'hunt') { this.mode = 'hunt'; this.repath = 0; this.growl = 0; } }
+    if (this.mode === 'hunt' && (safe || d > CRAWL.hearRun + 6)) { this.mode = 'search'; this.target = feet.clone(); this.searchT = 6; this.path = this.findPath(feet); }
+    let speed = CRAWL.wander;
+    if (this.mode === 'hunt') {
+      speed = CRAWL.hunt;
+      if ((this.repath -= dt) <= 0) { this.repath = 0.5; this.path = this.findPath(feet); }
+      if (d < CRAWL.catch && head.y < 2.6) return 'caught';
+    } else if (this.mode === 'search') {
+      speed = CRAWL.search;
+      if ((this.searchT -= dt) <= 0 || !this.path.length) { this.mode = 'wander'; this.path = []; }
+    } else if (!this.path.length) {
+      // Wander: somewhere 15-40 m away.
+      for (let t = 0; t < 20 && !this.path.length; t++) {
+        const a = Math.random() * Math.PI * 2, r = 15 + Math.random() * 25, p = this.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+        const [i, j] = this.cell(p); if (this.ok(i, j)) this.path = this.findPath(p, 6000);
+      }
+    }
+    // Walk the path.
+    let moved = 0;
+    if (this.path.length) {
+      const goal = this.path[0], dx = goal.x - this.pos.x, dz = goal.z - this.pos.z, L = Math.hypot(dx, dz);
+      if (L < 0.3) this.path.shift();
+      else {
+        const step = Math.min(L, speed * dt);
+        this.pos.x += dx / L * step; this.pos.z += dz / L * step; moved = step / dt;
+        let dh = Math.atan2(dx, dz) - this.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+        this.heading += dh * Math.min(1, dt * 6);
+      }
+    } else if (this.mode === 'hunt' && d > CRAWL.catch * 0.8) {   // right next to you (off the grid path)
+      const dx = feet.x - this.pos.x, dz = feet.z - this.pos.z, L = Math.hypot(dx, dz);
+      this.pos.x += dx / L * speed * dt; this.pos.z += dz / L * speed * dt; moved = speed; this.heading = Math.atan2(dx, dz);
+    }
+    this.animate(dt, moved);
+    return d;
+  }
+  animate(dt, speed) {
+    const M = this.m;
+    this.walk += dt * (1.5 + speed * 2.2);
+    M.root.position.copy(this.pos); M.root.rotation.y = this.heading;
+    M.body.position.y = 0.85 + Math.sin(this.walk * 2) * 0.04 * Math.min(1, speed);
+    M.legs.forEach((L, k) => { const ph = this.walk + (k === 0 || k === 3 ? 0 : Math.PI); L.hip.rotation.x = Math.sin(ph) * 0.5 * Math.min(1, speed); L.knee.rotation.x = Math.max(0, Math.cos(ph)) * 0.4 * Math.min(1, speed); });
+    M.neck.rotation.y = Math.sin(this.walk * 0.7) * 0.4;   // it sniffs side to side
+    M.jaw.rotation.x = this.mode === 'hunt' ? 0.4 + Math.sin(this.walk * 3) * 0.2 : 0.05;
+    M.eyeGlow.material.opacity = this.mode === 'hunt' ? 0.9 : 0.45;
+  }
 }
 
 // ---- Playing it ----------------------------------------------------------------
@@ -502,6 +800,11 @@ export class Mine {
     this.bits = [];               // flying rock bits
     this.pick = null; this.pickTier = -1;
     this.shopKey = ''; this.boardKey = ''; this.refKey = ''; this.leverT = 0;
+    // Build 98: the cave's monster, and the minecart.
+    const cm = makeCrawler(); world.root.add(cm.root);
+    this.crawler = new Crawler(world.F, cm); this.grace = 0; this.lastHead = null; this.pSpeed = 0;
+    this.cart = { s: 1.2, moving: false, inT: 0, armed: true, v: 0, to: 1.2, rider: false };
+    this.placeCart();
     this.drawBoard(); this.drawRefinery();
   }
   get cap() { return packSize(mineSave.tier('pack')); }
@@ -514,12 +817,14 @@ export class Mine {
     for (const c of this.chunks) this.w.root.remove(c.mesh);
     this.chunks = [];
     for (const v of this.w.veins) this.restore(v);
+    this.crawler.spawnFar(this.w.campSpawn); this.crawler.stun = 0; this.grace = 0;
+    Object.assign(this.cart, { s: 1.2, moving: false, inT: 0, armed: true, v: 0, rider: false }); this.placeCart();
     this.lift.reset(true);
     const E = this.w.elevator;
     this.lift.arrive(8);
     this.h.teleport(new THREE.Vector3(E.x, E.awayY, E.z));
     this.drawShop(true); this.drawBoard(true);
-    this.h.hud.announce(['THE STARTER MINE', 'Put on the backpack, swing your pickaxe at the ore, sell it at THE REFINERY'], 7, '#ffb060');
+    this.h.hud.announce(['THE STARTER MINE', 'Put on the backpack, swing your pickaxe at the ore, sell it at THE REFINERY', 'Something lives in the caves. It hears your pickaxe.'], 8, '#ffb060');
   }
   leave() {
     this.active = false; this.w.root.visible = false;
@@ -541,6 +846,7 @@ export class Mine {
   hitVein(v, i) {
     const dmg = pickDamage(mineSave.tier('pick'));
     v.hp -= dmg; v.shake = 0.15;
+    this.crawler.hear(v.center, CRAWL.hearHit, true);   // the Crawler hears every hit
     this.h.sound.beep(180 + Math.random() * 120, 0.06, 0.18, 'square'); this.h.pulseBoth(0.5, 50);
     this.spray(v.center, v.O.color, 5);
     if (v.hp > 0) return;
@@ -695,6 +1001,11 @@ export class Mine {
       if (v.shake > 0) { v.shake -= dt; const k = v.shake > 0 ? 1 + Math.sin(v.shake * 80) * 0.06 : 1; v.group.scale.setScalar(k); }
       if (v.broken && (v.respawnIn -= dt) <= 0 && v.center.distanceTo(head) > 8) this.restore(v);
     }
+    // Far-away veins aren't drawn (the dark hides them anyway; the Quest has fewer things to draw).
+    if ((this.cullT = (this.cullT || 0) - dt) <= 0) {
+      this.cullT = 0.4;
+      for (const v of this.w.veins) if (!v.broken) v.group.visible = Math.abs(v.center.x - head.x) + Math.abs(v.center.z - head.z) < (v.O.glow ? 45 : 30);
+    }
     // Loose ore: falls to the floor, bobs a little, goes away after 3 minutes.
     for (const c of [...this.chunks]) {
       if (c.held) continue;
@@ -713,15 +1024,81 @@ export class Mine {
     R.fireMat.color.setHSL(0.06, 1, busy ? 0.5 + Math.random() * 0.15 : 0.4 + Math.sin(t * 3) * 0.04);
     if (busy && (this.sellT -= dt) <= 0) this.sellNext();
     this.drawShop();
-    // The elevator back up.
+    // How fast you're moving (running is loud).
+    if (this.lastHead) { const sp = Math.hypot(head.x - this.lastHead.x, head.z - this.lastHead.z) / Math.max(dt, 1e-4); this.pSpeed += (Math.min(sp, 10) - this.pSpeed) * Math.min(1, dt * 4); }
+    this.lastHead = head.clone();
+    this.updateCart(dt, head);
+    this.updateCrawler(dt, head, camp);
     const r = this.lift.update(dt, head, 8);
     if (r === 'leaving') this.h.hud.announce(['GOING UP...', 'Back to the hub'], 4, '#ffb060');
-    if (r === 'arrived') this.h.spawnAt?.(this.w.C(2, 10));   // falling or respawning puts you in the camp now
+    if (r === 'arrived') this.h.spawnAt?.(this.w.campSpawn);   // falling or respawning puts you in the camp now
     if (r === 'away') { this.h.onAway(); return null; }
     const P = progress.level, xp = levelFrom();
     return [`PACK ${this.worn ? `${this.pack.length}/${this.cap}` : 'OFF'}  \u00b7  ${PICKS[mineSave.tier('pick')].name}`, `LEVEL ${P}  \u00b7  ${xp}`, camp ? '#80ff60' : '#ffb060'];
   }
 
+  // ---- The minecart (build 98) ----
+  placeCart() {
+    const C = this.w.cart, s = Math.max(0, Math.min(C.len[C.len.length - 1], this.cart.s));
+    let k = 1; while (k < C.len.length - 1 && C.len[k] < s) k++;
+    const a = C.rail[k - 1], b = C.rail[k], t = (s - C.len[k - 1]) / Math.max(1e-4, C.len[k] - C.len[k - 1]);
+    const pos = a.clone().lerp(b, t);
+    C.mesh.position.copy(pos); C.mesh.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    C.light.position.copy(pos).setY(1.6);
+    return pos;
+  }
+  updateCart(dt, head) {
+    const st = this.cart, C = this.w.cart, end = C.len[C.len.length - 1] - 1.2;
+    const m = C.mesh, lx = (head.x - m.position.x) * Math.cos(m.rotation.y) - (head.z - m.position.z) * Math.sin(m.rotation.y), lz = (head.x - m.position.x) * Math.sin(m.rotation.y) + (head.z - m.position.z) * Math.cos(m.rotation.y);
+    const inside = Math.abs(lx) < 0.6 && Math.abs(lz) < 0.85 && head.y < 3;
+    if (!st.moving) {
+      if (!inside && Math.hypot(lx, lz) > 1.6) st.armed = true;
+      st.inT = inside && st.armed ? st.inT + dt : 0;
+      if (st.inT > 1.2) {
+        st.moving = true; st.rider = true; st.inT = 0; st.v = 0; st.to = st.s < end / 2 ? end : 1.2;
+        this.h.sound.beep(300, 0.3, 0.15, 'sawtooth'); this.h.pulseBoth(0.5, 200);
+        this.h.hud.announce([st.to > 2 ? 'HOLD ON! TO THE FAR STATION' : 'HOLD ON! BACK TO THE CAMP', 'Stay in the cart'], 3, '#ffb060');
+      }
+      return;
+    }
+    // Speed up to 7 m/s, slow down near the end.
+    const left = Math.abs(st.to - st.s), dir = Math.sign(st.to - st.s);
+    st.v = Math.min(7, st.v + dt * 2.5, Math.max(1, left * 1.2));
+    const before = m.position.clone();
+    st.s += dir * Math.min(left, st.v * dt);
+    const after = this.placeCart();
+    if (st.rider && inside) this.h.shift?.(after.x - before.x, 0, after.z - before.z);
+    else if (st.rider) st.rider = false;   // you got out
+    if ((this.rumble = (this.rumble || 0) - dt) <= 0) { this.rumble = 0.15; this.h.sound.beep(60 + Math.random() * 30, 0.08, 0.08, 'square'); if (st.rider) this.h.pulseBoth(0.15 + st.v * 0.03, 50); }
+    if (Math.abs(st.to - st.s) < 0.01) {
+      st.moving = false; st.armed = false; st.v = 0;
+      this.h.sound.chime();
+      this.h.hud.announce([st.to > 2 ? 'THE FAR STATION' : 'THE CAMP', st.to > 2 ? 'Crystals are common out here. Stand in the cart to go back.' : 'Sell your ore at THE REFINERY'], 4, '#ffb060');
+    }
+  }
+  // ---- The Crawler (build 98) ----
+  updateCrawler(dt, head, safe) {
+    const cr = this.crawler;
+    this.grace = Math.max(0, this.grace - dt);
+    const r = cr.update(dt, head, this.pSpeed, safe || this.grace > 0 || this.cart.moving);
+    if (r === 'caught') { this.caught(); return; }
+    const d = typeof r === 'number' ? r : 99;
+    // Clicks (it finds its way by sound), louder the closer it is; a growl when it hunts.
+    if ((cr.click -= dt) <= 0) { cr.click = 0.6 + Math.random() * 1.4; if (d < 30) this.h.sound.beep(1800 + Math.random() * 600, 0.02, 0.12 * (1 - d / 30), 'square'); }
+    if (cr.mode === 'hunt' && (cr.growl -= dt) <= 0) { cr.growl = 2.5 + Math.random() * 2; this.h.sound.growl?.(); }
+    if (d < 10 && Math.random() < dt * 2) this.h.pulseBoth(0.25 * (1 - d / 10), 60);   // your hands shake when it's close
+  }
+  caught() {
+    const lost = this.pack.length - Math.floor(this.pack.length / 2);
+    this.pack = this.pack.slice(0, Math.floor(this.pack.length / 2));
+    for (let i = 0; i < 2; i++) if (this.held[i]) { if (this.held[i].isPack) this.hangPack(); else this.held[i].held = false; this.held[i] = null; }
+    this.h.caughtFx?.();
+    this.h.hud.announce(['THE CRAWLER GOT YOU', lost ? `You dropped ${lost} ore` : 'Your backpack was empty'], 4, '#ff3030');
+    this.crawler.spawnFar(this.w.campSpawn); this.crawler.stun = 4;
+    this.grace = 3;
+    if (this.cart.moving) this.cart.rider = false;
+    this.h.teleport(this.w.campSpawn);
+  }
   drawShop(force = false) {
     const cn = this.h.coins?.() ?? 0, key = `${cn}|${UPGRADES.map((u) => mineSave.tier(u.id)).join()}`;
     if (!force && key === this.shopKey) return;

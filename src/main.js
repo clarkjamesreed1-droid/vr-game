@@ -79,7 +79,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Monsters need escapes AND level - build 97';
+export const BUILD = 'Huge caves, the Crawler, minecart - build 98';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1697,6 +1697,8 @@ const mine = TEST_ROOM ? null : new Mine(mineWorld, {
   teleport: (p) => { frozenAt = null; stunT = 0; loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
   spawnAt: (p) => loco.spawn.set(p.x, p.y + SPAWN_DROP, p.z),   // (doesn't move you)
   moveBy: (dy) => shiftPlayer(0, dy, 0),   // ride the elevator
+  shift: (dx, dy, dz) => shiftPlayer(dx, dy, dz),   // ride the minecart
+  caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.6; },
   onAway: () => backToHubLift(),
   coins: () => coins(),
   spendCoins: (n) => { if (coins() < n) return false; setCoins(coins() - n); shop?.refresh(); return true; },
@@ -3146,7 +3148,7 @@ function frame(time) {
   }
   // The Mines (build 95).
   if (gameState === 'mine' && mine) {
-    loco.boxes = mineWorld.colliders();
+    loco.boxes = mineWorld.colliders(headWorld);
     const out = mine.update({ dt, t, head: headWorld, scene, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i).clone(), grip: pressed(i, BTN.grip), ax: pressed(i, BTN.ax) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }

@@ -249,3 +249,8 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 97: Monsters need escapes AND a level
 - Each monster in Be the Monster now unlocks only when you have **both** its escapes **and** its level (it used to be whichever came first). The Bog Hag needs 20 escapes and level 3, the Watcher 40 and level 6, the Hollow 60 and 9, the Shade 80 and 12, the Screecher 100 and 15, the Lurker 150 and 20, the Weaver 200 and 25, and the Scrapper 250 escapes and level 30. The monster room shows what you still need.
+
+### Build 98: Huge caves, the Crawler, and a minecart
+- The Starter Mine is now a real cave, about 5 times bigger: winding tunnels and over a dozen big chambers with high, bumpy rock ceilings, stalactites, stalagmites, boulders, puddles and tiny glowing crystals deep inside. The camp (refinery, shop, backpack) is a dug room by the elevator, with a timbered tunnel leading out into the caves. Copper and iron are near the camp; blue crystals are common far inside.
+- **The minecart:** rails run from the camp through the caves to a far station about 170 m away. Stand in the cart for a second and it rides you there (and back the same way).
+- **The Crawler:** a blind, long-legged creature that lives in the caves (never in the camp or on a moving minecart). It hears every pickaxe hit from far away, hears you running, and feels you when you're close. Listen for its clicks; it growls when it's hunting you. If it catches you, you drop half the ore in your backpack and wake up in the camp. Each player has their own Crawler for now.

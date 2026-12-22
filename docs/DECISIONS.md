@@ -435,3 +435,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 97
 - `isUnlocked` = escapes >= need AND level >= lvl (was OR). The Scrapper's need went from Infinity (level only) to 250. `addEscape` reports a monster only if you already have its level; `unlockedByLevel` only if you already have its escapes. Monsters unlocked before stay locked again until both are met.
+
+## Build 98
+- The grid mine (29x21 cells of 3 m) is replaced by `caveField()`: a 196x142 field of 1 m cells (9,215 m2 open vs ~1,800), noisy chambers joined by an MST of meandering tunnels plus 5 loops, two cellular-automaton passes, unreachable cells removed. The camp (21x21) and the dug tunnel are fixed rectangles; everything else is natural.
+- The rock mesh is marching squares over a signed distance field: walls are extruded strips (5 rows), the ceiling rises with distance from the wall (up to ~14 m in chambers). Vertices are bumped by 3D noise that depends only on position, so walls and ceiling meet. Merged per 24 m chunk.
+- Colliders match the mesh: tall boxes on every solid cell next to open floor (row-merged), ceiling boxes 0.3 m under the ceiling. `colliders(pos)` returns only boxes from the 3x3 8 m buckets round the player (the old list had ~100 boxes; the cave has thousands).
+- The minecart follows the rail polyline (Catmull-Rom through the MST route to the farthest chamber), up to 7 m/s, moving the player with `shiftPlayer` while they stay inside it. The Crawler pathfinds by BFS on the 1 m grid (repaths every 0.5 s while hunting) and can't enter the camp or the doorway. Being caught drops half your stored ore, then 4 s of stun and 3 s of grace.
+- Veins more than 30 m away (45 m for crystals) are hidden: 317 -> 140 draw calls in the worst view.
