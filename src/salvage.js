@@ -132,7 +132,8 @@ export function salvageLayout(seed = 11) {
     const x = 1 + Math.floor(BR() * (W - 2)), y = 1 + Math.floor(BR() * (W - 2));
     if (g[y][x] !== '.' || keepClear(x, y) || [...taken].some((k) => { const [a, b] = k.split(',').map(Number); return Math.abs(a - x) + Math.abs(b - y) < 2; })) continue;
     taken.add(`${x},${y}`);
-    boxes.push({ x, y, type: BR() < 0.7 ? 'box' : 'toolbox', far: Math.hypot(x - spawn[0], y - spawn[1]) > 50 });
+    const far = Math.hypot(x - spawn[0], y - spawn[1]) > 50;
+    boxes.push({ x, y, type: oreType(BR(), far), far });   // build 95: ores
   }
   return { layout, monsterLayout, junk, heaps, trees, boxes, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc, doors: [[cc, r0], [cc, r1], [r0, cc], [r1, cc]] }, spawn, exit, exitDir: [-1, 0], arrows };
 }
@@ -169,12 +170,51 @@ export const JUNK = {
   vending: { name: 'VENDING MACHINE', lvl: 5, hp: 6, noise: 12, drops: [3, 5], w: [40, 40, 18, 2], size: [0.9, 1.9, 0.8] },
   safe: { name: 'SAFE', lvl: 15, hp: 10, noise: 18, drops: [3, 5], w: [0, 30, 55, 15], size: [0.7, 0.7, 0.7] },
 };
-// Build 92: boxes you can pick up (grip), put in your backpack (let go over
-// your shoulder), and open at the station's BOX OPENER - or just smash them.
-export const BOXES = {
-  box: { name: 'BOX', drops: [1, 2], w: [80, 20, 0, 0], size: [0.45, 0.3, 0.35], color: 0xb08850 },
-  toolbox: { name: 'TOOLBOX', drops: [2, 3], w: [55, 35, 10, 0], size: [0.5, 0.25, 0.25], color: 0xc03020 },
+// Build 95 (was boxes, build 92): ores you pick up (grip) and put in the
+// backpack you're wearing (let go over your shoulder), then crush at the
+// station's ORE CRUSHER for parts and coins - or smash them where they lie.
+export const ORES = {
+  copper: { name: 'COPPER ORE', drops: [1, 2], w: [80, 20, 0, 0], r: 0.15, color: 0xd0743a, coins: 2 },
+  iron: { name: 'IRON ORE', drops: [1, 2], w: [60, 35, 5, 0], r: 0.16, color: 0xb0aaa4, coins: 3 },
+  silver: { name: 'SILVER ORE', drops: [2, 3], w: [40, 45, 15, 0], r: 0.16, color: 0xe8f0f8, coins: 5 },
+  gold: { name: 'GOLD ORE', drops: [2, 3], w: [20, 45, 30, 5], r: 0.17, color: 0xffc830, coins: 10 },
+  crystal: { name: 'CRYSTAL', drops: [3, 4], w: [0, 30, 50, 20], r: 0.18, color: 0x60e0ff, coins: 20, glow: true },
 };
+for (const o of Object.values(ORES)) o.size = [o.r * 2, o.r * 1.5, o.r * 2];
+export const BOXES = ORES;   // (old name)
+// Build 95: the coin shop in the salvage room (coins from rounds, dailies and the crusher).
+export const SHOP = [
+  { id: 'pack', name: 'BACKPACK +1', text: 'Holds one more ore' },
+  { id: 'immunity', name: 'IMMUNITY', text: 'A monster grabs you and nothing happens (up to 3)', cost: 60 },
+  { id: 'flares', name: '3 FLARES', text: 'Light with B: monsters run from them', cost: 15 },
+  { id: 'magnet', name: 'MAGNET', text: 'Parts fly to you from much further away', cost: 150 },
+];
+export const packCost = (tier) => 40 * (tier + 1);
+// Which ore goes on a spot: better ones in the far parts.
+export const oreType = (r, far) => (far ? (r < 0.35 ? 'silver' : r < 0.75 ? 'gold' : 'crystal') : r < 0.45 ? 'copper' : r < 0.8 ? 'iron' : r < 0.95 ? 'silver' : 'gold');
+// A lumpy rock with bits of metal (or crystal) sticking out.
+const oreRockMat = new THREE.MeshLambertMaterial({ color: 0x4e4944, flatShading: true });
+const oreMats = {};
+function oreMesh(O, seed, parent) {
+  const R = rng(seed), geo = new THREE.DodecahedronGeometry(O.r, 0);
+  const pa = geo.attributes.position, seen = new Map();
+  for (let i = 0; i < pa.count; i++) {
+    const key = `${pa.getX(i).toFixed(3)},${pa.getY(i).toFixed(3)},${pa.getZ(i).toFixed(3)}`;
+    if (!seen.has(key)) seen.set(key, 0.75 + R() * 0.45);
+    const k = seen.get(key); pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k * 0.75, pa.getZ(i) * k);
+  }
+  geo.computeVertexNormals();
+  const rock = new THREE.Mesh(geo, oreRockMat); rock.position.y = O.r * 0.7; parent.add(rock);
+  const mat = oreMats[O.name] ||= new THREE.MeshLambertMaterial({ color: O.color, emissive: O.glow ? 0x1880a0 : O.color, emissiveIntensity: O.glow ? 1 : 0.12, flatShading: true });
+  const bit = O.glow ? new THREE.ConeGeometry(O.r * 0.22, O.r * 0.9, 5) : new THREE.OctahedronGeometry(O.r * 0.3);
+  for (let k = 0; k < (O.glow ? 6 : 5); k++) {
+    const d = new THREE.Vector3(R() - 0.5, R() * 0.8, R() - 0.5).normalize();
+    const m = new THREE.Mesh(bit, mat);
+    m.position.copy(d).multiplyScalar(O.r * 0.75); m.position.y = m.position.y * 0.75 + O.r * 0.7;
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); parent.add(m);
+  }
+  return rock;
+}
 export const BACK_LOT_LEVEL = 8;   // junk at the back of the maze (far from the entrance)
 export const needLevel = (spot) => Math.max(JUNK[spot.type].lvl, spot.far ? BACK_LOT_LEVEL : 1);
 // What a broken piece of junk drops: { common: n, uncommon: n, rare: n, core: n }.
@@ -271,7 +311,15 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
     return { i, spot, j, group: g, cracks, lock, box, hp: j.hp, broken: false, respawnIn: 0, need: needLevel(spot) };
   });
 
-  const extraBoxes = school ? buildSchoolDecor(root, def, C) : (buildForestJunk(root, def, C), []);
+  const extraBoxes = school ? buildSchoolDecor(root, def, C) : buildForestJunk(root, def, C);
+  // The Junkyard (build 95): the grid's full-cell walls stood in for wrecks and
+  // trees (invisible walls). Keep only the floor/roof and the station's walls;
+  // the scenery brings its own solid shapes.
+  const mapSolids = school ? map.colliders : map.colliders.filter((b) => b.max.y <= 0.01 || b.min.y >= def.wallHeight - 0.01);
+  if (!school) {
+    const rows = def.layout.trim().split('\n'), r = L.room;
+    for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (rows[y][x] === '#') { const c = C(x, y); mapSolids.push({ min: new THREE.Vector3(c.x - CELL / 2, 0, c.z - CELL / 2), max: new THREE.Vector3(c.x + CELL / 2, def.wallHeight, c.z + CELL / 2) }); }
+  }
 
   // Yellow arrows on the floor: entrance -> station.
   const arrowShape = new THREE.Shape([new THREE.Vector2(0, 0.35), new THREE.Vector2(0.25, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.09, -0.3), new THREE.Vector2(-0.09, -0.3), new THREE.Vector2(-0.09, 0), new THREE.Vector2(-0.25, 0)]);
@@ -302,10 +350,10 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
   panel.position.set(px, 1.95, wallZ + 0.03); root.add(panel);
   const benchBox = { min: new THREE.Vector3(px - 1.2, 0, wallZ), max: new THREE.Vector3(px + 1.2, 0.9, wallZ + 0.55) };
   boxMesh(2.4, 0.9, 0.55, lam(0x5a4a3a), px, 0.45, wallZ + 0.275);
-  const buttons = GEAR.map((gear, k) => {
+  const buttons = GEAR.filter((g) => !g.shop).map((gear, k) => {
     const mat = lam(0x404040, { emissive: 0x000000 });
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.05, 16), mat);
-    b.position.set(px - 0.96 + k * 0.48, 0.93, wallZ + 0.3); root.add(b);
+    b.position.set(px - 0.85 + k * 0.565, 0.93, wallZ + 0.3); root.add(b);
     return { gear, mesh: b, mat, pos: b.position.clone(), cool: 0 };
   });
   // The supply crate (flares), in the south-east corner.
@@ -316,6 +364,33 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
   supply.position.set(sc.x + 0.3, sc.y, sc.z + 0.3); root.add(supply);
   const supplySign = signPlane('SUPPLIES: TOUCH FOR FLARES', '#80ff60'); supplySign.position.set(sc.x + 0.3, 1.2, sc.z + 0.3); supplySign.rotation.y = Math.PI * 0.75; root.add(supplySign);
   const supplyBox = { min: new THREE.Vector3(supply.position.x - 0.4, 0, supply.position.z - 0.3), max: new THREE.Vector3(supply.position.x + 0.4, 0.6, supply.position.z + 0.3) };
+  // Build 95: the COIN SHOP (north wall, right of the door) and the backpack
+  // hanging on a hook (east wall).
+  const shx = C(R.x1 - 1, R.y0).x - 0.4;
+  const shopC = document.createElement('canvas'); shopC.width = 768; shopC.height = 512;
+  const shopTex = new THREE.CanvasTexture(shopC); shopTex.colorSpace = THREE.SRGBColorSpace;
+  const shopPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.2), new THREE.MeshBasicMaterial({ map: shopTex }));
+  shopPanel.position.set(shx, 1.85, wallZ + 0.03); root.add(shopPanel);
+  boxMesh(1.8, 0.9, 0.55, lam(0x2a3a4a), shx, 0.45, wallZ + 0.275);
+  boxMesh(1.84, 0.05, 0.59, lam(0xe0b020), shx, 0.92, wallZ + 0.275);
+  const shopBench = { min: new THREE.Vector3(shx - 0.9, 0, wallZ), max: new THREE.Vector3(shx + 0.9, 0.9, wallZ + 0.55) };
+  const shopButtons = SHOP.map((item, k) => {
+    const mat = lam(0x404040, { emissive: 0x000000 });
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.05, 16), mat);
+    b.position.set(shx - 0.66 + k * 0.44, 0.97, wallZ + 0.3); root.add(b);
+    return { item, mesh: b, mat, pos: b.position.clone(), cool: 0 };
+  });
+  const hookAt = new THREE.Vector3(inner.x1 - 0.1, 1.45, C(R.x1 - 1, R.y0 + 1).z);
+  boxMesh(0.04, 0.04, 0.16, lam(0x2a2a2a), hookAt.x + 0.04, hookAt.y + 0.12, hookAt.z);
+  const packMesh = new THREE.Group();
+  boxMesh(0.36, 0.48, 0.2, lam(0x3a5a2a), 0, 0, 0, packMesh);           // the bag
+  boxMesh(0.3, 0.2, 0.06, lam(0x2e4a22), 0, -0.08, -0.13, packMesh);    // front pocket
+  boxMesh(0.37, 0.06, 0.21, lam(0x2a3a1e), 0, 0.21, 0, packMesh);       // the flap
+  for (const sx of [-0.1, 0.1]) boxMesh(0.04, 0.44, 0.03, lam(0x1a1a1a), sx, 0, 0.11, packMesh);   // straps
+  packMesh.position.copy(hookAt).add(new THREE.Vector3(-0.12, -0.12, 0)); packMesh.rotation.y = -Math.PI / 2; root.add(packMesh);
+  const packSign = signPlane('BACKPACK: GRIP IT, PUT IT ON YOUR BACK', '#80ff60', 1.9);
+  packSign.position.set(inner.x1 - 0.03, 2.2, hookAt.z); packSign.rotation.y = -Math.PI / 2; root.add(packSign);
+  const shopInfo = { c: shopC, tex: shopTex, buttons: shopButtons, packMesh, packHome: packMesh.position.clone(), packRot: packMesh.rotation.y };
   // Station sign over each doorway (outside), so you know you found it.
   const SIDES = { n: [Math.PI, 0, -1], s: [0, 0, 1], w: [-Math.PI / 2, -1, 0], e: [Math.PI / 2, 1, 0] };
   for (const [x, y, ry, ox, oz] of R.doors.map(([x, y]) => [x, y, ...SIDES[y === R.y0 ? 'n' : y === R.y1 ? 's' : x === R.x0 ? 'w' : 'e']])) {
@@ -346,12 +421,11 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
 
   // Loose boxes (build 92).
   const boxes = L.boxes.map((spot) => {
-    const B = BOXES[spot.type], [sx, sy, sz] = B.size, c = C(spot.x, spot.y, spot.l || 0);
+    const B = ORES[spot.type], [sx, , sz] = B.size, c = C(spot.x, spot.y, spot.l || 0);
     const group = new THREE.Group();
-    boxMesh(sx, sy, sz, lam(B.color), 0, sy / 2, 0, group);
-    { const sh = blobShadow(Math.max(sx, sz) * 0.8); sh.position.y = 0.014; group.add(sh); }
-    if (spot.type === 'box') { boxMesh(sx + 0.005, 0.04, 0.06, lam(0xd8c898), 0, sy - 0.015, 0, group); }   // tape
-    else { boxMesh(0.2, 0.04, 0.04, lam(0x2a2a2a), 0, sy + 0.04, 0, group); boxMesh(sx + 0.005, 0.02, sz + 0.005, lam(0x8a8a8a), 0, sy * 0.6, 0, group); }   // handle, latch strip
+    oreMesh(B, spot.x * 131 + spot.y * 17 + (spot.l || 0) * 7 + 1, group);
+    { const sh = blobShadow(Math.max(sx, sz) * 0.9); sh.position.y = 0.014; group.add(sh); }
+    if (B.glow) { const gl = new THREE.PointLight(0x60e0ff, 0.8, 3); gl.position.y = 0.3; group.add(gl); }
     const home = new THREE.Vector3(c.x + 0.35, c.y, c.z - 0.3);
     group.position.copy(home); group.rotation.y = (spot.x * 7 + spot.y * 3) % 6;
     root.add(group);
@@ -374,14 +448,14 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
   const toMid = new THREE.Vector3(rc.x - ox, 0, rc.z - oz).normalize();
   openBtn.position.set(ox + toMid.x * 0.5, 0.8, oz + toMid.z * 0.5); openBtn.lookAt(openBtn.position.clone().add(toMid)); openBtn.rotateX(Math.PI / 2); root.add(openBtn);
   tray.position.set(ox + toMid.x * 0.55, 0.35, oz + toMid.z * 0.55); root.add(tray);
-  for (const [txt, w, y] of [['BOX OPENER', 1.3, 2.05], ['DROP A BOX IN, OR PRESS THE RED BUTTON', 1.9, 1.7]]) {
+  for (const [txt, w, y] of [['ORE CRUSHER', 1.3, 2.05], ['DROP AN ORE IN, OR PRESS RED: PARTS + COINS', 2.1, 1.7]]) {
     const sg = signPlane(txt, '#60c0ff', w); sg.position.set(ox + toMid.x * 0.1, y, oz + toMid.z * 0.1); sg.lookAt(ox + toMid.x, y, oz + toMid.z); root.add(sg);
   }
   const openerBox = { min: new THREE.Vector3(ox - 0.55, 0, oz - 0.55), max: new THREE.Vector3(ox + 0.55, 1.05, oz + 0.55) };
   const openerInfo = { button: openBtn.position.clone(), mat: openMat, hopper: new THREE.Vector3(ox, 1.25, oz), out: tray.position.clone() };
 
-  const colliders = () => [...map.colliders, ...extraBoxes, benchBox, supplyBox, openerBox, ...elevators.flatMap((E) => E.boxes()), ...junk.filter((k) => !k.broken).map((k) => k.box)];
-  return { kind, def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, boxes, opener: openerInfo, inner, spawn: C(...L.spawn), elevators, colliders };
+  const colliders = () => [...mapSolids, ...extraBoxes, benchBox, shopBench, supplyBox, openerBox, ...elevators.flatMap((E) => E.boxes()), ...junk.filter((k) => !k.broken).map((k) => k.box)];
+  return { kind, def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, shop: shopInfo, supplyBox, boxes, opener: openerInfo, inner, spawn: C(...L.spawn), elevators, colliders };
 }
 // ---- The forest junkyard look (build 91) ------------------------------------
 // Rusting buses and cars, trucks, piles of barrels and tyres, trees, a forest
@@ -487,14 +561,21 @@ function buildForestJunk(root, def, C) {
     }
   };
   // Wrecks and piles, each filling its footprint (with a little jitter).
+  // Build 95: solid shapes that match what you see (no invisible walls).
+  const solids = [];
+  const solid = (cx, cz, hx, hz, h) => solids.push({ min: new THREE.Vector3(cx - hx, 0, cz - hz), max: new THREE.Vector3(cx + hx, h, cz + hz) });
+  const SIZE = { bus: [5.7, 2.15, 2.4], car: [3.8, 1.8, 1.45], truck: [3.4, 2.0, 1.8], pile: [1.3, 1.3, 1.3] };
   for (const hp of L.heaps) {
     const r = rng(hp.seed), a = C(hp.x0, hp.y0);
     const cx = a.x + (hp.w - 1) * CELL / 2, cz = a.z + (hp.h - 1) * CELL / 2;
     const along = hp.w >= hp.h ? 0 : Math.PI / 2, flip = r() < 0.5 ? Math.PI : 0, j = (r() - 0.5) * 0.25;
-    const P = place(cx, cz, along + flip + j + (hp.kind === 'truck' ? Math.PI / 4 : 0), (r() - 0.5) * 0.06, (r() - 0.5) * 0.08, -0.06);
+    const yaw = along + flip + j;
+    const P = place(cx, cz, yaw, (r() - 0.5) * 0.06, (r() - 0.5) * 0.08, -0.06);
     ({ bus, car, truck, pile })[hp.kind](P, r);
+    const [Ln, Wd, H] = SIZE[hp.kind], co = Math.abs(Math.cos(yaw)), si = Math.abs(Math.sin(yaw));
+    solid(cx, cz, co * Ln / 2 + si * Wd / 2, si * Ln / 2 + co * Wd / 2, H);
   }
-  for (const [x, y] of L.trees) { const c = C(x, y); tree(c.x + (R() - 0.5) * 0.4, c.z + (R() - 0.5) * 0.4, R); }
+  for (const [x, y] of L.trees) { const c = C(x, y), tx = c.x + (R() - 0.5) * 0.4, tz = c.z + (R() - 0.5) * 0.4; tree(tx, tz, R); solid(tx, tz, 0.22, 0.22, 6); }
   // The forest edge: the border and three rings of trees outside it (not over the elevator).
   const Wn = def.layout.split('\n')[0].length;
   for (let y = -7; y < Wn + 7; y++) for (let x = -7; x < Wn + 7; x++) {
@@ -514,12 +595,35 @@ function buildForestJunk(root, def, C) {
     else if (t < 0.88) for (let k = 0; k < 3; k++) piece(P, 'plain', cyl, 0x3a2a1a, (R() - 0.5) * 0.6, 0.05, (R() - 0.5) * 0.6, 0.035, 0.8 + R() * 1.2, 0.035, 0, R() * 3, Math.PI / 2);
     else piece(P, 'rust', cyl, pick(R, [0x7a4a2a, 0x3a5a7a]), 0, 0.3, 0, 0.3, 0.9, 0.3, Math.PI / 2, 0, 0);
   }
+  // A rusty chain-link fence all round the yard (with a gap to the elevator).
+  {
+    const rowsL = def.layout.split('\n'), Wn2 = rowsL[0].length, Hn = rowsL.length;
+    const c0 = C(0, 0), ox = c0.x - CELL / 2, oz = c0.z - CELL / 2;
+    const X0 = ox + CELL, X1 = ox + (Wn2 - 1) * CELL, Z0 = oz + CELL, Z1 = oz + (Hn - 1) * CELL, FH2 = 2.6, T2 = 0.06;
+    const gz0 = oz + L.exit[1] * CELL, gz1 = gz0 + CELL;
+    const runs = [[X0, Z0, X1, Z0], [X0, Z1, X1, Z1], [X1, Z0, X1, Z1], [X0, Z0, X0, gz0], [X0, gz1, X0, Z1], [ox, gz0, X0, gz0], [ox, gz1, X0, gz1]];
+    const link = document.createElement('canvas'); link.width = link.height = 64;
+    { const g = link.getContext('2d'); g.strokeStyle = '#8a7a6a'; g.lineWidth = 2; for (let k = -64; k < 128; k += 12) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k + 64, 0); g.lineTo(k, 64); g.stroke(); } g.fillStyle = 'rgba(150,70,30,0.5)'; for (let k = 0; k < 30; k++) g.fillRect(Math.random() * 64, Math.random() * 64, 3, 3); }
+    const linkTex = new THREE.CanvasTexture(link); linkTex.wrapS = linkTex.wrapT = THREE.RepeatWrapping; linkTex.colorSpace = THREE.SRGBColorSpace;
+    const meshMat = new THREE.MeshLambertMaterial({ map: linkTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
+    const postMat = new THREE.MeshLambertMaterial({ map: rustTexture(true) });
+    for (const [ax, az, bx, bz] of runs) {
+      const len = Math.hypot(bx - ax, bz - az); if (len < 0.1) continue;
+      const tex = linkTex.clone(); tex.repeat.set(len / 0.6, FH2 / 0.6); tex.needsUpdate = true;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, FH2), meshMat.clone()); m.material.map = tex;
+      m.position.set((ax + bx) / 2, FH2 / 2, (az + bz) / 2); m.rotation.y = ax === bx ? Math.PI / 2 : 0; root.add(m);
+      for (let k = 0; k <= Math.ceil(len / 2.5); k++) { const t = Math.min(1, k * 2.5 / len); const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, FH2 + 0.2, 6), postMat); post.position.set(ax + (bx - ax) * t, (FH2 + 0.2) / 2, az + (bz - az) * t); root.add(post); }
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 6), postMat); top.rotation.set(ax === bx ? Math.PI / 2 : 0, 0, ax === bx ? 0 : Math.PI / 2); top.position.set((ax + bx) / 2, FH2, (az + bz) / 2); root.add(top);
+      solids.push({ min: new THREE.Vector3(Math.min(ax, bx) - T2, 0, Math.min(az, bz) - T2), max: new THREE.Vector3(Math.max(ax, bx) + T2, FH2 + 1, Math.max(az, bz) + T2) });
+    }
+  }
   M.build(root, {
     paint: new THREE.MeshLambertMaterial({ map: paintTexture(), vertexColors: true }),
     rust: new THREE.MeshLambertMaterial({ map: rustTexture(), vertexColors: true }),
     plain: new THREE.MeshLambertMaterial({ vertexColors: true }),
     glass: new THREE.MeshLambertMaterial({ vertexColors: true }),
   });
+  return solids;
 }
 
 export const SHAFT_TOP = 60;
@@ -735,7 +839,9 @@ export class Salvage {
     this.active = false;
     this.bag = Object.fromEntries(RARITIES.map((r) => [r, 0]));
     this.flares = 0;
-    this.pack = [];                 // build 92: boxes in the backpack (their types)
+    this.pack = [];                 // build 92: what's in the backpack (ore spots)
+    this.worn = false;              // build 95: you have to put the backpack on first
+    this.shopKey = '';
     this.held = [null, null];       // a box in each hand
     this.prevGrip = [false, false];
     this.opening = []; this.openT = 0; this.btnCool = 0;
@@ -763,6 +869,7 @@ export class Salvage {
     this.bag = { ...Object.fromEntries(RARITIES.map((r) => [r, 0])), ...(opts.carry?.bag || {}) };
     this.pack = [...(opts.carry?.pack || [])]; this.held = [null, null]; this.opening = [];
     this.flares = opts.carry?.flares ?? 0;
+    this.worn = !!opts.carry?.worn; this.hangPack();
     for (const b of this.w.boxes) this.restoreBox(b);
     this.second = false; this.grace = 3;
     for (const p of this.parts) this.w.root.remove(p.mesh);
@@ -796,7 +903,9 @@ export class Salvage {
       : ['THE JUNKYARD', 'Smash junk for parts. Follow the arrows to the SALVAGE STATION.', 'Smashing is loud: ALL the monsters are in here.'];
   }
   // What you take with you in the elevator.
-  carry() { const held = this.held.filter(Boolean).map((b) => b.spot); return { bag: { ...this.bag }, pack: [...this.pack, ...held].slice(0, progress.packSize()), flares: this.flares }; }
+  carry() { const held = this.held.filter((b) => b && !b.isPack).map((b) => b.spot); return { bag: { ...this.bag }, pack: this.worn ? [...this.pack, ...held].slice(0, progress.packSize()) : [], flares: this.flares, worn: this.worn || this.held.some((b) => b?.isPack) }; }
+  // The backpack on its hook (when you're not wearing it).
+  hangPack() { const S = this.w.shop; S.packMesh.visible = !this.worn; S.packMesh.position.copy(S.packHome); S.packMesh.rotation.set(0, S.packRot, 0); }
   leave() {
     this.active = false;
     for (const lf of this.lifts) lf.reset();
@@ -811,7 +920,14 @@ export class Salvage {
   // ---- Boxes and the backpack (build 92) ----
   restoreBox(b) { b.state = 'home'; b.group.visible = true; b.group.position.copy(b.home); }
   grabBox(i, pos) {
-    const b = this.w.boxes.find((q) => q.state === 'home' && q.group.position.distanceTo(pos) < 0.4);
+    const S = this.w.shop;
+    if (!this.worn && !this.held.some((b) => b?.isPack) && S.packMesh.position.distanceTo(pos) < 0.4) {
+      this.held[i] = { isPack: true, group: S.packMesh, B: { size: [0.36, 0.1, 0.2] } };
+      this.h.sound.beep(440, 0.05, 0.1); this.h.pulseBoth(0.3, 50);
+      this.h.hud.announce(['THE BACKPACK', 'Put it over your shoulder and let go to wear it'], 3, '#80ff60');
+      return;
+    }
+    const b = this.w.boxes.find((q) => q.state === 'home' && q.group.position.distanceTo(pos.clone().setY(pos.y - 0.15)) < 0.4);
     if (!b) return;
     b.state = 'held'; this.held[i] = b;
     this.h.sound.beep(440, 0.05, 0.1); this.h.pulseBoth(0.2, 40);
@@ -819,18 +935,29 @@ export class Salvage {
   releaseBox(i, pos, head, t) {
     const b = this.held[i]; this.held[i] = null;
     const op = this.w.opener;
+    const overShoulder = Math.hypot(pos.x - head.x, pos.z - head.z) < 0.4 && pos.y > head.y - 0.3;
+    if (b.isPack) {
+      if (overShoulder) {
+        this.worn = true; this.hangPack();
+        this.h.sound.chime(); this.h.pulseBoth(0.6, 150);
+        this.h.hud.announce(['BACKPACK ON', `Ores over your shoulder go in it (holds ${progress.packSize()})`], 3.5, '#80ff60');
+      } else this.hangPack();   // back on its hook
+      return;
+    }
     // Into the opener's hopper: it opens right away.
     if (pos.distanceTo(op.hopper) < 0.45) { this.gone(b); this.opening.push(b.spot); this.openT = Math.min(this.openT, 0.2); return; }
     // Over your shoulder (next to your head, at shoulder height or higher): into the backpack.
-    const flat = Math.hypot(pos.x - head.x, pos.z - head.z);
-    if (flat < 0.4 && pos.y > head.y - 0.25) {
-      if (this.pack.length >= progress.packSize()) {
+    if (overShoulder) {
+      if (!this.worn) {
         this.h.sound.beep(160, 0.2, 0.2);
-        this.h.hud.announce(['BACKPACK FULL', `It holds ${progress.packSize()} boxes. Upgrade it at the station.`], 2.5, '#ff9040');
+        this.h.hud.announce(["YOU'RE NOT WEARING A BACKPACK", 'It hangs on the wall in the salvage room: put it on first'], 3, '#ff9040');
+      } else if (this.pack.length >= progress.packSize()) {
+        this.h.sound.beep(160, 0.2, 0.2);
+        this.h.hud.announce(['BACKPACK FULL', `It holds ${progress.packSize()} ores. Buy a bigger one at the COIN SHOP.`], 2.5, '#ff9040');
       } else {
         this.gone(b); this.pack.push(b.spot);
         this.h.sound.beep(660, 0.08, 0.15); this.h.pulseBoth(0.4, 80);
-        this.h.hud.announce([`IN THE BACKPACK (${this.pack.length}/${progress.packSize()})`, 'Open it at the BOX OPENER in the station, or smash it'], 2.5, '#60c0ff');
+        this.h.hud.announce([`${b.B.name} IN THE BACKPACK (${this.pack.length}/${progress.packSize()})`, 'Crush it at the ORE CRUSHER in the salvage room'], 2.5, '#60c0ff');
         return;
       }
     }
@@ -847,16 +974,18 @@ export class Salvage {
   }
   pressOpener() {
     this.btnCool = 1;
-    if (!this.pack.length) { this.h.sound.beep(200, 0.15, 0.15); this.h.hud.announce(['YOUR BACKPACK IS EMPTY', 'Grip a box, then let go of it over your shoulder'], 3, '#60c0ff'); return; }
+    if (!this.pack.length) { this.h.sound.beep(200, 0.15, 0.15); this.h.hud.announce([this.worn ? 'YOUR BACKPACK IS EMPTY' : 'PUT THE BACKPACK ON FIRST', this.worn ? 'Grip an ore, then let go of it over your shoulder' : 'It hangs on the wall: grip it, let go over your shoulder'], 3, '#60c0ff'); return; }
     this.opening.push(...this.pack); this.pack = []; this.openT = 0.3;
     this.h.sound.beep(300, 0.2, 0.2); this.h.pulseBoth(0.5, 120);
   }
   openNext() {
     const spot = this.opening.shift(); this.openT = 0.7;
     const drops = rollDrops(spot), n = bagCount(drops);
-    const res = progress.bank(drops);
+    const res = progress.bank(drops), O = ORES[spot.type];
     this.h.sound.clatter?.(); this.h.pulseBoth(0.5, 90);
-    this.h.hud.announce([`OPENED A ${BOXES[spot.type].name}`, `${n} part${n === 1 ? '' : 's'} banked  ·  +${res.xp} XP${this.opening.length ? `  ·  ${this.opening.length} to go` : ''}`], 2.5, '#60c0ff');
+    this.h.earnCoins?.(O.coins, `crushed ${O.name.toLowerCase()}`);
+    this.h.hud.announce([`CRUSHED ${O.name}`, `${n} part${n === 1 ? '' : 's'} banked  ·  +${O.coins} coins  ·  +${res.xp} XP${this.opening.length ? `  ·  ${this.opening.length} to go` : ''}`], 2.5, '#60c0ff');
+    this.drawShop(true);
     if (res.ups.length) this.h.onLevelUp(res.ups);
     this.drawPanel(true);
   }
@@ -908,7 +1037,7 @@ export class Salvage {
       this.prevGrip[i] = grip;
       if (gripDown && !this.held[i]) this.grabBox(i, hd.pos);
       if (this.held[i]) {
-        const b = this.held[i]; b.group.position.copy(hd.pos).add(new THREE.Vector3(0, -b.B.size[1] / 2, 0));
+        const b = this.held[i]; b.group.position.copy(hd.pos).add(new THREE.Vector3(0, b.isPack ? -0.2 : -b.B.r * 0.7, 0));
         if (gripUp) this.releaseBox(i, hd.pos, head, t);
       }
       if (speed > HIT_SPEED && this.handCool[i] <= 0 && !this.held[i] && !grip) {
@@ -919,8 +1048,8 @@ export class Salvage {
         const k = this.w.junk.find((q) => !q.broken && hd.pos.x > q.box.min.x - 0.12 && hd.pos.x < q.box.max.x + 0.12 && hd.pos.z > q.box.min.z - 0.12 && hd.pos.z < q.box.max.z + 0.12 && hd.pos.y > q.box.min.y - 0.1 && hd.pos.y < q.box.max.y + 0.12);
         if (k) { this.handCool[i] = 0.3; this.hit(k, i, t); }
       }
-      this.collect(hd.pos, 0.3);
-      if (safe) this.pressButtons(hd.pos, t);
+      this.collect(hd.pos, progress.magnet ? 1.2 : 0.3);
+      if (safe) { this.pressButtons(hd.pos, t); this.pressShop(hd.pos); }
       if (safe && this.btnCool <= 0 && hd.pos.distanceTo(this.w.opener.button) < 0.14) this.pressOpener();
       const sb = this.w.supplyBox;
       if (safe && hd.pos.x > sb.min.x - 0.1 && hd.pos.x < sb.max.x + 0.1 && hd.pos.z > sb.min.z - 0.1 && hd.pos.z < sb.max.z + 0.1 && hd.pos.y < sb.max.y + 0.25 && this.flares < 3) {
@@ -929,7 +1058,7 @@ export class Salvage {
       }
       if (hd.by && this.flares > 0 && !this.flare) this.lightFlare(hd.pos);
     });
-    this.collect(head, 0.55);
+    this.collect(head, progress.magnet ? 2.5 : 0.55);
     // The opener: one box every 0.7 s, its parts go straight in the bank.
     this.btnCool = Math.max(0, this.btnCool - dt);
     if (this.opening.length && (this.openT -= dt) <= 0) this.openNext();
@@ -951,9 +1080,9 @@ export class Salvage {
     this.updateFlare(dt);
     this.updateMonsters(dt, t, head, safe);
     if (this.updateElevator(dt, head)) return null;
-    this.drawPanel();
+    this.drawPanel(); this.drawShop();
     const P = levelFromXp(progress.xp);
-    return [`PARTS ${this.bagCount}/${progress.bagSize()}  ·  PACK ${this.pack.length}/${progress.packSize()}  ·  FLARES ${this.flares}`, `LEVEL ${P.level}  ·  ${P.need ? `${P.into}/${P.need} XP` : 'MAX'}`, safe ? '#80ff60' : '#ffd020'];
+    return [`PARTS ${this.bagCount}/${progress.bagSize()}  ·  PACK ${this.worn ? `${this.pack.length}/${progress.packSize()}` : 'OFF'}  ·  FLARES ${this.flares}`, `LEVEL ${P.level}  ·  ${P.need ? `${P.into}/${P.need} XP` : 'MAX'}`, safe ? '#80ff60' : '#ffd020'];
   }
 
   // The mine elevator: riding (moves you with the cage), the door, and going
@@ -1013,6 +1142,49 @@ export class Salvage {
     this.h.hud.announce(['BANKED!', `${n} part${n === 1 ? '' : 's'}  ·  +${res.xp} XP`], 3.5, '#80ff60');
     if (res.ups.length) this.h.onLevelUp(res.ups);
     this.drawPanel(true);
+  }
+  // Build 95: the coin shop.
+  shopPrice(item) { return item.id === 'pack' ? (progress.tier('pack') >= MAX_TIER ? null : packCost(progress.tier('pack'))) : item.id === 'immunity' ? (progress.immunity >= 3 ? null : item.cost) : item.id === 'flares' ? (this.flares >= 9 ? null : item.cost) : (progress.magnet ? null : item.cost); }
+  pressShop(pos) {
+    for (const b of this.w.shop.buttons) {
+      b.cool = Math.max(0, b.cool - 1 / 60);
+      if (b.cool > 0 || pos.distanceTo(b.pos) > 0.1) continue;
+      b.cool = 1;
+      const it = b.item, price = this.shopPrice(it);
+      if (price == null) { this.h.sound.beep(160, 0.2, 0.2); this.h.hud.announce([`${it.name}: YOU HAVE THE MOST YOU CAN`], 2.5, '#ff9040'); continue; }
+      if (!this.h.spendCoins?.(price)) { this.h.sound.beep(160, 0.2, 0.2); this.h.hud.announce([`NOT ENOUGH COINS FOR ${it.name}`, `It costs ${price}. You have ${this.h.coins?.() ?? 0}. Crush ores, win rounds.`], 3, '#ff6040'); continue; }
+      if (it.id === 'pack') progress.raiseTier('pack');
+      if (it.id === 'immunity') progress.addImmunity(1);
+      if (it.id === 'flares') this.flares = Math.min(9, this.flares + 3);
+      if (it.id === 'magnet') progress.setMagnet();
+      this.h.sound.chime(); this.h.pulseBoth(0.8, 200);
+      this.h.hud.announce([`BOUGHT ${it.name}`, it.id === 'pack' ? `Your backpack holds ${progress.packSize()} ores now` : it.text], 3, '#80ff60');
+      this.drawShop(true);
+    }
+  }
+  drawShop(force = false) {
+    const S = this.w.shop, cn = this.h.coins?.() ?? 0;
+    const key = `${cn}|${progress.tier('pack')}|${progress.immunity}|${progress.magnet}|${this.flares}`;
+    if (!force && key === this.shopKey) return;
+    this.shopKey = key;
+    const g = S.c.getContext('2d'), W = S.c.width;
+    g.fillStyle = '#0e1218'; g.fillRect(0, 0, W, S.c.height);
+    g.strokeStyle = '#60c0ff'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, S.c.height - 8);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#60c0ff'; g.font = 'bold 48px sans-serif'; g.fillText('COIN SHOP', 28, 46);
+    g.textAlign = 'right'; g.fillStyle = '#ffd020'; g.fillText(`${cn} \u25cf`, W - 28, 46);
+    SHOP.forEach((it, i) => {
+      const x = 16 + i * 186, w = 176, price = this.shopPrice(it), can = price != null && cn >= price;
+      g.fillStyle = can ? '#12301e' : '#1a1a20'; g.fillRect(x, 90, w, 400);
+      g.strokeStyle = can ? '#60ff90' : '#3a4050'; g.lineWidth = 4; g.strokeRect(x, 90, w, 400);
+      g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = 'bold 26px sans-serif'; g.fillText(it.name, x + w / 2, 126);
+      g.fillStyle = '#b0c0d0'; g.font = '20px sans-serif'; wrap(g, it.text, w - 14).forEach((l, k) => g.fillText(l, x + w / 2, 176 + k * 26));
+      const have = it.id === 'pack' ? `HOLDS ${progress.packSize()}` : it.id === 'immunity' ? `YOU HAVE ${progress.immunity}` : it.id === 'flares' ? `YOU HAVE ${this.flares}` : progress.magnet ? 'OWNED' : '';
+      g.fillStyle = '#80ff90'; g.font = 'bold 22px sans-serif'; g.fillText(have, x + w / 2, 300);
+      g.fillStyle = price == null ? '#ffd020' : can ? '#ffd020' : '#ff8070'; g.font = 'bold 36px sans-serif'; g.fillText(price == null ? 'MAX' : `${price} \u25cf`, x + w / 2, 370);
+      g.fillStyle = can ? '#60ff90' : '#6a7080'; g.font = 'bold 20px sans-serif'; g.fillText('\u25bc PRESS BUTTON', x + w / 2, 460);
+    });
+    S.tex.needsUpdate = true;
+    for (const b of S.buttons) { const p = this.shopPrice(b.item), can = p != null && cn >= p; b.mat.color.setHex(can ? 0x2080ff : 0x505050); b.mat.emissive.setHex(can ? 0x0a2050 : 0x000000); }
   }
   pressButtons(pos, t) {
     for (const b of this.w.buttons) {
@@ -1120,6 +1292,13 @@ export class Salvage {
     }
   }
   caught(m) {
+    if (progress.useImmunity()) {
+      m.stun = 3; this.grace = 2;
+      this.h.sound.chime(); this.h.pulseBoth(1, 300);
+      this.h.hud.announce(['IMMUNITY!', `${m.skin.name} couldn't take you  ·  ${progress.immunity} left. RUN!`], 3, '#60ffff');
+      this.drawShop(true);
+      return;
+    }
     if (!this.second && hasPerk(progress.level, 'second')) {
       this.second = true; m.stun = 3; this.grace = 2;
       this.h.sound.scream?.(); this.h.pulseBoth(1, 300);
@@ -1130,9 +1309,9 @@ export class Salvage {
     this.bag = halveBag(this.bag);
     const lostBoxes = this.pack.length - Math.floor(this.pack.length / 2);
     this.pack = this.pack.slice(0, Math.floor(this.pack.length / 2));
-    for (let i = 0; i < 2; i++) if (this.held[i]) { this.restoreBox(this.held[i]); this.held[i] = null; }
+    for (let i = 0; i < 2; i++) if (this.held[i]) { if (this.held[i].isPack) this.hangPack(); else this.restoreBox(this.held[i]); this.held[i] = null; }
     this.h.caughtFx();
-    this.h.hud.announce([`CAUGHT BY ${m.skin.name}`, lost || lostBoxes ? `You dropped ${lost} part${lost === 1 ? '' : 's'}${lostBoxes ? ` and ${lostBoxes} box${lostBoxes === 1 ? '' : 'es'}` : ''}` : 'Your pockets were empty'], 4, '#ff3030');
+    this.h.hud.announce([`CAUGHT BY ${m.skin.name}`, lost || lostBoxes ? `You dropped ${lost} part${lost === 1 ? '' : 's'}${lostBoxes ? ` and ${lostBoxes} ore${lostBoxes === 1 ? '' : 's'}` : ''}` : 'Your pockets were empty'], 4, '#ff3030');
     for (const o of this.monsters) { o.mode = 'wander'; o.target = null; }
     const far = this.farCells(16);
     const [x, y, l] = far[Math.floor(Math.random() * far.length)];
@@ -1169,8 +1348,8 @@ export class Salvage {
     g.fillStyle = '#c0b090'; g.font = '28px sans-serif';
     g.fillText(next ? `NEXT: LEVEL ${next.level} ${next.name} - ${next.text}` : 'You have every perk!', 36, 222);
     // Upgrades, one column per button below.
-    GEAR.forEach((gear, i) => {
-      const x = 36 + i * 192, w = 178, tier = progress.tier(gear.id), can = progress.canUpgrade(gear.id);
+    GEAR.filter((g) => !g.shop).forEach((gear, i) => {
+      const x = 36 + i * 240, w = 226, tier = progress.tier(gear.id), can = progress.canUpgrade(gear.id);
       g.fillStyle = can ? '#1c3018' : '#221c14'; g.fillRect(x, 258, w, 350);
       g.strokeStyle = can ? '#60ff60' : '#5a4a30'; g.lineWidth = 4; g.strokeRect(x, 258, w, 350);
       g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = 'bold 30px sans-serif'; g.fillText(gear.name, x + w / 2, 296);

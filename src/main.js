@@ -1698,6 +1698,10 @@ const salvHost = (onAway) => ({
   onAway,
   caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.5; },
   onLevelUp: (ups) => levelUp(ups),
+  // Build 95: the coin shop and the Ore Crusher.
+  coins: () => coins(),
+  spendCoins: (n) => { if (coins() < n) return false; setCoins(coins() - n); shop?.refresh(); return true; },
+  earnCoins: (n, why) => earnCoins(n, why),
 });
 // The Junkyard (bottom of the mineshaft) and the school (build 93): the
 // elevator in each takes you to the other, with what you're carrying.

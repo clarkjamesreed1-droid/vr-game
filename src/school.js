@@ -8,7 +8,7 @@
 // (row 0), east is +x (column 28). The front door is in the east wall.
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
-import { rng, N4, CELL, pathBetween } from './salvage.js';
+import { rng, N4, CELL, pathBetween, oreType } from './salvage.js';
 
 export const SCHOOL_W = 29;
 export const SCHOOL_FH = 3.2;
@@ -143,7 +143,8 @@ export function schoolLayout(seed = 23) {
     if (floors[l][y][x] !== '.' || (l === 0 && (inStation(x, y) || (x >= 24 && y >= 2 && y <= 10))) || stairNear(x, y) || used.has(`${x},${y},${l}`)) continue;
     if ([...used].some((k) => { const [a, b, q] = k.split(',').map(Number); return q === l && Math.abs(a - x) + Math.abs(b - y) < 2; })) continue;
     used.add(`${x},${y},${l}`);
-    boxes.push({ x, y, l, type: BR() < 0.7 ? 'box' : 'toolbox', far: l === 1 && Math.hypot(x - spawn[0], y - spawn[1]) > 22 });
+    const far = l === 1 && Math.hypot(x - spawn[0], y - spawn[1]) > 22;
+    boxes.push({ x, y, l, type: oreType(BR(), far), far });   // build 95: ores
   }
   const rows = (g) => g.map((r) => r.join(''));
   const layoutFloors = [rows(g0), rows(g1)];
@@ -168,7 +169,7 @@ export function schoolDef(seed = 23) {
     wallHeight: SCHOOL_FH,
     ledgeHeight: 1.2,
     crateHeight: 0.9,
-    fog: [5, 26],
+    fog: [3, 19],   // build 95: darker, closer fog
     floors: L.floors.map((f) => f.join('\n')),
     salvage: L,
   };

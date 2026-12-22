@@ -48,7 +48,7 @@ export const TIER_COLOR = { bronze: '#d08a40', silver: '#d8e0ec', gold: '#ffc830
 // Gear you upgrade at the workbench with parts (5 tiers each).
 export const GEAR = [
   { id: 'bag', name: 'POCKETS', text: '+2 parts carried per tier' },
-  { id: 'pack', name: 'BACKPACK', text: 'Holds 1 more box per tier (level 1 is free: 2 boxes)' },
+  { id: 'pack', name: 'BACKPACK', text: 'Holds 1 more ore per level (level 1 is free: 2 ores)', shop: true },   // build 95: bought with coins at the shop
   { id: 'gloves', name: 'GLOVES', text: 'Hit harder: break junk faster' },
   { id: 'boots', name: 'BOOTS', text: 'Quieter: smashing fills the noise meter slower' },
   { id: 'heart', name: 'HEART', text: 'Sanity drains 10% slower per tier' },
@@ -71,8 +71,9 @@ function load() {
       xp: Math.max(0, d.xp | 0),
       parts: Object.fromEntries(RARITIES.map((r) => [r, Math.max(0, d.parts?.[r] | 0)])),
       gear: Object.fromEntries(GEAR.map((g) => [g.id, Math.min(MAX_TIER, Math.max(0, d.gear?.[g.id] | 0))])),
+      items: { immunity: Math.max(0, d.items?.immunity | 0), magnet: d.items?.magnet ? 1 : 0 },
     };
-  } catch { return { xp: 0, parts: Object.fromEntries(RARITIES.map((r) => [r, 0])), gear: Object.fromEntries(GEAR.map((g) => [g.id, 0])) }; }
+  } catch { return { xp: 0, parts: Object.fromEntries(RARITIES.map((r) => [r, 0])), gear: Object.fromEntries(GEAR.map((g) => [g.id, 0])), items: { immunity: 0, magnet: 0 } }; }
 }
 let state = load();
 const save = () => set(KEY, JSON.stringify(state));
@@ -119,5 +120,12 @@ export const progress = {
   sanityDrainMul() { return 1 - 0.1 * this.tier('heart'); },
   sanityFloor() { return hasPerk(this.level, 'safes') ? 25 : 0; },
   // For tests / the dev room.
-  reset(d = {}) { state = { xp: 0, parts: Object.fromEntries(RARITIES.map((r) => [r, 0])), gear: Object.fromEntries(GEAR.map((g) => [g.id, 0])), ...d }; save(); },
+  // Build 95: things from the coin shop.
+  get immunity() { return state.items.immunity; },
+  get magnet() { return !!state.items.magnet; },
+  addImmunity(n = 1) { state.items.immunity += n; save(); },
+  useImmunity() { if (state.items.immunity <= 0) return false; state.items.immunity--; save(); return true; },
+  setMagnet() { state.items.magnet = 1; save(); },
+  raiseTier(id) { if (this.tier(id) >= MAX_TIER) return false; state.gear[id]++; save(); return true; },
+  reset(d = {}) { state = { xp: 0, parts: Object.fromEntries(RARITIES.map((r) => [r, 0])), gear: Object.fromEntries(GEAR.map((g) => [g.id, 0])), items: { immunity: 0, magnet: 0 }, ...d }; save(); },
 };

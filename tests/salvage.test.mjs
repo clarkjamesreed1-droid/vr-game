@@ -80,3 +80,20 @@ test('build 92: loose boxes and the backpack', () => {
   assert.equal(progress.packSize(), 3);
   progress.reset();
 });
+
+// Build 95: ores, the coin shop's items.
+{
+  const { ORES, oreType, SHOP, packCost, salvageLayout } = await import('../src/salvage.js');
+  const { progress } = await import('../src/progress.js');
+  const L = salvageLayout();
+  assert.ok(L.boxes.every((b) => ORES[b.type]), 'every loose thing in the yard is an ore');
+  assert.ok(L.boxes.filter((b) => b.far).every((b) => ['silver', 'gold', 'crystal'].includes(b.type)), 'the far part has the good ores');
+  assert.equal(oreType(0.1, false), 'copper');
+  assert.equal(SHOP.length, 4); assert.equal(packCost(0), 40);
+  progress.reset();
+  assert.equal(progress.immunity, 0); progress.addImmunity(2); assert.equal(progress.useImmunity(), true); assert.equal(progress.immunity, 1);
+  assert.equal(progress.magnet, false); progress.setMagnet(); assert.equal(progress.magnet, true);
+  const before = progress.packSize(); progress.raiseTier('pack'); assert.equal(progress.packSize(), before + 1);
+  progress.reset();
+  console.log('ok - ores and the coin shop');
+}

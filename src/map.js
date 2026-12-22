@@ -87,8 +87,8 @@ const STYLES = {
     floor: () => schoolFloor(),
     ceiling: () => tiles('#a9ada4', '#6e7268', false),
     crate: 0x6a5a40, ledge: 0x7a7a72, slab: 0x8a8a80, slabPlain: true,
-    light: 0xe0ecf0, ambient: 0xb8c4c8, fog: 0x0a0c0c, panel: 0xe8f4ff,
-    lit: true, darkFog: true,
+    light: 0xc8d4dc, ambient: 0x8a96a0, fog: 0x040505, panel: 0xc8d8e8,
+    lit: true, darkFog: true, lightMul: 0.42,   // build 95: darker (half the lights are dead)
   },
   playplace: {
     wall: () => muralWall(),
