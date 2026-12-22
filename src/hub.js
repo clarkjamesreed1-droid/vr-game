@@ -12,6 +12,8 @@ import * as THREE from '../lib/three/three.module.js';
 import { makeArch } from './portalarch.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildTerminal } from './terminal.js';
+import { cutWall, addView } from './hangout.js';
+import { placeProps } from './map.js';
 
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
@@ -193,8 +195,12 @@ export function buildHub(scene, portalDefs) {
   box(HW, 3.0, PLAY_DOOR_Z - 1.6, HW + T, HH, PLAY_DOOR_Z + 1.6, wallMat);
   box(HW, 0, MONSTER_DOOR_Z + 1.8, HW + T, HH, HD, wallMat);
   box(HW, 3.3, MONSTER_DOOR_Z - 1.8, HW + T, HH, MONSTER_DOOR_Z + 1.8, wallMat);
-  box(-HW - T, 0, -HD - T, -TW, HH, -HD, wallMat);              // back, left of tunnel
-  box(TW, 0, -HD - T, HW + T, HH, -HD, wallMat);                // back, right of tunnel
+  // Back wall, left and right of the tunnel, with tall factory windows up high (build 102).
+  for (const [a0, a1, cs] of [[-HW - T, -TW, [-12, -7]], [TW, HW + T, [7, 12]]]) {
+    cutWall(group, (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, wallMat), solid,
+      { axis: 'x', a0, a1, t0: -HD - T, t1: -HD, h: HH, holes: cs.map((c) => ({ c, w: 3.2, y0: 4.4, y1: 7.6 })) });
+  }
+  addView(group, { x: 0, z: -75, ry: 0, len: 180, y: -3, h: 45 });
   box(-TW, TH, -HD - T, TW, HH, -HD, wallMat);                  // above tunnel
 
   // Columns, roof trusses, purlins.
@@ -311,6 +317,13 @@ export function buildHub(scene, portalDefs) {
   // Computer near the spawn, against the front wall.
   const terminal = buildTerminal(group, new THREE.Vector3(3, 0, HD), Math.PI);
   colliders.push(terminal.deskCollider());
+
+  // A break-room corner, an arcade row and plants (build 102).
+  placeProps(group, colliders, O, [
+    { ch: 'o', x: -15.2, z: 0.6, dir: [-1, 0] },
+    { ch: 'a', x: 8.6, z: -13.6, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 9.4, z: -13.6, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 10.2, z: -13.6, dir: [0, -1], cs: 0.8 },
+    { ch: 'p', x: -15.4, z: -1.1, cs: 1 }, { ch: 'p', x: -15.4, z: 2.3, cs: 1 }, { ch: 'p', x: 3, z: -13.4, cs: 1 }, { ch: 'p', x: -3, z: -13.4, cs: 1 },
+  ]);
 
   // ---- Tunnel ------------------------------------------------------------------
   box(-TW, -1, TZ, TW, 0, -HD, tunnelMat);

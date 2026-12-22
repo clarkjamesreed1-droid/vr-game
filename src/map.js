@@ -1243,7 +1243,7 @@ const FEATURE_COLORS = {
   hospital: { sofa: 0x3a5a6a, rug: 0x2a3a3a, accent: 0x90a0a0 },
 };
 // Night outside the windows: sky, stars, a moon on one side, and something on the horizon.
-function paintView(style, withMoon) {
+export function paintView(style, withMoon) {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 512;
   const g = c.getContext('2d'), W = c.width, H = c.height;
   const sky = g.createLinearGradient(0, 0, 0, H);
@@ -1391,7 +1391,41 @@ function buildFeatures(root, feats, levels, ctx) {
     for (const [x, z, ry, len, moon] of sides) {
       const t = paintView(styleName, moon); t.repeat.x = Math.max(1, Math.round(len / 60));
       const m = new THREE.Mesh(new THREE.PlaneGeometry(len, HT), new THREE.MeshBasicMaterial({ map: t, fog: false })); m.position.set(x, y + HT / 2, z); m.rotation.y = ry; root.add(m);
+      // Tall buildings (the hospital): plain night sky above the painting, so upper floors don't look out at nothing.
+      const upper = levels.length * FH + 15 - HT;
+      if (upper > 0) { const u = new THREE.Mesh(new THREE.PlaneGeometry(len, upper), new THREE.MeshBasicMaterial({ color: styleName === 'workshop' ? 0x060a18 : styleName === 'circus' ? 0x0c0618 : 0x03040a, fog: false })); u.position.set(x, y + HT + upper / 2, z); u.rotation.y = ry; root.add(u); }
     }
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(W2 + 2 * G, D2 + 2 * G), new THREE.MeshBasicMaterial({ color: styleName === 'workshop' ? 0x8a90a0 : 0x06070a, fog: false })); ground.rotation.x = -Math.PI / 2; ground.position.set(ox + W2 / 2, -0.05, oz + D2 / 2); root.add(ground);
   }
+}
+
+// Build 102: the same props for hand-built places (the hub, the lobby).
+// items: [{ ch: 'o' | 'a' | 'l' | 'p', x, z, dir: [dx, dz] (toward the wall behind it), cs }] in the group's
+// local coordinates; O is the group's world position (colliders are in world space).
+export function placeProps(root, colliders, O, items, styleName = 'backrooms') {
+  const style = { ledge: 0x8a8070, crate: 0x8a7a60 };
+  const tmp = new THREE.Group();
+  for (const it of items) {
+    const cs = it.cs || 1.6, [dx, dz] = it.dir || [0, -1];
+    const lr = ['...', '...', '...'].map((r) => [...r]); lr[1 + dz][1 + dx] = '#';
+    const local = [];
+    buildFeatures(tmp, [{ ch: it.ch, x: 1, y: 1, l: 0 }], [lr], {
+      cellX: (i) => it.x + (i - 1) * cs, cellZ: (j) => it.z + (j - 1) * cs, cs, FH: 0, TOP: 0, colliders: local,
+      style, styleName, ox: 0, oz: 0, w: 3, h: 3,
+    });
+    for (const c of local) { c.min.add(O); c.max.add(O); colliders.push(c); }
+  }
+  mergeByMaterial(tmp, root);
+}
+// Merge plain meshes that look the same into one (fewer draw calls); others are moved as they are.
+export function mergeByMaterial(from, to) {
+  const groups = new Map();
+  for (const m of [...from.children]) {
+    const mat = m.material;
+    if (!m.isMesh || mat.map || mat.transparent || m.renderOrder) { to.add(m); continue; }
+    const key = `${mat.type}|${mat.color.getHex()}|${mat.flatShading ? 1 : 0}`;
+    m.updateMatrix(); const g = m.geometry.clone().applyMatrix4(m.matrix);
+    const e = groups.get(key) || { mat, list: [] }; e.list.push(g.index ? g.toNonIndexed() : g); groups.set(key, e);
+  }
+  for (const { mat, list } of groups.values()) to.add(new THREE.Mesh(mergeGeometries(list.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; })), mat));
 }

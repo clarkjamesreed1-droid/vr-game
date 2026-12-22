@@ -2,6 +2,8 @@
 // hand, and a header showing what's being voted on. Built far away from the
 // maps (x = +200 m) in the same scene, so travelling there is a teleport.
 import * as THREE from '../lib/three/three.module.js';
+import { cutWall, addView } from './hangout.js';
+import { placeProps } from './map.js';
 import { buildTerminal } from './terminal.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
@@ -317,7 +319,17 @@ export function buildLobby(scene) {
   box(-HALF - T, 0, -HALF, -HALF, HEIGHT, MONSTER_DOOR_Z - 1.8, wallMat);
   box(-HALF - T, 0, MONSTER_DOOR_Z + 1.8, -HALF, HEIGHT, HALF, wallMat);
   box(-HALF - T, 3.3, MONSTER_DOOR_Z - 1.8, -HALF, HEIGHT, MONSTER_DOOR_Z + 1.8, wallMat);
-  box(HALF, 0, -HALF, HALF + T, HEIGHT, HALF, wallMat);
+  // East wall, with two real windows looking out at the night (build 102).
+  cutWall(group, (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, wallMat), (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, null),
+    { axis: 'z', a0: -HALF, a1: HALF, t0: HALF, t1: HALF + T, h: HEIGHT, holes: [{ c: -4.2, w: 1.8, y0: 0.9, y1: 2.6 }, { c: 5.3, w: 1.8, y0: 0.9, y1: 2.6 }] });
+  addView(group, { x: HALF + 14, z: 0, ry: -Math.PI / 2, len: 70, y: -3, h: 20 });
+  { const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 70), new THREE.MeshBasicMaterial({ color: 0x06070a, fog: false })); ground.rotation.x = -Math.PI / 2; ground.position.set(HALF + 7, -0.05, 0); group.add(ground); }
+  // A hangout corner, an arcade pair and plants (build 102).
+  placeProps(group, colliders, O, [
+    { ch: 'o', x: 5.8, z: 7.2, dir: [0, 1] },
+    { ch: 'a', x: 7.6, z: 0.9, dir: [1, 0], cs: 0.8 }, { ch: 'a', x: 7.6, z: 1.8, dir: [1, 0], cs: 0.8 },
+    { ch: 'p', x: 7.4, z: -7.4 }, { ch: 'p', x: -7.4, z: -7.4 }, { ch: 'p', x: 7.5, z: 2.6, cs: 1 },
+  ]);
 
   // A single bare bulb.
   for (const [bx, bz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {

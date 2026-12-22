@@ -7,12 +7,13 @@ import workshop from '../src/maps/workshop.js';
 import circus, { circusLayout } from '../src/maps/circus.js';
 import playplace from '../src/maps/playplace.js';
 import labyrinth from '../src/maps/labyrinth.js';
+import hospital from '../src/maps/hospital.js';
 import { BLOCKED } from '../src/ai.js';
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ok - ${name}`); };
 const grid = (def) => (def.floors || [def.layout]).map((t) => t.trim().split('\n').map((r) => [...r.trimEnd()]));
-const maps = { backrooms, workshop, circus, playplace, labyrinth };
+const maps = { backrooms, workshop, circus, playplace, labyrinth, hospital };
 
 test('every map got new pieces', () => {
   for (const [k, d] of Object.entries(maps)) {

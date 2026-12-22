@@ -456,3 +456,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 101
 - New layout characters in map.js: `w` inside window, `W` outer window (wall below 0.9 m and above 2.3 m, glass between, full-height collider so it looks as solid as it is), `o` sofa corner, `a` arcade, `l` pillar, `p` plant, `=` 1 m low wall, `k` skylight (top floor). All solid ones are in ai.js BLOCKED. Outer windows add a fog-free painted night backdrop 9 m outside the walls (per style).
 - src/maps/creative.js `addCreative(def, counts)` places them, seeded by the map name: windows only in 1-thick straight walls, outer windows where there's floor inside, solid pieces only on plain floor, never in corridors or near the gate, and each solid piece is undone if a flood fill loses any cell other than itself. Tests: tests/creative.test.mjs.
+
+## Build 102
+- src/hangout.js: `cutWall` builds a straight wall with real holes (glass, frame, deep sill, a collider in each hole) and `addView` puts the painted night scene from map.js `paintView` outside. Used for the lobby's east wall and the hub's back wall (sill 4.4 m, top 7.6 m).
+- map.js `placeProps(root, colliders, O, items)` reuses the round-map feature builder (sofa corner, arcade, pillar, plant) for hand-built places, and `mergeByMaterial` merges the pieces (the hub went 387 -> 411 draw calls instead of 449).
+- The hospital uses `addCreative` like the round maps. Outer-window backdrops get plain night sky above the painting for tall buildings.

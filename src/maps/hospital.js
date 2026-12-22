@@ -9,7 +9,9 @@
 //   r  a rock to throw        c  a crowbar to throw (hits harder)
 // floors[0] ground floor (ER), [1] wards, [2] surgery, [3] ICU, [4] children's
 // ward, [5] psych ward (rows of cells), [6] morgue (slabs), [7] top floor (half collapsed).
-export default {
+import { addCreative } from './creative.js';
+// Build 102: windows (between wards, and out at the town), waiting-room sofas, pillars, plants, skylights on the top floor.
+export default addCreative({
   name: 'St. Ash Hospital',
   style: 'hospital',
   origin: { x: 0, z: 600 },   // built away from everything else
@@ -140,4 +142,4 @@ export default {
 #..r....~.#..b.....#.c..#
 #########################
 `],
-};
+}, { windows: 6, outer: 6, sky: 3, lounges: 2, arcades: 0, pillars: 2, plants: 4, low: 1 });

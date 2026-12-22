@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [102, 'Hub, lobby, hospital glow-up', 'Real windows out at the night, sofa corners, arcade machines and plants in the hub, the lobby and the hospital.'],
   [101, 'More creative maps', 'Windows (with a night view outside), sofa corners, arcade machines, pillars, plants and skylights in every map.'],
   [100, 'NO VACANCY', 'New in Escape the Monsters: go door to door to ROOM 100. When the lights flicker, hide in a wardrobe or under a bed!'],
   [99, 'MIMIC mode', 'New game mode: the monster can look like any player or a prop. Touch someone you suspect to stun it!'],

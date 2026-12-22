@@ -276,3 +276,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
   - **An arcade corner** (in the Backrooms, the Circus and the Playplace): a row of machines with glowing screens.
   - **Pillars, big potted plants, low walls** you can see and climb over, and **moonlit skylights** in the roof.
 - Every map is checked so nothing new cuts off a spawn, a scroll or the gate, and every player gets the same map.
+
+### Build 102: Hub, lobby and hospital glow-up
+- **The hub:** tall factory windows high in the back wall, looking out at the night (you can look out from the catwalk too), a break-room sofa corner by the left wall, a row of three arcade machines by the back wall, and big plants.
+- **The lobby:** two real windows in the east wall with a night view of the town, a second sofa corner by the back-to-hub door, two arcade machines under the basketball hoop, and plants in the corners.
+- **St. Ash Hospital:** windows between the wards and out at the town on every floor, waiting-room sofas, pillars, plants, and moonlit skylights on the top floor.
+- All the windows are glass you bump into, so what you see is what's solid.
