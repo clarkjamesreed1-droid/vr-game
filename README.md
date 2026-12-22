@@ -220,3 +220,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **Boxes:** 28 cardboard boxes and toolboxes lie around the Junkyard. Hold **grip** near one to pick it up. Let go of it **over your shoulder** (next to your head) to put it in your backpack, or let go anywhere else to drop it.
 - **Opening them:** smash a box with your hand (loud, and you pick up the parts yourself), or the lazy way: the **BOX OPENER** in the station's south-west corner. Drop a box in its hopper, or press the red button to open everything in your backpack. Its parts go straight into the bank.
 - If a monster catches you, you lose half your boxes as well as half your parts. The parts BAG upgrade is now called POCKETS so it isn't mixed up with the backpack.
+
+### Build 93: The abandoned school
+- **No more portal.** In the hub's main hall there's a doorway in the left wall (sign: SCHOOL + SALVAGE). It leads down a long locker-lined hallway to the **rusty elevator**. Step into the cage and stand still: the door shuts and it goes down a mineshaft to the school.
+- **The school** is a huge abandoned two-floor maze: locker corridors, classrooms with desks and chalkboards, papers everywhere, three staircases. All the monsters are in there, plus 72 pieces of junk to smash and 34 boxes for your backpack.
+- **The salvage room:** out of the elevator, take a **right, then a left**. It has the upgrade panel and buttons (including the backpack), the Box Opener and flares.
+- **The Junkyard is still there:** the salvage room has another elevator that goes further down to it. Your parts, boxes and flares come with you between the school and the Junkyard. Ride the elevator you came in by to go back up.

@@ -13,6 +13,7 @@ import { Grid, gridFromDef } from './ai.js';
 import { MonsterAI } from './ai.js';
 import { buildMap } from './map.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
+import { schoolDef, buildSchoolDecor } from './school.js';
 import { MONSTER_SKINS } from './monsters.js';
 import { progress, RARITIES, GEAR, MAX_TIER, tierCost, hasPerk, levelFromXp, PERKS } from './progress.js';
 
@@ -24,7 +25,7 @@ const HEAPS = 60;                        // wrecks and piles in the yard
 const TREES = 110;                       // trees in the yard (the edge is forest too)
 const JUNK_SPOTS = 64;
 
-function rng(seed) {
+export function rng(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -34,7 +35,7 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+export const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // Returns { layout, monsterLayout, junk: [{x, y, dir, far, type}], room, spawn, exit, arrows: [{x, y, dir}] }.
 export function salvageLayout(seed = 11) {
@@ -133,10 +134,10 @@ export function salvageLayout(seed = 11) {
     taken.add(`${x},${y}`);
     boxes.push({ x, y, type: BR() < 0.7 ? 'box' : 'toolbox', far: Math.hypot(x - spawn[0], y - spawn[1]) > 25 });
   }
-  return { layout, monsterLayout, junk, heaps, trees, boxes, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc }, spawn, exit, arrows };
+  return { layout, monsterLayout, junk, heaps, trees, boxes, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc, doors: [[cc, r0], [cc, r1], [r0, cc], [r1, cc]] }, spawn, exit, exitDir: [-1, 0], arrows };
 }
 const open = (c) => c !== undefined && c !== '#';
-function reachable(g, [sx, sy]) {
+export function reachable(g, [sx, sy]) {
   const reach = new Set([`${sx},${sy}`]), q = [[sx, sy]];
   while (q.length) {
     const [x, y] = q.pop();
@@ -144,7 +145,7 @@ function reachable(g, [sx, sy]) {
   }
   return reach;
 }
-function pathBetween(g, [sx, sy], [tx, ty]) {
+export function pathBetween(g, [sx, sy], [tx, ty]) {
   const prev = new Map([[`${sx},${sy}`, null]]), q = [[sx, sy]];
   while (q.length) {
     const [x, y] = q.shift();
@@ -217,14 +218,18 @@ export function salvageDef(seed = 11) {
 const PART_COLOR = { common: 0xb8b8b0, uncommon: 0x40e060, rare: 0x40a0ff, core: 0xff40ff };
 const PART_NAME = { common: 'SCRAP', uncommon: 'WIRES', rare: 'CIRCUIT', core: 'CORE' };
 
-export function buildSalvage(scene, lighting) {
-  const def = salvageDef();
+// kind: 'yard' (the Junkyard, down the mineshaft) or 'school' (build 93: the
+// abandoned school off the hub, with the elevator down to the Junkyard).
+export function buildSalvage(scene, lighting, kind = 'yard') {
+  const school = kind === 'school';
+  const def = school ? schoolDef() : salvageDef();
   const map = buildMap(scene, def, lighting);
   map.root.visible = false;
   const grid = new Grid(gridFromDef(def));
-  const mgrid = new Grid(gridFromDef({ ...def, layout: def.salvage.monsterLayout }));
+  const mgrid = new Grid(gridFromDef(school ? { ...def, floors: def.salvage.monsterFloors.map((f) => f.join('\n')) } : { ...def, layout: def.salvage.monsterLayout }));
   const L = def.salvage, root = map.root;
-  const C = (x, y) => grid.center(x, y, 0);
+  const FH = def.wallHeight;
+  const C = (x, y, l = 0) => grid.center(x, y, 0).setY(l * FH);
   const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
   const boxMesh = (w, h, d, mat, x, y, z, parent = root) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; };
 
@@ -236,7 +241,7 @@ export function buildSalvage(scene, lighting) {
   };
   const junk = L.junk.map((spot, i) => {
     const j = JUNK[spot.type];
-    const c = C(spot.x, spot.y);
+    const c = C(spot.x, spot.y, spot.l || 0);
     const [dx, dy] = spot.dir;
     const along = dx !== 0 ? 'z' : 'x';     // the wall runs along this axis
     const [sw, sh, sd] = j.size;
@@ -265,7 +270,7 @@ export function buildSalvage(scene, lighting) {
     return { i, spot, j, group: g, cracks, lock, box, hp: j.hp, broken: false, respawnIn: 0, need: needLevel(spot) };
   });
 
-  buildForestJunk(root, def, C);
+  const extraBoxes = school ? buildSchoolDecor(root, def, C) : (buildForestJunk(root, def, C), []);
 
   // Yellow arrows on the floor: entrance -> station.
   const arrowShape = new THREE.Shape([new THREE.Vector2(0, 0.35), new THREE.Vector2(0.25, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.09, -0.3), new THREE.Vector2(-0.09, -0.3), new THREE.Vector2(-0.09, 0), new THREE.Vector2(-0.25, 0)]);
@@ -286,7 +291,7 @@ export function buildSalvage(scene, lighting) {
   const stripe = document.createElement('canvas'); stripe.width = stripe.height = 64;
   { const s = stripe.getContext('2d'); s.fillStyle = '#3a3a3a'; s.fillRect(0, 0, 64, 64); s.fillStyle = '#e0b020'; for (let k = -64; k < 64; k += 16) { s.beginPath(); s.moveTo(k, 64); s.lineTo(k + 8, 64); s.lineTo(k + 72, 0); s.lineTo(k + 64, 0); s.fill(); } }
   const stripeTex = new THREE.CanvasTexture(stripe); stripeTex.wrapS = stripeTex.wrapT = THREE.RepeatWrapping; stripeTex.repeat.set(1, 1); stripeTex.colorSpace = THREE.SRGBColorSpace;
-  for (const [x, y] of [[R.cx, R.y0], [R.cx, R.y1], [R.x0, R.cy], [R.x1, R.cy]]) { const c = C(x, y); const m = new THREE.Mesh(new THREE.PlaneGeometry(CELL, CELL), new THREE.MeshBasicMaterial({ map: stripeTex })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, c.y + 0.012, c.z); root.add(m); }
+  for (const [x, y] of R.doors) { const c = C(x, y); const m = new THREE.Mesh(new THREE.PlaneGeometry(CELL, CELL), new THREE.MeshBasicMaterial({ map: stripeTex })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, c.y + 0.012, c.z); root.add(m); }
   // The panel on the north wall (left of the door) and its 4 upgrade buttons on a bench below.
   const panelC = document.createElement('canvas'); panelC.width = 1024; panelC.height = 640;
   const panelTex = new THREE.CanvasTexture(panelC); panelTex.colorSpace = THREE.SRGBColorSpace;
@@ -311,62 +316,36 @@ export function buildSalvage(scene, lighting) {
   const supplySign = signPlane('SUPPLIES: TOUCH FOR FLARES', '#80ff60'); supplySign.position.set(sc.x + 0.3, 1.2, sc.z + 0.3); supplySign.rotation.y = Math.PI * 0.75; root.add(supplySign);
   const supplyBox = { min: new THREE.Vector3(supply.position.x - 0.4, 0, supply.position.z - 0.3), max: new THREE.Vector3(supply.position.x + 0.4, 0.6, supply.position.z + 0.3) };
   // Station sign over each doorway (outside), so you know you found it.
-  for (const [x, y, ry, ox, oz] of [[R.cx, R.y0, Math.PI, 0, -1], [R.cx, R.y1, 0, 0, 1], [R.x0, R.cy, -Math.PI / 2, -1, 0], [R.x1, R.cy, Math.PI / 2, 1, 0]]) {
+  const SIDES = { n: [Math.PI, 0, -1], s: [0, 0, 1], w: [-Math.PI / 2, -1, 0], e: [Math.PI / 2, 1, 0] };
+  for (const [x, y, ry, ox, oz] of R.doors.map(([x, y]) => [x, y, ...SIDES[y === R.y0 ? 'n' : y === R.y1 ? 's' : x === R.x0 ? 'w' : 'e']])) {
     const s = signPlane('SALVAGE STATION', '#ffd020'); const c = C(x, y);
     s.position.set(c.x + ox * (CELL / 2 + 0.02), 2.75, c.z + oz * (CELL / 2 + 0.02)); s.rotation.y = ry; root.add(s);
   }
-  // The mine elevator (build 89): a cage that rides a 60 m shaft down from
-  // the hub to the doorway in the maze's outer wall, and back up.
-  const dc = C(L.exit[0], L.exit[1]);
-  const ex = dc.x - CELL, ez = dc.z;          // the cage's middle (one cell outside the maze)
-  const shaftMat = new THREE.MeshLambertMaterial({ map: rockTexture(), side: THREE.BackSide });
-  shaftMat.map.repeat.set(1, SHAFT_TOP / 4);
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.5, SHAFT_TOP + 6, CELL + 0.5), shaftMat);
-  shaft.position.set(ex, (SHAFT_TOP + 6) / 2 + def.wallHeight, ez); root.add(shaft);   // starts above the maze's doorway
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffc060 });
-  for (let y = 6; y < SHAFT_TOP + 4; y += 6) for (const side of [-1, 1]) boxMesh(0.12, 0.25, 0.12, lampMat, ex + side * (CELL / 2 + 0.18), y, ez + (side > 0 ? 0.6 : -0.6));
-  const cage = new THREE.Group();
-  // Build 90: old and rusty: rust-streaked plates and bars, a dented roof, cables up the shaft.
-  const rustTex = rustTexture(), rustBars = rustTexture(true);
-  const iron = new THREE.MeshLambertMaterial({ map: rustBars }), plate = new THREE.MeshLambertMaterial({ map: rustTex });
-  boxMesh(CELL, 0.12, CELL, plate, 0, -0.06, 0, cage);
-  boxMesh(CELL, 0.1, CELL, iron, 0, 2.9, 0, cage);
-  const bar = new THREE.CylinderGeometry(0.025, 0.025, 2.9, 6).translate(0, 1.45, 0);
-  for (let k = 0; k <= 8; k++) {
-    const u = -CELL / 2 + (k / 8) * CELL;
-    for (const [x, z] of [[-CELL / 2, u], [u, -CELL / 2], [u, CELL / 2]]) { const m = new THREE.Mesh(bar, iron); m.position.set(x, 0, z); cage.add(m); }
+  // The mine elevators (build 89; build 93: any number, any way round).
+  // dir points out of the map, from the doorway cell to the cage.
+  const liftDefs = school ? [
+    { id: 'hub', exit: L.door, dir: [1, 0], awayY: LIFT_UP, inText: 'ELEVATOR: STAND INSIDE TO GO UP', outText: 'ELEVATOR \u25b2 HUB', alcove: FH },
+    { id: 'yard', exit: L.exit, dir: L.exitDir, awayY: -SHAFT_DOWN, inText: 'ELEVATOR: STAND INSIDE TO GO DOWN', outText: 'MINE ELEVATOR \u25bc JUNKYARD', alcove: FH },
+  ] : [
+    { id: 'school', exit: L.exit, dir: L.exitDir, awayY: SHAFT_TOP, inText: 'ELEVATOR: STAND INSIDE TO GO UP', outText: 'MINE ELEVATOR \u25b2 SCHOOL', alcove: 0, shaftFrom: def.wallHeight },
+  ];
+  const elevators = liftDefs.map((o) => {
+    const dc = C(o.exit[0], o.exit[1]);
+    const E = buildLift(root, { x: dc.x + o.dir[0] * CELL, z: dc.z + o.dir[1] * CELL, dir: o.dir, awayY: o.awayY, inText: o.inText, alcove: o.alcove, shaftFrom: o.shaftFrom ?? o.alcove });
+    E.id = o.id;
+    const sg = signPlane(o.outText, '#60ff90');
+    sg.position.set(dc.x - o.dir[0] * (CELL / 2 + 0.02), 2.75, dc.z - o.dir[1] * (CELL / 2 + 0.02)); sg.rotation.y = Math.atan2(-o.dir[0], -o.dir[1]); root.add(sg);
+    return E;
+  });
+  if (!school) { const entrySign = signPlane('FOLLOW THE ARROWS TO THE SALVAGE STATION', '#ffd020', 3.2); const ent = C(2, 2); entrySign.position.set(ent.x, 2.7, ent.z - CELL * 1.5 + 0.03 - 0.0); root.add(entrySign); }
+  else {   // just inside the front door: which way to go
+    const d = C(26, 9), sg = signPlane('SALVAGE ROOM: RIGHT, THEN LEFT', '#ffd020', 1.9);
+    sg.position.set(d.x, 2.7, d.z); sg.rotation.y = Math.PI / 2; root.add(sg);
   }
-  const door = new THREE.Group();   // a sliding grate on the maze side
-  const doorIron = new THREE.MeshLambertMaterial({ map: rustBars, color: 0xc08060 });
-  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(bar, doorIron); m.position.set(0, 0, -CELL / 2 + (k / 8) * CELL); door.add(m); }
-  for (const y of [0.15, 1.45, 2.75]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, CELL), doorIron); r.position.set(0, y, 0); door.add(r); }
-  door.position.x = CELL / 2; cage.add(door);
-  // Cross rails round the cage, rust plates bolted on the back, cables up into the dark.
-  for (const y of [0.15, 1.45, 2.75]) {
-    boxMesh(0.06, 0.06, CELL, iron, -CELL / 2, y, 0, cage);
-    for (const z of [-CELL / 2, CELL / 2]) boxMesh(CELL, 0.06, 0.06, iron, 0, y, z, cage);
-  }
-  boxMesh(0.04, 1.2, CELL * 0.9, plate, -CELL / 2 - 0.03, 0.7, 0, cage);
-  const cable = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
-  for (const z of [-0.3, 0.3]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, SHAFT_TOP + 10, 5), cable); c.position.set(0, 2.95 + (SHAFT_TOP + 10) / 2, z); cage.add(c); }
-  boxMesh(0.5, 0.3, 0.9, plate, 0, 3.1, 0, cage);   // the winch block on the roof
-  const cageLight = new THREE.PointLight(0xffb070, 2.6, 7); cageLight.position.set(0, 2.6, 0); cage.add(cageLight);
-  const upSign = signPlane('ELEVATOR: STAND INSIDE TO GO UP', '#60ff90', 1.9); upSign.position.set(-CELL / 2 + 0.05, 2.5, 0); upSign.rotation.y = Math.PI / 2; cage.add(upSign);
-  cage.position.set(ex, 0, ez); root.add(cage);
-  const outSign = signPlane('MINE ELEVATOR \u25b2 HUB', '#60ff90'); outSign.position.set(dc.x + CELL / 2 + 0.02, 2.75, dc.z); outSign.rotation.y = Math.PI / 2; root.add(outSign);
-  const elevator = { cage, door, x: ex, z: ez, doorOpen: 1 };
-  elevator.boxes = () => {
-    const y = cage.position.y, h = CELL / 2, X = ex, Z = ez;
-    const b = (x0, y0, z0, x1, y1, z1) => ({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
-    const out = [b(X - h, y - 0.4, Z - h, X + h, y, Z + h), b(X - h - 0.1, y, Z - h, X - h, y + 3, Z + h), b(X - h, y, Z - h - 0.1, X + h, y + 3, Z - h), b(X - h, y, Z + h, X + h, y + 3, Z + h + 0.1), b(X - h, y + 2.9, Z - h, X + h, y + 3.1, Z + h)];
-    if (elevator.doorOpen < 0.6) out.push(b(X + h, y, Z - h, X + h + 0.1, y + 3, Z + h));
-    return out;
-  };
-  const entrySign = signPlane('FOLLOW THE ARROWS TO THE SALVAGE STATION', '#ffd020', 3.2); const ent = C(2, 2); entrySign.position.set(ent.x, 2.7, ent.z - CELL * 1.5 + 0.03 - 0.0); root.add(entrySign);
 
   // Loose boxes (build 92).
   const boxes = L.boxes.map((spot) => {
-    const B = BOXES[spot.type], [sx, sy, sz] = B.size, c = C(spot.x, spot.y);
+    const B = BOXES[spot.type], [sx, sy, sz] = B.size, c = C(spot.x, spot.y, spot.l || 0);
     const group = new THREE.Group();
     boxMesh(sx, sy, sz, lam(B.color), 0, sy / 2, 0, group);
     if (spot.type === 'box') { boxMesh(sx + 0.005, 0.04, 0.06, lam(0xd8c898), 0, sy - 0.015, 0, group); }   // tape
@@ -399,8 +378,8 @@ export function buildSalvage(scene, lighting) {
   const openerBox = { min: new THREE.Vector3(ox - 0.55, 0, oz - 0.55), max: new THREE.Vector3(ox + 0.55, 1.05, oz + 0.55) };
   const openerInfo = { button: openBtn.position.clone(), mat: openMat, hopper: new THREE.Vector3(ox, 1.25, oz), out: tray.position.clone() };
 
-  const colliders = () => [...map.colliders, benchBox, supplyBox, openerBox, ...elevator.boxes(), ...junk.filter((k) => !k.broken).map((k) => k.box)];
-  return { def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, boxes, opener: openerInfo, inner, spawn: C(...L.spawn), elevator, colliders };
+  const colliders = () => [...map.colliders, ...extraBoxes, benchBox, supplyBox, openerBox, ...elevators.flatMap((E) => E.boxes()), ...junk.filter((k) => !k.broken).map((k) => k.box)];
+  return { kind, def, map, grid, mgrid, root, junk, panel: { c: panelC, tex: panelTex }, buttons, supplyBox, boxes, opener: openerInfo, inner, spawn: C(...L.spawn), elevators, colliders };
 }
 // ---- The forest junkyard look (build 91) ------------------------------------
 // Rusting buses and cars, trucks, piles of barrels and tyres, trees, a forest
@@ -537,6 +516,8 @@ function buildForestJunk(root, def, C) {
 }
 
 export const SHAFT_TOP = 60;
+export const SHAFT_DOWN = 14;
+export const LIFT_UP = 30;      // build 93: the school's entrance shaft (from the hub)   // build 93: the school's elevator goes this far down before it switches to the Junkyard
 // Rusty metal: brown-orange with flaky patches and drips (bars: finer, darker).
 function rustTexture(bars = false) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -559,6 +540,117 @@ function rockTexture() {
   for (let y = 0; y < 128; y += 32) { g.fillStyle = 'rgba(20,16,12,0.6)'; g.fillRect(0, y, 128, 3); }   // timber rings
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
+// ---- The rusty mine elevator (build 89/90; build 93: shared) ---------------
+// A cage at (x, z) whose door faces back along -dir. awayY > 0: the shaft goes
+// up from shaftFrom; awayY < 0: it goes down below the floor. alcove: walls
+// (that high) round the cage, open on the door side. offset: added to the
+// colliders and E.x/E.z (when parent isn't at the world origin).
+export function buildLift(parent, { x, z, dir, awayY, inText, alcove = 0, shaftFrom = 0, offset = null }) {
+  const o = offset || new THREE.Vector3();
+  const [edx, edz] = dir;
+  const boxMesh = (w, h, d, mat, px, py, pz, par = parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(px, py, pz); par.add(m); return m; };
+  const shaftMat = new THREE.MeshLambertMaterial({ map: rockTexture(), side: THREE.BackSide });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffc060 });
+  if (awayY > 0) {
+    const h = awayY + 6 - shaftFrom;
+    shaftMat.map.repeat.set(1, h / 4);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.5, h, CELL + 0.5), shaftMat);
+    shaft.position.set(x, shaftFrom + h / 2, z); parent.add(shaft);
+    for (let y = shaftFrom + 3; y < awayY + 4; y += 6) for (const side of [-1, 1]) boxMesh(0.12, 0.25, 0.12, lampMat, x + side * (CELL / 2 + 0.18), y, z + side * 0.6);
+  } else {
+    const h = -awayY + 4;
+    shaftMat.map.repeat.set(1, h / 4);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(CELL + 0.5, h, CELL + 0.5), shaftMat);
+    shaft.position.set(x, -h / 2 - 0.02, z); parent.add(shaft);
+    for (let y = -3; y > awayY - 2; y -= 4) for (const side of [-1, 1]) boxMesh(0.12, 0.25, 0.12, lampMat, x + side * (CELL / 2 + 0.18), y, z + side * 0.6);
+  }
+  if (alcove) {
+    const alc = new THREE.MeshLambertMaterial({ color: 0x4a4844, side: THREE.DoubleSide }), H = alcove, w = CELL + 0.5;
+    const pl = (pw, ph, px, py, pz, ry, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), alc); m.position.set(px, py, pz); m.rotation.set(rx, ry, 0); parent.add(m); };
+    pl(w, H, x + edx * w / 2, H / 2, z + edz * w / 2, edx ? Math.PI / 2 : 0);   // back
+    pl(w, H, x + edz * w / 2, H / 2, z + edx * w / 2, edx ? 0 : Math.PI / 2);   // sides
+    pl(w, H, x - edz * w / 2, H / 2, z - edx * w / 2, edx ? 0 : Math.PI / 2);
+    if (awayY < 0) pl(w, w, x, H, z, 0, Math.PI / 2);                            // roof (not under a shaft going up)
+  }
+  const cage = new THREE.Group();
+  // Build 90: old and rusty: rust-streaked plates and bars, a dented roof, cables up the shaft.
+  const rustTex = rustTexture(), rustBars = rustTexture(true);
+  const iron = new THREE.MeshLambertMaterial({ map: rustBars }), plate = new THREE.MeshLambertMaterial({ map: rustTex });
+  boxMesh(CELL, 0.12, CELL, plate, 0, -0.06, 0, cage);
+  boxMesh(CELL, 0.1, CELL, iron, 0, 2.9, 0, cage);
+  const bar = new THREE.CylinderGeometry(0.025, 0.025, 2.9, 6).translate(0, 1.45, 0);
+  for (let k = 0; k <= 8; k++) {
+    const u = -CELL / 2 + (k / 8) * CELL;
+    for (const [bx, bz] of [[-CELL / 2, u], [u, -CELL / 2], [u, CELL / 2]]) { const m = new THREE.Mesh(bar, iron); m.position.set(bx, 0, bz); cage.add(m); }
+  }
+  const door = new THREE.Group();   // a sliding grate on the open side
+  const doorIron = new THREE.MeshLambertMaterial({ map: rustBars, color: 0xc08060 });
+  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(bar, doorIron); m.position.set(0, 0, -CELL / 2 + (k / 8) * CELL); door.add(m); }
+  for (const y of [0.15, 1.45, 2.75]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, CELL), doorIron); r.position.set(0, y, 0); door.add(r); }
+  door.position.x = CELL / 2; cage.add(door);
+  for (const y of [0.15, 1.45, 2.75]) {
+    boxMesh(0.06, 0.06, CELL, iron, -CELL / 2, y, 0, cage);
+    for (const bz of [-CELL / 2, CELL / 2]) boxMesh(CELL, 0.06, 0.06, iron, 0, y, bz, cage);
+  }
+  boxMesh(0.04, 1.2, CELL * 0.9, plate, -CELL / 2 - 0.03, 0.7, 0, cage);
+  const cable = new THREE.MeshLambertMaterial({ color: 0x2a2420 }), cl = Math.max(8, awayY + 10);
+  for (const cz of [-0.3, 0.3]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, cl, 5), cable); c.position.set(0, 2.95 + cl / 2, cz); cage.add(c); }
+  boxMesh(0.5, 0.3, 0.9, plate, 0, 3.1, 0, cage);   // the winch block on the roof
+  const cageLight = new THREE.PointLight(0xffb070, 2.6, 7); cageLight.position.set(0, 2.6, 0); cage.add(cageLight);
+  const sign = signPlane(inText, '#60ff90', 1.9); sign.position.set(-CELL / 2 + 0.05, 2.5, 0); sign.rotation.y = Math.PI / 2; cage.add(sign);
+  cage.position.set(x, 0, z); cage.rotation.y = Math.atan2(edz, -edx); parent.add(cage);
+  const E = { cage, door, x: x + o.x, z: z + o.z, doorOpen: 1, restY: 0, awayY, down: awayY < 0 };
+  // Boxes in the cage's own frame (door on +x), turned to face the way it faces.
+  const ca = Math.cos(cage.rotation.y), sa = Math.sin(cage.rotation.y);
+  E.boxes = () => {
+    const y = cage.position.y + o.y, h = CELL / 2;
+    const b = (x0, y0, z0, x1, y1, z1) => {
+      const xs = [], zs = [];
+      for (const [lx, lz] of [[x0, z0], [x1, z1]]) { xs.push(E.x + lx * ca + lz * sa); zs.push(E.z - lx * sa + lz * ca); }
+      return { min: new THREE.Vector3(Math.min(...xs), y0, Math.min(...zs)), max: new THREE.Vector3(Math.max(...xs), y1, Math.max(...zs)) };
+    };
+    const out = [b(-h, y - 0.4, -h, h, y, h), b(-h - 0.1, y, -h, -h, y + 3, h), b(-h, y, -h - 0.1, h, y + 3, -h), b(-h, y, h, h, y + 3, h + 0.1), b(-h, y + 2.9, -h, h, y + 3.1, h)];
+    if (E.doorOpen < 0.6) out.push(b(h, y, -h, h + 0.1, y + 3, h));
+    return out;
+  };
+  return E;
+}
+// Running one: stand inside for 1.5 s (after stepping out once), the door
+// shuts, it rides to awayY. arrive(dur): ride in from awayY to here.
+// host: { sound, pulseBoth(s, ms), moveBy(dy) }.
+// update() -> 'away' (got to the other end) | 'leaving' | 'arrived' | null.
+export class Lift {
+  constructor(E, host) { this.E = E; this.h = host; this.reset(); }
+  reset() { const E = this.E; this.ride = null; this.closing = false; this.inCage = 0; this.armed = false; this.rumble = 0; E.cage.position.y = E.restY; E.doorOpen = 1; E.door.position.z = CELL - 0.1; }
+  get busy() { return !!this.ride || this.closing; }
+  arrive(dur) { const E = this.E; this.reset(); E.cage.position.y = E.awayY; E.doorOpen = 0; E.door.position.z = 0; this.ride = { from: E.awayY, to: E.restY, t: 0, dur, away: false }; }
+  update(dt, head, awayDur = 6) {
+    const E = this.E, R = this.ride;
+    let out = null;
+    if (R) {
+      R.t += dt;
+      const k = Math.min(1, R.t / R.dur), e = k * k * (3 - 2 * k);
+      const y = R.from + (R.to - R.from) * e, dy = y - E.cage.position.y;
+      E.cage.position.y = y;
+      this.h.moveBy(dy);
+      if ((this.rumble -= dt) <= 0) { this.rumble = 0.35 + Math.random() * 0.3; this.h.pulseBoth(0.15 + Math.random() * 0.2, 60); }
+      if (k >= 1) { this.ride = null; if (R.away) return 'away'; this.h.sound.chime(); out = 'arrived'; }
+    }
+    const atRest = Math.abs(E.cage.position.y - E.restY) < 0.01;
+    const want = !this.ride && atRest && !this.closing ? 1 : 0;
+    E.doorOpen += Math.sign(want - E.doorOpen) * Math.min(Math.abs(want - E.doorOpen), dt * 1.2);
+    E.door.position.z = E.doorOpen * (CELL - 0.1);
+    const inside = Math.abs(head.x - E.x) < CELL / 2 - 0.1 && Math.abs(head.z - E.z) < CELL / 2 - 0.1 && head.y < E.cage.position.y + 3 && head.y > E.cage.position.y - 0.5;
+    if (!this.ride && atRest) {
+      if (Math.abs(head.x - E.x) > CELL / 2 + 0.4 || Math.abs(head.z - E.z) > CELL / 2 + 0.4) this.armed = true;   // step out once before it takes you
+      this.inCage = inside && this.armed ? this.inCage + dt : 0;
+      if (this.closing) {
+        if (E.doorOpen <= 0) { this.closing = false; this.ride = { from: E.restY, to: E.awayY, t: 0, dur: awayDur, away: true }; out = 'leaving'; }
+      } else if (this.inCage > 1.5) { this.closing = true; this.h.sound.beep(520, 0.2, 0.15); }
+    }
+    return out;
+  }
+}
 function signPlane(text, color, w = 2.0) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
   const g = c.getContext('2d');
@@ -573,7 +665,8 @@ function signPlane(text, color, w = 2.0) {
 
 // ---- Playing it --------------------------------------------------------------
 // host: { scene, sound, hud, pulseBoth(s, ms), makeMonster(id), freeze(sec, lines),
-//         blur(), teleport(pos), moveBy(dy), goHub(), caughtFx(), onLevelUp(ups) }
+//         blur(), teleport(pos), moveBy(dy), onAway(carry), caughtFx(), onLevelUp(ups) }
+//   onAway(carry, id): elevator `id` got to the other end ('hub', 'yard' or 'school').
 const SIGHT = 10, WATCHER_SIGHT = 16, CATCH = 1.0, MAZE_SPEED = 0.85, WANDER_SPEED = 0.5;
 const HIT_SPEED = 2.0;   // m/s: how fast a hand must swing to count as a hit
 export class Salvage {
@@ -595,16 +688,21 @@ export class Salvage {
     this.partMats = Object.fromEntries(RARITIES.map((r) => [r, new THREE.MeshBasicMaterial({ color: PART_COLOR[r] })]));
     this.partMatsXray = Object.fromEntries(RARITIES.map((r) => [r, new THREE.MeshBasicMaterial({ color: PART_COLOR[r], depthTest: false, transparent: true, opacity: 0.8 })]));
     this.flare = null;
+    this.lifts = world.elevators.map((E) => new Lift(E, { sound: host.sound, pulseBoth: (a, b) => host.pulseBoth(a, b), moveBy: (dy) => host.moveBy(dy) }));
     this.heartT = 0; this.grace = 0; this.second = false; this.panelKey = ''; this.lockLevel = -1; this.fullMsg = 0; this.lockMsg = 0;
   }
   get bagCount() { return bagCount(this.bag); }
   inStation(p) { const r = this.w.inner; return p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1; }
 
-  enter() {
+  // opts: { via: 'walk' | 'elevator', carry: { bag, pack, flares } }
+  // 'walk': you walked in (the school's front door); 'elevator': you arrive in
+  // the cage and ride it to this place (and keep what you were carrying).
+  enter(opts = { via: 'elevator' }) {
     this.active = true;
     this.w.root.visible = true;
-    this.bag = Object.fromEntries(RARITIES.map((r) => [r, 0]));
-    this.pack = []; this.held = [null, null]; this.opening = [];
+    this.bag = { ...Object.fromEntries(RARITIES.map((r) => [r, 0])), ...(opts.carry?.bag || {}) };
+    this.pack = [...(opts.carry?.pack || [])]; this.held = [null, null]; this.opening = [];
+    this.flares = opts.carry?.flares ?? 0;
     for (const b of this.w.boxes) this.restoreBox(b);
     this.second = false; this.grace = 3;
     for (const p of this.parts) this.w.root.remove(p.mesh);
@@ -613,30 +711,42 @@ export class Salvage {
     // Monsters start spread out, away from the entrance.
     const far = this.farCells(16);
     this.monsters.forEach((m, i) => {
-      const [x, y] = far[Math.floor((i + 0.5) / this.monsters.length * far.length)];
-      m.ai = new MonsterAI(this.w.mgrid, this.w.mgrid.center(x, y, 0));
+      const [x, y, l] = far[Math.floor((i + 0.5) / this.monsters.length * far.length)];
+      m.ai = new MonsterAI(this.w.mgrid, this.w.mgrid.center(x, y, l));
       m.mode = 'wander'; m.target = null; m.stun = 0; m.invis = 0; m.model.root.visible = true;
     });
-    // Ride the elevator down the mineshaft.
-    const E = this.w.elevator;
-    E.cage.position.y = SHAFT_TOP; E.doorOpen = 0; E.door.position.z = 0;
-    this.h.teleport(new THREE.Vector3(E.x, SHAFT_TOP, E.z));
-    this.ride = { from: SHAFT_TOP, to: 0, t: 0, dur: 12, up: false };
-    this.inCage = 0; this.rumble = 0; this.armed = false;
+    // opts.lift: the id of the elevator you arrive in (it rides you here).
+    for (const lf of this.lifts) lf.reset();
+    const lf = this.lifts.find((q) => q.E.id === opts.lift) || this.lifts[0];
+    if (opts.via === 'walk') {
+      this.grace = 3; this.drawPanel(true);
+      this.h.hud.announce(this.arriveLines(), 7, '#ffd020');
+      return;
+    }
+    const E = lf.E;
+    lf.arrive(E.awayY > 20 ? 10 : 6);
+    this.h.teleport(new THREE.Vector3(E.x, E.awayY, E.z));
     this.grace = 99;
     this.drawPanel(true);
-    this.h.hud.announce(['GOING DOWN THE MINESHAFT...', 'The Junkyard is at the bottom'], 5, '#ffd020');
+    this.h.hud.announce(E.awayY > 0 ? ['GOING DOWN THE MINESHAFT...', this.w.kind === 'school' ? 'The abandoned school is at the bottom' : 'The Junkyard is at the bottom'] : ['GOING UP...', 'Back to the school'], 5, '#ffd020');
   }
+  arriveLines() {
+    return this.w.kind === 'school'
+      ? ['THE ABANDONED SCHOOL', 'Salvage room: go RIGHT, then LEFT out of the elevator.', 'Two floors. ALL the monsters are in here.']
+      : ['THE JUNKYARD', 'Smash junk for parts. Follow the arrows to the SALVAGE STATION.', 'Smashing is loud: ALL the monsters are in here.'];
+  }
+  // What you take with you in the elevator.
+  carry() { const held = this.held.filter(Boolean).map((b) => b.spot); return { bag: { ...this.bag }, pack: [...this.pack, ...held].slice(0, progress.packSize()), flares: this.flares }; }
   leave() {
     this.active = false;
-    this.ride = null; this.closing = false;
+    for (const lf of this.lifts) lf.reset();
     this.w.root.visible = false;
     this.dropFlare();
   }
   farCells(min) {
     const g = this.w.mgrid, out = [], s = this.w.def.salvage.spawn;
-    for (let y = 1; y < g.h - 1; y += 2) for (let x = 1; x < g.w - 1; x += 2) if (g.walkable(x, y, 0) && Math.hypot(x - s[0], y - s[1]) >= min) out.push([x, y]);
-    return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    for (let l = 0; l < g.levels.length; l++) for (let y = 1; y < g.h - 1; y += 2) for (let x = 1; x < g.w - 1; x += 2) if (g.walkable(x, y, l) && !g.stairOf(x, y, l) && (l > 0 || Math.hypot(x - s[0], y - s[1]) >= min)) out.push([x, y, l]);
+    return out.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
   }
   // ---- Boxes and the backpack (build 92) ----
   restoreBox(b) { b.state = 'home'; b.group.visible = true; b.group.position.copy(b.home); }
@@ -665,7 +775,7 @@ export class Salvage {
       }
     }
     // Otherwise it drops to the ground where you let go.
-    const floor = this.w.grid.heightAt(pos.x, pos.z, 0);
+    const floor = this.w.grid.heightAt(pos.x, pos.z, this.w.grid.cellOf(new THREE.Vector3(pos.x, Math.max(0, pos.y - 0.8), pos.z))[2]);
     b.state = 'home'; b.group.position.set(pos.x, floor, pos.z);
   }
   gone(b) { b.state = 'gone'; b.group.visible = false; b.respawnIn = 90; }
@@ -713,7 +823,9 @@ export class Salvage {
   }
   canSee(a, b) {
     const n = Math.ceil(a.distanceTo(b) / 0.5), p = new THREE.Vector3(), g = this.w.grid;
-    for (let k = 1; k < n; k++) { p.lerpVectors(a, b, k / n); const c = g.cellOf(p.clone().setY(0)); if (!g.walkable(c[0], c[1], 0)) return false; }
+    if (Math.abs(a.y - b.y) > 2.2) return false;   // another floor
+    const l = g.cellOf(new THREE.Vector3(a.x, Math.max(0, a.y - 1.5), a.z))[2];
+    for (let k = 1; k < n; k++) { p.lerpVectors(a, b, k / n); const c = g.cellOf(p); if (!g.walkable(c[0], c[1], l) && !g.stairOf(c[0], c[1], l)) return false; }
     return true;
   }
 
@@ -786,34 +898,17 @@ export class Salvage {
 
   // The mine elevator: riding (moves you with the cage), the door, and going
   // back up when you stand inside it. Returns true once you're back at the hub.
+  // The elevators: ride them, and go when one gets to the other end.
   updateElevator(dt, head) {
-    const E = this.w.elevator, R = this.ride;
-    if (R) {
-      R.t += dt;
-      const k = Math.min(1, R.t / R.dur), e = k * k * (3 - 2 * k);
-      const y = R.from + (R.to - R.from) * e, dy = y - E.cage.position.y;
-      E.cage.position.y = y;
-      this.h.moveBy(dy);
-      if ((this.rumble -= dt) <= 0) { this.rumble = 0.35 + Math.random() * 0.3; this.h.pulseBoth(0.15 + Math.random() * 0.2, 60); }
-      if (k >= 1) {
-        this.ride = null;
-        if (R.up) { this.h.goHub(); return true; }
-        this.h.sound.chime(); this.grace = 4;
-        this.h.hud.announce(['THE JUNKYARD', 'Smash junk for parts. Follow the arrows to the SALVAGE STATION.', 'Smashing is loud: ALL the monsters are in here.'], 7, '#ffd020');
+    for (const lf of this.lifts) {
+      const r = lf.update(dt, head, lf.E.awayY > 20 ? 8 : 5);
+      if (r === 'away') { this.h.onAway(this.carry(), lf.E.id); return true; }
+      if (r === 'arrived') { this.grace = 4; this.h.hud.announce(this.arriveLines(), 7, '#ffd020'); }
+      if (r === 'leaving') {
+        this.grace = 99;
+        const to = { hub: ['GOING UP...', 'Back to the hub'], yard: ['GOING DOWN THE MINESHAFT...', 'To the Junkyard'], school: ['GOING UP...', 'Back to the school'] }[lf.E.id];
+        this.h.hud.announce(to, 4, '#60ff90');
       }
-    }
-    // The door slides open at the bottom (and shut before a ride).
-    const want = !this.ride && E.cage.position.y < 0.01 && !this.closing ? 1 : 0;
-    E.doorOpen += Math.sign(want - E.doorOpen) * Math.min(Math.abs(want - E.doorOpen), dt * 1.2);
-    E.door.position.z = E.doorOpen * (CELL - 0.1);
-    // Stand in the cage for 1.5 s at the bottom: the door shuts and up you go.
-    const inside = Math.abs(head.x - E.x) < CELL / 2 - 0.1 && Math.abs(head.z - E.z) < CELL / 2 - 0.1 && head.y < E.cage.position.y + 3;
-    if (!this.ride && E.cage.position.y < 0.01) {
-      if (Math.abs(head.x - E.x) > CELL / 2 + 0.4 || Math.abs(head.z - E.z) > CELL / 2 + 0.4) this.armed = true;   // step out once before it takes you back up
-      this.inCage = inside && this.armed ? this.inCage + dt : 0;
-      if (this.closing) {
-        if (E.doorOpen <= 0) { this.closing = false; this.ride = { from: 0, to: SHAFT_TOP, t: 0, dur: 7, up: true }; this.grace = 99; this.h.hud.announce(['GOING UP...', 'Back to the hub'], 4, '#60ff90'); }
-      } else if (this.inCage > 1.5) { this.closing = true; this.h.sound.beep(520, 0.2, 0.15); }
     }
     return false;
   }
@@ -883,7 +978,7 @@ export class Salvage {
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff6040, transparent: true, opacity: 0.8 }));
     g.add(glow);
     const light = new THREE.PointLight(0xff4020, 5, 9); g.add(light);
-    const floor = this.w.grid.heightAt(at.x, at.z, 0);
+    const floor = this.w.grid.heightAt(at.x, at.z, this.w.grid.cellOf(new THREE.Vector3(at.x, Math.max(0, at.y - 0.8), at.z))[2]);
     g.position.set(at.x, floor + 0.1, at.z);
     this.w.root.add(g);
     this.flare = { g, glow, light, t: 10, pos: g.position };
@@ -930,7 +1025,8 @@ export class Salvage {
           const g = this.w.mgrid, here = g.cellOf(ai.pos);
           for (let k = 0; k < 20; k++) {
             const x = here[0] + Math.round((Math.random() - 0.5) * 14), y = here[1] + Math.round((Math.random() - 0.5) * 14);
-            if (g.walkable(x, y, 0)) { m.target = g.center(x, y, 0); break; }
+            const l = Math.random() < 0.25 ? Math.floor(Math.random() * g.levels.length) : here[2];   // sometimes another floor
+            if (g.walkable(x, y, l) && !g.stairOf(x, y, l)) { m.target = g.center(x, y, l); break; }
           }
           m.wt = 0;
         }
@@ -954,7 +1050,7 @@ export class Salvage {
       const g = this.w.mgrid, here = g.cellOf(head);
       for (let k = 0; k < 30; k++) {
         const x = here[0] + Math.round((Math.random() - 0.5) * 8), y = here[1] + Math.round((Math.random() - 0.5) * 8);
-        const c = g.walkable(x, y, 0) && g.center(x, y, 0);
+        const c = g.walkable(x, y, here[2]) && !g.stairOf(x, y, here[2]) && g.center(x, y, here[2]);
         if (c && Math.hypot(c.x - head.x, c.z - head.z) > 4) { m.ai = new MonsterAI(g, c); m.cd = 25; this.h.sound.whoosh?.(); break; }
       }
     } else if (sk.web && d < 10 && sees) {
@@ -978,8 +1074,8 @@ export class Salvage {
     this.h.hud.announce([`CAUGHT BY ${m.skin.name}`, lost || lostBoxes ? `You dropped ${lost} part${lost === 1 ? '' : 's'}${lostBoxes ? ` and ${lostBoxes} box${lostBoxes === 1 ? '' : 'es'}` : ''}` : 'Your pockets were empty'], 4, '#ff3030');
     for (const o of this.monsters) { o.mode = 'wander'; o.target = null; }
     const far = this.farCells(16);
-    const [x, y] = far[Math.floor(Math.random() * far.length)];
-    m.ai = new MonsterAI(this.w.mgrid, this.w.mgrid.center(x, y, 0)); m.stun = 2;
+    const [x, y, l] = far[Math.floor(Math.random() * far.length)];
+    m.ai = new MonsterAI(this.w.mgrid, this.w.mgrid.center(x, y, l)); m.stun = 2;
     this.grace = 3;
     this.h.teleport(this.w.spawn);
   }

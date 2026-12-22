@@ -26,6 +26,8 @@ const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
 export const F2 = RH + 0.3, H2 = 6, STAIR_Z = -42.5;
 const T = 0.4;                           // wall thickness
+// Build 93: the long hallway out of the hall's left wall to the abandoned school.
+export const SCHOOL_HALL = { z: 10, half: 2, len: 46, h: 4.5 };
 
 function tex(w, h, draw, repeat) {
   const c = document.createElement('canvas');
@@ -136,6 +138,40 @@ export function buildHub(scene, portalDefs) {
   const steel = L(0x3a3c3d), darkSteel = L(0x1c1d1e), rust = L(0x6b3a1c), yellow = L(0x9a8020);
   const wood = L(0x5a4020), green = L(0x2a4a2a), red = L(0x5a1a14), rubber = L(0x151515);
 
+  // ---- The school hallway (build 93): long, dim, lockers both sides, the
+  // school's front doors at the end. Walk through them: you're in the school.
+  const SHx0 = -HW - T, SHx1 = -HW - T - SCHOOL_HALL.len, SHf = SHx1;
+  {
+    const SH = SCHOOL_HALL, z0 = SH.z - SH.half, z1 = SH.z + SH.half, H = SH.h;
+    const tile = new THREE.MeshLambertMaterial({ map: concrete([2, 20]) }), paint = L(0x9a9480), ceil = L(0x5a5a54);
+    box(SHf, -1, z0 - 0.3, SHx0, 0, z1 + 0.3, tile);
+    box(SHf, H, z0, SHx0, H + 0.3, z1, ceil);
+    box(SHf, 0, z0 - 0.3, SHx0, H, z0, paint);
+    box(SHf, 0, z1, SHx0, H, z1 + 0.3, paint);
+    const lockerCols = [L(0x3a5a7a), L(0x36567a), L(0x7a3a32)], dark = L(0x101010);
+    for (let x = SHx0 - 2; x > SHf + 2; x -= 0.55) for (const side of [-1, 1]) {
+      const z = side < 0 ? z0 + 0.22 : z1 - 0.22, k = Math.abs(Math.round(x * 7)) % 11;
+      if (k === 4) continue;                                                   // a missing one
+      box(x - 0.26, 0, z - 0.2, x + 0.26, 1.9, z + 0.2, lockerCols[k % 3], false);
+      if (k === 7) box(x - 0.2, 0.1, z - side * 0.21, x + 0.2, 1.8, z - side * 0.2, dark, false);   // one hanging open
+    }
+    // Light panels down the middle (a few dead), and green stripes.
+    const lampOn = new THREE.MeshBasicMaterial({ color: 0xe8f0e0 }), lampOff = L(0x2a2a28);
+    for (let x = SHx0 - 3, k = 0; x > SHf + 2; x -= 5, k++) box(x - 0.6, H - 0.05, SH.z - 0.3, x + 0.6, H, SH.z + 0.3, k % 4 === 2 ? lampOff : lampOn, false);
+    box(SHf, 2.2, z0, SHx0, 2.35, z0 + 0.02, green, false); box(SHf, 2.2, z1 - 0.02, SHx0, 2.35, z1, green, false);
+    // The end: the rusty elevator (built by main.js with salvage.js buildLift)
+    // in a rock-walled bay; its shaft goes down to the school.
+    const rock = L(0x3a3630), cz0 = SH.z - 1.25, cz1 = SH.z + 1.25, bx = SHf - 2.25;
+    box(bx - 0.3, 0, z0, bx, H, z1, rock);
+    box(bx, 0, z0, SHf, H, cz0, rock);
+    box(bx, 0, cz1, SHf, H, z1, rock);
+    box(bx, 3.3, cz0, SHf, H, cz1, rock);
+    // Signs.
+    plane(2.4, 0.6, signTex('MINE ELEVATOR \u25bc SCHOOL', { bg: '#2a1a10', fg: '#ffd020', border: '#ffd020' }), SHf + 0.02, 3.9, SH.z, Math.PI / 2);
+    plane(3.0, 0.55, signTex('SCHOOL + SALVAGE', { bg: '#102010', fg: '#80ff60', border: '#80ff60' }), -HW + 0.03, 4.9, SH.z, Math.PI / 2);
+    plane(2.4, 0.5, signTex('TO THE SCHOOL', { bg: '#2a1a10', fg: '#ffd020', border: '#ffd020' }), SHx0 - 12, 3, SCHOOL_HALL.z - SCHOOL_HALL.half + 0.02, 0);
+  }
+
   // ---- Hall shell -----------------------------------------------------------
   box(-HW, -1, -HD, HW, 0, HD, floorMat);
   box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
@@ -145,7 +181,11 @@ export function buildHub(scene, portalDefs) {
   box(DEV_DOOR_X + 0.8, 0, HD, HW + T, HH, HD + T, wallMat);
   box(DEV_DOOR_X - 0.8, 2.5, HD, DEV_DOOR_X + 0.8, HH, HD + T, wallMat);
   box(SHOP_DOOR_X - 1.8, 3.0, HD, SHOP_DOOR_X + 1.8, HH, HD + T, wallMat);
-  box(-HW - T, 0, -HD, -HW, HH, HD, wallMat);                   // left
+  // Left wall, with the doorway to the SCHOOL HALLWAY (build 93).
+  const SH = SCHOOL_HALL, shZ0 = SH.z - SH.half, shZ1 = SH.z + SH.half;
+  box(-HW - T, 0, -HD, -HW, HH, shZ0, wallMat);
+  box(-HW - T, 0, shZ1, -HW, HH, HD, wallMat);
+  box(-HW - T, SH.h, shZ0, -HW, HH, shZ1, wallMat);
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
   // (with a doorway to the PLAY WAREHOUSE under the catwalk, see playground.js)
   box(HW, 0, -HD, HW + T, HH, PLAY_DOOR_Z - 1.6, wallMat);
@@ -403,6 +443,8 @@ export function buildHub(scene, portalDefs) {
     colliders,
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 8),
+    // Build 93: where the elevator to the school goes (local to the group: cage middle).
+    schoolLift: { x: SHf - 1, z: SCHOOL_HALL.z },
     portals,
     blastDoor: blast,
     tick(t) {

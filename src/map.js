@@ -82,6 +82,14 @@ const STYLES = {
     crate: 0x6a6258, ledge: 0x5a5248, slab: 0x5a5248,
     light: 0xd8b890, ambient: 0x7a8494, fog: 0x06070a, panel: 0x000000, noPanels: true,
   },
+  school: {   // build 93: the abandoned school (lockers, peeling paint, dirty tiles)
+    wall: () => schoolWall(),
+    floor: () => schoolFloor(),
+    ceiling: () => tiles('#a9ada4', '#6e7268', false),
+    crate: 0x6a5a40, ledge: 0x7a7a72, slab: 0x8a8a80, slabPlain: true,
+    light: 0xe0ecf0, ambient: 0xb8c4c8, fog: 0x0a0c0c, panel: 0xe8f4ff,
+    lit: true, darkFog: true,
+  },
   playplace: {
     wall: () => muralWall(),
     floor: () => playMat(),
@@ -163,6 +171,39 @@ function junkPile() {
     });
   }
   for (let k = 0; k < 600; k++) { g.fillStyle = `rgba(20,14,8,${Math.random() * 0.3})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Build 93: a school hallway wall: a row of lockers, peeling paint above.
+function schoolWall() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b8b098'; g.fillRect(0, 0, 256, 256);                 // old cream paint
+  for (let k = 0; k < 30; k++) { g.fillStyle = `rgba(120,110,80,${0.1 + Math.random() * 0.2})`; g.beginPath(); g.ellipse(Math.random() * 256, Math.random() * 90, 6 + Math.random() * 20, 4 + Math.random() * 12, 0, 0, 7); g.fill(); }
+  for (let k = 0; k < 12; k++) { g.fillStyle = 'rgba(90,80,60,0.25)'; g.fillRect(Math.random() * 256, 0, 3 + Math.random() * 4, 30 + Math.random() * 60); }   // water stains
+  g.fillStyle = '#4a6a5a'; g.fillRect(0, 92, 256, 8);                    // stripe
+  const cols = ['#3a5a7a', '#36567a', '#40607e', '#7a3a32'];
+  for (let k = 0; k < 8; k++) {                                          // lockers
+    const x = k * 32;
+    g.fillStyle = cols[k % 5 === 3 ? 3 : k % 3]; g.fillRect(x + 1, 100, 30, 156);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x, 100, 1, 156);
+    for (let v = 0; v < 4; v++) g.fillRect(x + 8, 108 + v * 5, 16, 2);  // vents
+    g.fillStyle = '#c0c0b8'; g.fillRect(x + 24, 170, 3, 14);             // handle
+    if (Math.random() < 0.3) { g.fillStyle = 'rgba(150,80,40,0.5)'; g.fillRect(x + 4, 200 + Math.random() * 40, 22, 6 + Math.random() * 10); }   // rust
+    if (Math.random() < 0.15) { g.fillStyle = '#1a1a1a'; g.fillRect(x + 2, 102, 28, 152); g.fillStyle = cols[k % 3]; g.fillRect(x + 1, 100, 6, 156); }   // a door hanging open
+  }
+  g.strokeStyle = 'rgba(200,40,40,0.6)'; g.lineWidth = 3;               // scribbles
+  for (let k = 0; k < 3; k++) { g.beginPath(); let x = Math.random() * 200, y = 20 + Math.random() * 60; g.moveTo(x, y); for (let n = 0; n < 6; n++) { x += 6 + Math.random() * 8; y += (Math.random() - 0.5) * 14; g.lineTo(x, y); } g.stroke(); }
+  for (let k = 0; k < 500; k++) { g.fillStyle = `rgba(30,25,15,${Math.random() * 0.2})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Build 93: dirty school floor tiles (white and grey checks, grime).
+function schoolFloor() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#8a8a80' : '#c8c4b4'; g.fillRect(x * 32, y * 32, 32, 32); }
+  for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(60,50,30,${0.1 + Math.random() * 0.25})`; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 3 + Math.random() * 14, 2 + Math.random() * 9, Math.random() * 3, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(40,35,25,0.5)'; g.lineWidth = 1;
+  for (let k = 0; k < 6; k++) { g.beginPath(); let x = Math.random() * 128, y = Math.random() * 128; g.moveTo(x, y); for (let n = 0; n < 4; n++) { x += (Math.random() - 0.5) * 30; y += (Math.random() - 0.5) * 30; g.lineTo(x, y); } g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 // Build 91: forest floor: dirt, fallen leaves, moss and twigs.

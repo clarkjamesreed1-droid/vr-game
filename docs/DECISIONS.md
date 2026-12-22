@@ -408,3 +408,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 92: backpack and box opener
 - Boxes are separate from junk: salvageLayout returns `boxes` (own RNG, so the rest of the layout didn't change). They use rollDrops through a BOXES table. Grip is read only in the Junkyard (it isn't used for locomotion). "Over the shoulder" means let go within 0.4 m sideways of the head and no lower than 0.25 m below it. A gripping hand never smashes a box.
 - The backpack is gear `pack` (packSize = 2 + tier) so it uses the existing parts upgrade costs and panel (now 5 columns). Opener parts are banked directly, so they skip the pockets limit.
+
+## Build 93: the abandoned school
+- Flow: hub hall left wall -> 46 m hallway (in hub.js) -> hub elevator (down 10 m) -> school entry elevator (rides down from 30 m) -> school. The school's salvage room elevator goes down 14 m -> the Junkyard's elevator (rides down from 60 m). Each ride really moves the player with the cage; the switch between places happens at the end of a ride, out of sight in a shaft.
+- The elevator is now shared code: `buildLift` (cage, shaft up or down, optional alcove, colliders turned to face any way) and `Lift` (stand inside 1.5 s after stepping out once, door, ride, 'away'/'arrived'). Salvage takes any number of them (`world.elevators`, by id) and calls host.onAway(carry, id).
+- buildSalvage(scene, lighting, 'school' | 'yard'): the school uses map.js floors (2 levels, stairs as `>` runs with `~` holes above) via schoolLayout in school.js; junk and boxes have a floor `l`; monsters wander between floors; line of sight never crosses floors.
+- Loco.setSpawn also respawns, so after riding up into the hub the spawn is reset with `loco.spawn.copy(...)` instead.
