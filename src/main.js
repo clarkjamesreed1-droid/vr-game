@@ -78,7 +78,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The abandoned school - build 93';
+export const BUILD = 'Elevators return, unfreeze fix, darker forest - build 94';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -101,6 +101,9 @@ checkDev(params).then((v) => {
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Build 94: filmic colour (softer highlights, richer darks) for a more lifelike look.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
@@ -1690,7 +1693,7 @@ const salvHost = (onAway) => ({
   makeMonster: (id) => makeMonsterModel(id, SIZE.monster),
   freeze: (sec, lines) => frozenByScream(sec, lines),
   blur: () => startBlur(),
-  teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
+  teleport: (p) => { frozenAt = null; stunT = 0; loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP, p.z)); loco.respawn(); rig.position.copy(loco.rig); },   // (unfreezes you: caught)
   moveBy: (dy) => shiftPlayer(0, dy, 0),   // ride the elevator
   onAway,
   caughtFx: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.5; },
@@ -3263,6 +3266,9 @@ function frame(time) {
   }
 
   // Round logic.
+  // Frozen (a scream, a web, junk) outside a round: let go after a moment too
+  // (build 94 fix: in the school and the Junkyard it never let go).
+  if (gameState !== 'round' && stunT > 0 && (stunT -= dt) <= 0) frozenAt = null;
   if (gameState === 'round') {
     handleEvents(round.update(dt));
     const hands = [0, 1].map((i) => {
@@ -3438,6 +3444,11 @@ renderer.xr.addEventListener('sessionend', () => {
   gameState = 'idle';
   sound.stopSiren();
 });
+// Build 94: sharper floors and walls when you look along them (anisotropic filtering).
+{
+  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  scene.traverse((o) => { const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of mats) if (m.map && m.map.wrapS === THREE.RepeatWrapping && m.map.anisotropy < aniso) { m.map.anisotropy = aniso; m.map.needsUpdate = true; } });
+}
 renderer.setAnimationLoop(frame);
 
 window.addEventListener('resize', () => {

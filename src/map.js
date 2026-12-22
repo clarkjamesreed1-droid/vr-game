@@ -65,8 +65,8 @@ const STYLES = {
     floor: () => forestFloor(),
     ceiling: () => nightSky(),
     crate: 0x7a5030, ledge: 0x5a5e66, slab: 0x4a4a48,
-    light: 0xe8f0e0, ambient: 0xc8d4c0, fog: 0x161c16, panel: 0x000000, noPanels: true,
-    lit: true, darkFog: true, ceilLift: 40,   // a forest at dusk: open sky way up
+    light: 0x8ea0b8, ambient: 0x6a7a90, fog: 0x030504, panel: 0x000000, noPanels: true,
+    lit: true, darkFog: true, ceilLift: 40, lightMul: 0.4,   // build 94: a big forest at night (moonlight; use your headlight)
   },
   workshop: {
     wall: () => planks('#6a2a1a', '#4a1a10'),
@@ -529,6 +529,45 @@ export function buildMap(scene, def, lighting) {
     runs.set(`${c.x},${c.y},${c.l}`, n);
   }
 
+  // Build 94: soft shadows on the floor along the bottom of every wall (fake
+  // ambient occlusion: it makes walls look like they stand on the floor).
+  {
+    const pos = [], uv = [], D = Math.min(0.8, cs * 0.4);
+    const solidAt = (lr, x, y) => lr[y]?.[x] === '#';
+    levels.forEach((lr, l) => {
+      const y0 = l * FH + 0.012;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const ch = lr[y][x];
+        if ('#@%~'.includes(ch) || STAIR[ch]) continue;
+        const x0 = ox + x * cs, x1 = x0 + cs, z0 = oz + y * cs, z1 = z0 + cs;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (!solidAt(lr, x + dx, y + dy) || (def.wallMesh && !def.wallMesh(x + dx, y + dy))) continue;
+          // Corners of the strip: a (wall side, start), b (wall side, end), c/d (away from the wall).
+          let a, b, c, d;
+          if (dx === 1) { a = [x1, z0]; b = [x1, z1]; c = [x1 - D, z1]; d = [x1 - D, z0]; }
+          if (dx === -1) { a = [x0, z1]; b = [x0, z0]; c = [x0 + D, z0]; d = [x0 + D, z1]; }
+          if (dy === 1) { a = [x1, z1]; b = [x0, z1]; c = [x0, z1 - D]; d = [x1, z1 - D]; }
+          if (dy === -1) { a = [x0, z0]; b = [x1, z0]; c = [x1, z0 + D]; d = [x0, z0 + D]; }
+          for (const [p, v] of [[a, 0], [b, 0], [c, 1], [a, 0], [c, 1], [d, 1]]) { pos.push(p[0], y0, p[1]); uv.push(0, v); }
+        }
+      }
+    });
+    if (pos.length) {
+      const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+      const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+      const tex = new THREE.CanvasTexture(c); tex.flipY = false;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.computeVertexNormals();
+      const ao = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, fog: true }));
+      ao.renderOrder = 1;
+      root.add(ao);
+    }
+  }
+
   // Floor + roof.
   const W = w * cs, D = h * cs;
   colliders.push({ min: new THREE.Vector3(ox, -1, oz), max: new THREE.Vector3(ox + W, 0, oz + D) });
@@ -645,7 +684,8 @@ export function buildMap(scene, def, lighting) {
     } else {
       const dark = mode === 'dark' ? 0.15 : 1;
       hemi.color.copy(warm); ambient.color.setHex(style.ambient);
-      hemi.intensity = 2.0 * k * dark * (lit ? 1.35 : 1); ambient.intensity = 0.45 * k * dark * (lit ? 2 : 1);
+      const lm = style.lightMul ?? 1;   // build 94: some places are just darker (the forest at night)
+      hemi.intensity = 2.0 * k * dark * (lit ? 1.35 : 1) * lm; ambient.intensity = 0.45 * k * dark * (lit ? 2 : 1) * lm;
       panelMat.color.setHex(k * dark > 0.5 ? (style.noPanels && bright ? 0xfff0d0 : style.panel) : C.lightOff);
       if (lit && !style.darkFog) scene.fog.color.copy(brightFog).multiplyScalar(k * dark); else scene.fog.color.copy(fogColor);
     }

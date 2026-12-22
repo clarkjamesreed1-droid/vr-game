@@ -18,12 +18,12 @@ import { MONSTER_SKINS } from './monsters.js';
 import { progress, RARITIES, GEAR, MAX_TIER, tierCost, hasPerk, levelFromXp, PERKS } from './progress.js';
 
 // ---- Layout ------------------------------------------------------------------
-export const ROOMS = 15;                 // the yard is ROOMS * 2 + 1 = 31 cells (62 m) across
+export const ROOMS = 24;                 // build 94: the yard is ROOMS * 2 + 1 = 49 cells (98 m) across (was 31)
 export const CELL = 2.0;
-const BOX_SPOTS = 28;                    // loose boxes for the backpack (build 92)
-const HEAPS = 60;                        // wrecks and piles in the yard
-const TREES = 110;                       // trees in the yard (the edge is forest too)
-const JUNK_SPOTS = 64;
+const BOX_SPOTS = 44;                    // loose boxes for the backpack (build 92)
+const HEAPS = 150;                        // wrecks and piles in the yard
+const TREES = 320;                       // trees in the yard (the edge is forest too)
+const JUNK_SPOTS = 100;
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -55,14 +55,14 @@ export function salvageLayout(seed = 11) {
     if (reachable(g, [2, 2]).size !== openCount()) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = '.'; return false; }
     return true;
   };
-  for (let tries = 0; tries < 900 && heaps.length < HEAPS; tries++) {
+  for (let tries = 0; tries < 3000 && heaps.length < HEAPS; tries++) {
     const r = R(), long = R() < 0.5;
     const kind = r < 0.2 ? 'bus' : r < 0.55 ? 'car' : r < 0.65 ? 'truck' : 'pile';
     const [w, h] = kind === 'bus' ? (long ? [3, 1] : [1, 3]) : kind === 'car' ? (long ? [2, 1] : [1, 2]) : kind === 'truck' ? [2, 2] : [1, 1];
     const x0 = 2 + Math.floor(R() * (W - 3 - w)), y0 = 2 + Math.floor(R() * (W - 3 - h));
     if (tryPlace(x0, y0, w, h, 1)) heaps.push({ x0, y0, w, h, kind, seed: Math.floor(R() * 1e6) });
   }
-  for (let tries = 0; tries < 900 && trees.length < TREES; tries++) {
+  for (let tries = 0; tries < 3000 && trees.length < TREES; tries++) {
     const x = 1 + Math.floor(R() * (W - 2)), y = 1 + Math.floor(R() * (W - 2));
     if (tryPlace(x, y, 1, 1, 0)) trees.push([x, y]);
   }
@@ -113,7 +113,7 @@ export function salvageLayout(seed = 11) {
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
   cand.sort((a, b) => b.dead - a.dead);
   const junk = cand.slice(0, JUNK_SPOTS).map((c) => {
-    const far = Math.hypot(c.x - spawn[0], c.y - spawn[1]) > 25;   // the back corner of the yard
+    const far = Math.hypot(c.x - spawn[0], c.y - spawn[1]) > 50;   // the back corner of the yard
     const r = R();
     const near = Math.hypot(c.x - spawn[0], c.y - spawn[1]) < 14;   // easy stuff near the elevator
     const type = near ? (r < 0.5 ? 'crate' : r < 0.85 ? 'locker' : 'tv') : r < 0.3 ? 'crate' : r < 0.55 ? 'locker' : r < 0.75 ? 'tv' : r < 0.88 ? 'vending' : 'safe';
@@ -132,7 +132,7 @@ export function salvageLayout(seed = 11) {
     const x = 1 + Math.floor(BR() * (W - 2)), y = 1 + Math.floor(BR() * (W - 2));
     if (g[y][x] !== '.' || keepClear(x, y) || [...taken].some((k) => { const [a, b] = k.split(',').map(Number); return Math.abs(a - x) + Math.abs(b - y) < 2; })) continue;
     taken.add(`${x},${y}`);
-    boxes.push({ x, y, type: BR() < 0.7 ? 'box' : 'toolbox', far: Math.hypot(x - spawn[0], y - spawn[1]) > 25 });
+    boxes.push({ x, y, type: BR() < 0.7 ? 'box' : 'toolbox', far: Math.hypot(x - spawn[0], y - spawn[1]) > 50 });
   }
   return { layout, monsterLayout, junk, heaps, trees, boxes, room: { x0: r0, y0: r0, x1: r1, y1: r1, cx: cc, cy: cc, doors: [[cc, r0], [cc, r1], [r0, cc], [r1, cc]] }, spawn, exit, exitDir: [-1, 0], arrows };
 }
@@ -206,7 +206,7 @@ export function salvageDef(seed = 11) {
     wallHeight: 2.8,   // heaps, not walls
     ledgeHeight: 1.2,
     crateHeight: 0.9,
-    fog: [8, 38],
+    fog: [3, 24],   // build 94: dark and close
     flicker: { every: [1e9, 1e9], len: [0, 0], dip: 1 },   // no flickering lights in a forest
     wallMesh: (x, y) => x >= L.room.x0 && x <= L.room.x1 && y >= L.room.y0 && y <= L.room.y1,   // only the station shack's walls are drawn
     layout: L.layout,
@@ -260,6 +260,7 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
     const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12, Math.PI), mats.lock); shackle.position.y = 0.07; lock.add(shackle);
     lock.position.set(0, Math.min(sh * 0.6, 1.2), sd / 2 + 0.04);
     g.add(lock);
+    { const sh = blobShadow(Math.max(sw, sd) * 0.75); sh.position.y = 0.014; g.add(sh); }
     // Push it against the wall and face it out.
     const off = CELL / 2 - sd / 2 - 0.05;
     g.position.set(c.x + dx * off, c.y, c.z + dy * off);
@@ -348,6 +349,7 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
     const B = BOXES[spot.type], [sx, sy, sz] = B.size, c = C(spot.x, spot.y, spot.l || 0);
     const group = new THREE.Group();
     boxMesh(sx, sy, sz, lam(B.color), 0, sy / 2, 0, group);
+    { const sh = blobShadow(Math.max(sx, sz) * 0.8); sh.position.y = 0.014; group.add(sh); }
     if (spot.type === 'box') { boxMesh(sx + 0.005, 0.04, 0.06, lam(0xd8c898), 0, sy - 0.015, 0, group); }   // tape
     else { boxMesh(0.2, 0.04, 0.04, lam(0x2a2a2a), 0, sy + 0.04, 0, group); boxMesh(sx + 0.005, 0.02, sz + 0.005, lam(0x8a8a8a), 0, sy * 0.6, 0, group); }   // handle, latch strip
     const home = new THREE.Vector3(c.x + 0.35, c.y, c.z - 0.3);
@@ -387,8 +389,13 @@ export function buildSalvage(scene, lighting, kind = 'yard') {
 // rust, plain, glass) so it's cheap to draw on a headset.
 const PAINT = [0x6a9a90, 0x8ab8a8, 0xc8b890, 0xa04a34, 0x4a6a8a, 0xb89a48, 0x5a7a4a, 0xd0d0c0, 0x8a5a7a];
 class Merger {
-  constructor() { this.lists = { paint: [], rust: [], plain: [], glass: [] }; this.col = new THREE.Color(); }
+  // Build 94: one mesh per kind per 20 m chunk, so what's behind you (or far
+  // away) isn't drawn at all.
+  constructor() { this.lists = {}; this.col = new THREE.Color(); this.v = new THREE.Vector3(); }
   add(kind, geo, m, color) {
+    this.v.setFromMatrixPosition(m);
+    kind = `${kind}|${Math.floor(this.v.x / 20)},${Math.floor(this.v.z / 20)}`;
+    (this.lists[kind] ||= []);
     let g = geo.clone().applyMatrix4(m);
     if (g.index) g = g.toNonIndexed();   // some shapes come without an index: make them all the same
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
@@ -399,7 +406,7 @@ class Merger {
     this.lists[kind].push(g);
   }
   build(root, mats) {
-    for (const [kind, list] of Object.entries(this.lists)) if (list.length) root.add(new THREE.Mesh(mergeGeometries(list), mats[kind]));
+    for (const [key, list] of Object.entries(this.lists)) if (list.length) root.add(new THREE.Mesh(mergeGeometries(list), mats[key.split('|')[0]]));
   }
 }
 function paintTexture() {   // faded paint, flaking to rust (tinted by the vertex colour)
@@ -490,10 +497,10 @@ function buildForestJunk(root, def, C) {
   for (const [x, y] of L.trees) { const c = C(x, y); tree(c.x + (R() - 0.5) * 0.4, c.z + (R() - 0.5) * 0.4, R); }
   // The forest edge: the border and three rings of trees outside it (not over the elevator).
   const Wn = def.layout.split('\n')[0].length;
-  for (let y = -4; y < Wn + 4; y++) for (let x = -4; x < Wn + 4; x++) {
+  for (let y = -7; y < Wn + 7; y++) for (let x = -7; x < Wn + 7; x++) {
     const edge = x <= 0 || y <= 0 || x >= Wn - 1 || y >= Wn - 1;
     if (!edge || (x <= 0 && y >= -1 && y <= 5)) continue;
-    if (R() < (x < 0 || y < 0 || x >= Wn || y >= Wn ? 0.6 : 0.9)) { const c = C(x, y); tree(c.x + (R() - 0.5) * 1.2, c.z + (R() - 0.5) * 1.2, R, true); }
+    if (R() < (x < 0 || y < 0 || x >= Wn || y >= Wn ? 0.45 : 0.9)) { const c = C(x, y); tree(c.x + (R() - 0.5) * 1.2, c.z + (R() - 0.5) * 1.2, R, true); }
   }
   // Debris on the ground: tyres, logs, sheets of metal, branches, fallen barrels.
   const rows = def.layout.split('\n');
@@ -540,6 +547,21 @@ function rockTexture() {
   for (let y = 0; y < 128; y += 32) { g.fillStyle = 'rgba(20,16,12,0.6)'; g.fillRect(0, y, 128, 3); }   // timber rings
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
+// Build 94: a soft round shadow to put under things (monsters, junk, boxes).
+let blobTex = null;
+export function blobShadow(r) {
+  if (!blobTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,0.65)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    blobTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.rotation.x = -Math.PI / 2; m.renderOrder = 1;
+  return m;
+}
+
 // ---- The rusty mine elevator (build 89/90; build 93: shared) ---------------
 // A cage at (x, z) whose door faces back along -dir. awayY > 0: the shaft goes
 // up from shaftFrom; awayY < 0: it goes down below the floor. alcove: walls
@@ -599,7 +621,13 @@ export function buildLift(parent, { x, z, dir, awayY, inText, alcove = 0, shaftF
   const cageLight = new THREE.PointLight(0xffb070, 2.6, 7); cageLight.position.set(0, 2.6, 0); cage.add(cageLight);
   const sign = signPlane(inText, '#60ff90', 1.9); sign.position.set(-CELL / 2 + 0.05, 2.5, 0); sign.rotation.y = Math.PI / 2; cage.add(sign);
   cage.position.set(x, 0, z); cage.rotation.y = Math.atan2(edz, -edx); parent.add(cage);
-  const E = { cage, door, x: x + o.x, z: z + o.z, doorOpen: 1, restY: 0, awayY, down: awayY < 0 };
+  // Build 94: a gate on the landing (stays put) that shuts over the shaft while the cage is away.
+  const landing = new THREE.Group(), gate = new THREE.Group();
+  for (let k = 0; k <= 8; k++) { const m = new THREE.Mesh(bar, doorIron); m.position.set(0, 0, -CELL / 2 + (k / 8) * CELL); gate.add(m); }
+  for (const y of [0.15, 1.45, 2.75]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, CELL), doorIron); r.position.set(0, y, 0); gate.add(r); }
+  gate.position.x = CELL / 2 + 0.14; landing.add(gate);
+  landing.position.set(x, 0, z); landing.rotation.y = cage.rotation.y; parent.add(landing);
+  const E = { cage, door, gate, x: x + o.x, z: z + o.z, doorOpen: 1, gateOpen: 1, restY: 0, awayY, down: awayY < 0 };
   // Boxes in the cage's own frame (door on +x), turned to face the way it faces.
   const ca = Math.cos(cage.rotation.y), sa = Math.sin(cage.rotation.y);
   E.boxes = () => {
@@ -611,42 +639,74 @@ export function buildLift(parent, { x, z, dir, awayY, inText, alcove = 0, shaftF
     };
     const out = [b(-h, y - 0.4, -h, h, y, h), b(-h - 0.1, y, -h, -h, y + 3, h), b(-h, y, -h - 0.1, h, y + 3, -h), b(-h, y, h, h, y + 3, h + 0.1), b(-h, y + 2.9, -h, h, y + 3.1, h)];
     if (E.doorOpen < 0.6) out.push(b(h, y, -h, h + 0.1, y + 3, h));
+    if (E.gateOpen < 0.6) out.push(b(h + 0.08, o.y, -h, h + 0.22, o.y + 3, h));   // the landing gate
     return out;
   };
   return E;
 }
-// Running one: stand inside for 1.5 s (after stepping out once), the door
-// shuts, it rides to awayY. arrive(dur): ride in from awayY to here.
+// Running one. Stand inside for 1.5 s (after stepping out once): the door
+// shuts and it takes you to awayY. Build 94: once everyone is off and has
+// walked away, it goes straight back (empty) and waits at awayY; walk up to
+// the doorway and it comes back for you.
 // host: { sound, pulseBoth(s, ms), moveBy(dy) }.
-// update() -> 'away' (got to the other end) | 'leaving' | 'arrived' | null.
+// update() -> 'away' (got you to the other end) | 'leaving' | 'arrived' | null.
+const CALL_R = 3.0, LEAVE_R = 4.0;
 export class Lift {
   constructor(E, host) { this.E = E; this.h = host; this.reset(); }
-  reset() { const E = this.E; this.ride = null; this.closing = false; this.inCage = 0; this.armed = false; this.rumble = 0; E.cage.position.y = E.restY; E.doorOpen = 1; E.door.position.z = CELL - 0.1; }
-  get busy() { return !!this.ride || this.closing; }
-  arrive(dur) { const E = this.E; this.reset(); E.cage.position.y = E.awayY; E.doorOpen = 0; E.door.position.z = 0; this.ride = { from: E.awayY, to: E.restY, t: 0, dur, away: false }; }
+  // parked: the cage starts away (it comes when you walk up).
+  reset(parked = true) {
+    const E = this.E; this.ride = null; this.closing = null; this.inCage = 0; this.armed = false; this.rumble = 0; this.awayT = 0;
+    this.parked = parked;
+    E.cage.position.y = parked ? E.awayY : E.restY;
+    E.doorOpen = E.gateOpen = parked ? 0 : 1;
+    E.door.position.z = E.gate.position.z = parked ? 0 : CELL - 0.1;
+  }
+  get busy() { return (!!this.ride && this.ride.carry) || this.closing === 'board'; }
+  arrive(dur) { const E = this.E; this.reset(true); this.parked = false; this.ride = { from: E.awayY, to: E.restY, t: 0, dur, carry: true }; }
   update(dt, head, awayDur = 6) {
     const E = this.E, R = this.ride;
     let out = null;
+    const flat = Math.hypot(head.x - E.x, head.z - E.z), sameFloor = Math.abs(head.y - E.restY - 1.5) < 2.5;
     if (R) {
       R.t += dt;
       const k = Math.min(1, R.t / R.dur), e = k * k * (3 - 2 * k);
       const y = R.from + (R.to - R.from) * e, dy = y - E.cage.position.y;
       E.cage.position.y = y;
-      this.h.moveBy(dy);
-      if ((this.rumble -= dt) <= 0) { this.rumble = 0.35 + Math.random() * 0.3; this.h.pulseBoth(0.15 + Math.random() * 0.2, 60); }
-      if (k >= 1) { this.ride = null; if (R.away) return 'away'; this.h.sound.chime(); out = 'arrived'; }
+      if (R.carry) {
+        this.h.moveBy(dy);
+        if ((this.rumble -= dt) <= 0) { this.rumble = 0.35 + Math.random() * 0.3; this.h.pulseBoth(0.15 + Math.random() * 0.2, 60); }
+      }
+      if (k >= 1) {
+        this.ride = null;
+        if (R.to === E.awayY) { if (R.carry) return 'away'; this.parked = true; }
+        else { this.h.sound.chime(); if (R.carry) out = 'arrived'; }
+      }
     }
-    const atRest = Math.abs(E.cage.position.y - E.restY) < 0.01;
-    const want = !this.ride && atRest && !this.closing ? 1 : 0;
+    // Parked away: come back when someone walks up to the doorway.
+    if (this.parked && !this.ride && flat < CALL_R && sameFloor) {
+      this.parked = false; this.ride = { from: E.awayY, to: E.restY, t: 0, dur: Math.min(6, Math.abs(E.awayY) / 6), carry: false };
+      this.h.sound.beep(400, 0.15, 0.12);
+    }
+    const atRest = !this.ride && Math.abs(E.cage.position.y - E.restY) < 0.01;
+    const want = atRest && !this.closing ? 1 : 0;
     E.doorOpen += Math.sign(want - E.doorOpen) * Math.min(Math.abs(want - E.doorOpen), dt * 1.2);
+    E.gateOpen += Math.sign(want - E.gateOpen) * Math.min(Math.abs(want - E.gateOpen), dt * 1.2);
     E.door.position.z = E.doorOpen * (CELL - 0.1);
+    E.gate.position.z = E.gateOpen * (CELL - 0.1);
     const inside = Math.abs(head.x - E.x) < CELL / 2 - 0.1 && Math.abs(head.z - E.z) < CELL / 2 - 0.1 && head.y < E.cage.position.y + 3 && head.y > E.cage.position.y - 0.5;
-    if (!this.ride && atRest) {
+    if (atRest) {
       if (Math.abs(head.x - E.x) > CELL / 2 + 0.4 || Math.abs(head.z - E.z) > CELL / 2 + 0.4) this.armed = true;   // step out once before it takes you
       this.inCage = inside && this.armed ? this.inCage + dt : 0;
+      this.awayT = !inside && (flat > LEAVE_R || !sameFloor) ? this.awayT + dt : 0;
       if (this.closing) {
-        if (E.doorOpen <= 0) { this.closing = false; this.ride = { from: E.restY, to: E.awayY, t: 0, dur: awayDur, away: true }; out = 'leaving'; }
-      } else if (this.inCage > 1.5) { this.closing = true; this.h.sound.beep(520, 0.2, 0.15); }
+        if (E.doorOpen <= 0 && E.gateOpen <= 0) {
+          const carry = this.closing === 'board' || inside;   // (jumped in as it shut: it takes you)
+          this.closing = null;
+          this.ride = { from: E.restY, to: E.awayY, t: 0, dur: carry ? awayDur : Math.min(6, Math.abs(E.awayY) / 6), carry };
+          if (carry) out = 'leaving';
+        }
+      } else if (this.inCage > 1.5) { this.closing = 'board'; this.h.sound.beep(520, 0.2, 0.15); }
+      else if (this.awayT > 1) this.closing = 'empty';   // everyone's off: back it goes
     }
     return out;
   }
@@ -683,7 +743,7 @@ export class Salvage {
     this.prevHands = [null, null];
     this.handCool = [0, 0];
     this.monsters = MONSTER_SKINS.map((skin, i) => ({ skin, model: host.makeMonster(skin.id), ai: null, mode: 'wander', target: null, wt: 0, cd: 6 + i * 2, invis: 0, stun: 0, lost: 0, last: null }));
-    for (const m of this.monsters) { m.model.addTo(world.map.root); }
+    for (const m of this.monsters) { m.model.addTo(world.map.root); m.shadow = blobShadow(0.6); world.map.root.add(m.shadow); }
     this.partGeo = new THREE.OctahedronGeometry(0.07);
     this.partMats = Object.fromEntries(RARITIES.map((r) => [r, new THREE.MeshBasicMaterial({ color: PART_COLOR[r] })]));
     this.partMatsXray = Object.fromEntries(RARITIES.map((r) => [r, new THREE.MeshBasicMaterial({ color: PART_COLOR[r], depthTest: false, transparent: true, opacity: 0.8 })]));
@@ -716,7 +776,7 @@ export class Salvage {
       m.mode = 'wander'; m.target = null; m.stun = 0; m.invis = 0; m.model.root.visible = true;
     });
     // opts.lift: the id of the elevator you arrive in (it rides you here).
-    for (const lf of this.lifts) lf.reset();
+    for (const lf of this.lifts) lf.reset(true);
     const lf = this.lifts.find((q) => q.E.id === opts.lift) || this.lifts[0];
     if (opts.via === 'walk') {
       this.grace = 3; this.drawPanel(true);
@@ -1034,6 +1094,7 @@ export class Salvage {
       }
       m.model.update(dt, ai.pos, ai.heading, ai.moving);
     }
+    for (const m of this.monsters) if (m.ai) { m.shadow.visible = m.model.root.visible; m.shadow.position.set(m.ai.pos.x, m.ai.pos.y + 0.016, m.ai.pos.z); }
     // HEARTBEAT perk: feel it in the controllers when something hunts you.
     if (hasPerk(lvl, 'heart') && nearest < 10) {
       this.heartT -= dt;

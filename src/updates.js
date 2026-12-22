@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [94, 'Fixes + a bigger forest', 'Elevators go back when you get off. No more stuck frozen. Bigger, darker forest. More lifelike look.'],
   [93, 'The abandoned school', 'Hallway off the hub, rusty elevator down to a 2-floor school maze. Salvage room: right, then left.'],
   [92, 'Backpacks + box opener', 'Grip a box, let go over your shoulder: it goes in your backpack. Open boxes at the station.'],
   [91, 'Forest junkyard', 'The Junkyard is in a forest now: rusting buses, cars and trucks, barrels, tyres and logs among the trees.'],

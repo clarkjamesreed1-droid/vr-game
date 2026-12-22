@@ -414,3 +414,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - The elevator is now shared code: `buildLift` (cage, shaft up or down, optional alcove, colliders turned to face any way) and `Lift` (stand inside 1.5 s after stepping out once, door, ride, 'away'/'arrived'). Salvage takes any number of them (`world.elevators`, by id) and calls host.onAway(carry, id).
 - buildSalvage(scene, lighting, 'school' | 'yard'): the school uses map.js floors (2 levels, stairs as `>` runs with `~` holes above) via schoolLayout in school.js; junk and boxes have a floor `l`; monsters wander between floors; line of sight never crosses floors.
 - Loco.setSpawn also respawns, so after riding up into the hub the spawn is reset with `loco.spawn.copy(...)` instead.
+
+## Build 94
+- Freeze bug: `stunT` only counted down inside the round block; now it also counts down in every other state, and the salvage host's teleport clears `frozenAt`/`stunT`.
+- Lift: parked at awayY until someone comes within 3 m of the cage; leaves empty once nobody is in it and the player is over 4 m away (or on another floor) for 1 s. A landing gate (with a collider) closes whenever the cage isn't there. Rides only move the player if they were inside when it set off.
+- Junkyard: ROOMS 15 -> 24, scenery merged per 20 m chunk (so out-of-view parts are culled; about 255k triangles in total, a fraction of that drawn), style `lightMul` 0.4, fog 3-24 m.
+- Wall-base shadow strips are built in buildMap for every map (one mesh, gradient texture). ACES tone mapping at exposure 1.25, and anisotropy 4 on repeating textures.

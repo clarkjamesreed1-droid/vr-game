@@ -226,3 +226,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **The school** is a huge abandoned two-floor maze: locker corridors, classrooms with desks and chalkboards, papers everywhere, three staircases. All the monsters are in there, plus 72 pieces of junk to smash and 34 boxes for your backpack.
 - **The salvage room:** out of the elevator, take a **right, then a left**. It has the upgrade panel and buttons (including the backpack), the Box Opener and flares.
 - **The Junkyard is still there:** the salvage room has another elevator that goes further down to it. Your parts, boxes and flares come with you between the school and the Junkyard. Ride the elevator you came in by to go back up.
+
+### Build 94: Elevators go back, unfreeze fix, bigger darker forest, more lifelike
+- **Elevators:** once everyone is off and has walked away, the cage goes straight back (up the shaft, or down at the hub) and a gate shuts over the shaft. Walk up to the doorway and it comes back for you.
+- **Fix: stuck frozen.** Screams, webs and the Scrapper's junk froze you forever in the school and the Junkyard (the unfreeze timer only ran in normal rounds). Now they wear off, and getting caught always lets you go.
+- **The Junkyard forest** is much bigger (98 m across instead of 62 m, with 150 wrecks and piles, 320 trees inside and a deeper forest round the edge) and much darker: night, moonlight and close fog, so use your headlight. 100 pieces of junk and 44 boxes.
+- **More lifelike:** soft shadows where floors meet walls on every map, shadows under monsters, junk and boxes, sharper floors and walls at a distance, and filmic colour.
