@@ -29,6 +29,27 @@ function limb(mat, r0, r1, seg = 7) {
   return m;
 }
 
+// Build 110: a soft, round arm: like limb() but plump in the middle and
+// rounded off at both ends (a lathe along +y, stretched by span()).
+function roundLimb(mat, r0, r1, seg = 20) {
+  const pts = [];
+  for (let i = 0; i <= 16; i++) {
+    const y = i / 16, r = (r0 + (r1 - r0) * y) * (1 + 0.18 * Math.sin(Math.PI * y)) * Math.pow(Math.sin(Math.PI * Math.min(1, Math.min(y, 1 - y) * 6 + 0.12) / 2), 0.5);
+    pts.push(new THREE.Vector2(r, y));
+  }
+  pts[0].x = 0.0001; pts[16].x = 0.0001;
+  const geo = new THREE.LatheGeometry(pts, seg);
+  const m = new THREE.Mesh(geo, mat);
+  m.span = (from, to) => {
+    _a.subVectors(to, from);
+    const len = _a.length() || 1e-3;
+    m.position.copy(from);
+    m.scale.set(1, len, 1);
+    m.quaternion.setFromUnitVectors(UP, _a.divideScalar(len));
+  };
+  return m;
+}
+
 // Pale skin with faint darker streaks (wrinkles / ribs).
 function skinTexture(ribs) {
   const c = document.createElement('canvas');
@@ -781,8 +802,8 @@ export function makeSurvivor(ci = 0, size = 1) {
   // Head: a round ball with a pale round face plate and two big eyes.
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 40, 28), fur);
   const face = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 24), pale);
-  face.scale.set(0.14, 0.13, 0.07);
-  face.position.set(0, -0.01, 0.125);
+  face.scale.set(0.145, 0.155, 0.072);   // build 110: a taller pale face, down to the chin
+  face.position.set(0, -0.025, 0.122);
   const muzzle = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
   muzzle.scale.set(0.085, 0.06, 0.05);
   muzzle.position.set(0, -0.065, 0.17);
@@ -791,20 +812,20 @@ export function makeSurvivor(ci = 0, size = 1) {
     // Two big eyes: a dark socket, a wet white eyeball, a coloured iris with
     // fibres, a black pupil, a bright wet highlight and a heavy upper lid.
     const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), M.socket);
-    hole.scale.set(0.05, 0.056, 0.02);
-    hole.position.set(x * 0.058, 0.03, 0.18);
+    hole.scale.set(0.06, 0.065, 0.02);
+    hole.position.set(x * 0.066, 0.035, 0.176);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.eye);
-    eye.scale.set(0.042, 0.048, 0.02);
-    eye.position.set(x * 0.058, 0.03, 0.184);
+    eye.scale.set(0.056, 0.06, 0.024);   // big round eyes
+    eye.position.set(x * 0.066, 0.035, 0.18);
     const iris = new THREE.Mesh(new THREE.CircleGeometry(1, 24), M.iris);
-    iris.scale.set(0.026, 0.028, 1);
-    iris.position.set(x * 0.055, 0.028, 0.2045);
+    iris.scale.set(0.045, 0.049, 1);
+    iris.position.set(x * 0.064, 0.033, 0.2045);
     const pupil = new THREE.Mesh(new THREE.CircleGeometry(1, 16), M.socket);
-    pupil.scale.set(0.011, 0.012, 1);
-    pupil.position.set(x * 0.055, 0.028, 0.2055);
+    pupil.scale.set(0.039, 0.043, 1);   // mostly dark, with a thin coloured ring
+    pupil.position.set(x * 0.064, 0.033, 0.2055);
     const shine = new THREE.Mesh(new THREE.CircleGeometry(1, 10), M.shine);
-    shine.scale.setScalar(0.0055);
-    shine.position.set(x * 0.055 + 0.009, 0.04, 0.2065);
+    shine.scale.setScalar(0.009);
+    shine.position.set(x * 0.064 + 0.014, 0.05, 0.2065);
     const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), pale);
     lid.scale.set(0.046, 0.053, 0.023);
     lid.position.set(x * 0.058, 0.036, 0.183);
@@ -812,11 +833,11 @@ export function makeSurvivor(ci = 0, size = 1) {
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), M.fur);
     brow.rotation.z = Math.PI / 2 + x * 0.22;
     brow.position.set(x * 0.06, 0.088, 0.178);
-    head.add(iris, pupil, shine, lid, brow);
+    head.add(iris, pupil, shine);   // no heavy lids or brows: wide-eyed
     // Nostrils.
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), M.socket);
     nostril.scale.set(0.008, 0.011, 0.006);
-    nostril.position.set(x * 0.018, -0.05, 0.218);
+    nostril.position.set(x * 0.016, -0.035, 0.214);
     nostril.rotation.z = x * 0.4;
     // Cupped ears: pale outside, pink inside.
     const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI), pale);
@@ -829,13 +850,13 @@ export function makeSurvivor(ci = 0, size = 1) {
     earIn.position.set(x * 0.178, 0.02, 0);
     head.add(hole, eye, nostril, ear, earIn);
   }
-  // Lips: a soft curved upper and lower lip with a dark line between.
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.0035, 6, 20, Math.PI * 0.7), M.socket);
-  mouth.rotation.z = Math.PI + Math.PI * 0.15;
-  mouth.position.set(0, -0.058, 0.21);
-  const lowerLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.04, 4, 10), M.lip);
-  lowerLip.rotation.z = Math.PI / 2;
-  lowerLip.position.set(0, -0.1, 0.205);
+  // A big open mouth, with a tongue inside (build 110).
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.socket);
+  mouth.scale.set(0.074, 0.054, 0.026);
+  mouth.position.set(0, -0.098, 0.198);
+  const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.lip);   // the tongue
+  lowerLip.scale.set(0.032, 0.013, 0.008);
+  lowerLip.position.set(0, -0.122, 0.22);
   head.add(mouth, lowerLip);
   head.position.copy(HEAD);
 
@@ -844,9 +865,13 @@ export function makeSurvivor(ci = 0, size = 1) {
   const handTurn = (side) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
     V(0, side, 0), V(0, 0, -1), V(-side, 0, 0)));
   const arms = [-1, 1].map((side) => {
-    const a = limb(fur, 0.062, 0.048, 16);
+    const a = roundLimb(fur, 0.064, 0.05);
     const hand = makeMonkeyHand(1.8, ci, side);
-    upper.add(a, hand);
+    // A round shoulder so the arm grows smoothly out of the body.
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.068, 20, 14), fur);
+    ball.position.set(-side * SH_X, 0.97, 0.04);
+    a.userData.ball = ball;
+    upper.add(a, hand, ball);
     // Bloody shoulder stump, shown when the arm is ripped off.
     const stump = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), gore);
     stump.scale.set(0.07, 0.07, 0.07);
@@ -1032,10 +1057,10 @@ export function makeSurvivor(ci = 0, size = 1) {
         const hand = makeMonkeyHand(1.8, c, A.side);
         hand.position.copy(A.hand.position); hand.quaternion.copy(A.hand.quaternion);
         upper.remove(A.hand); upper.add(hand); A.hand = hand; A.handColor = c;
-        A.a.material = c === ci ? fur : monkeyMaterials(c).fur;
+        A.a.material = A.a.userData.ball.material = c === ci ? fur : monkeyMaterials(c).fur;
       }
       A.color = c;
-      A.a.visible = A.hand.visible = c >= 0;
+      A.a.visible = A.hand.visible = A.a.userData.ball.visible = c >= 0;
       A.stump.visible = c < 0;
     },
     armHandWorld(k, out = new THREE.Vector3()) { return arms[k].hand.getWorldPosition(out); },

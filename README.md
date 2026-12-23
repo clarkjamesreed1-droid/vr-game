@@ -324,3 +324,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 109: Slimmer players
 - The player monkeys are much less fat: a slimmer, longer body (about as wide as the head), thinner arms, shoulders closer in and a big round grey belly patch.
+
+### Build 110: Round arms, big eyes
+- Player arms are soft and round: plump in the middle, rounded at the ends, with a round ball at each shoulder.
+- New player face: big round dark eyes with a thin coloured ring and a bright shine, no heavy lids or brows, a taller pale face down to the chin, and a big open mouth with a tongue.

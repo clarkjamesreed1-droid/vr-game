@@ -486,3 +486,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 109
 - creatures.js makeSurvivor: BODY_R 0.15 x 0.3 x 0.13 (was 0.21 x 0.28 x 0.175), BODY_C y 0.75, SH_X 0.175, arms 0.062/0.048, belly patch 0.1 x 0.13, outfit slot sw 0.18. The waist tear still splits at y 0.71.
+
+## Build 110
+- creatures.js `roundLimb` (a lathe along +y, same span() as limb) for survivor arms; a shoulder sphere per arm (userData.ball), hidden with the arm when it is ripped off and recoloured with it. Face: eyes 0.056 x 0.06, pupil 0.039, face plate 0.145 x 0.155; the lips became an open mouth plus tongue (still named mouth / lowerLip).

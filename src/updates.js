@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [110, 'Round arms, big eyes', 'Players have soft round arms and shoulders, big round dark eyes, a taller face and an open mouth.'],
   [109, 'Slimmer players', 'Players have a slimmer, longer body with thinner arms and a big round belly patch.'],
   [108, 'Open wounds', 'The Pale One looks more lifelike: smooth bloody skin, big wet open wounds and a torn-open belly.'],
   [107, 'Darker Pale One', 'The Pale One has darker grey skin.'],
