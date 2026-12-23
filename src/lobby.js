@@ -17,19 +17,6 @@ const E = LOBBY_GROW;
 export const DIVIDER_Z = 3, DIVIDER_T = 0.3;
 export const LOBBY_DOORWAY = { x0: -8.5, x1: -3.5, y1: 6 };
 export const LOBBY_GLASS = { x0: 4.5, x1: 7.5, y0: 0.9, y1: 3.0 };
-// Build 116: a huge jagged hole in the poster room's floor. Where it leads is
-// still to be decided: for now you fall into the dark and land back here.
-export const HOLE_C = { x: 6.5, z: -7 }, HOLE_DEPTH = 30;
-const HOLE_R = [1, 0.9, 1.06, 0.84, 1.0, 1.1, 0.88, 1.03, 0.79, 0.98, 1.07, 0.86, 1.0, 0.93, 1.12, 0.85, 1.01, 0.95, 1.05, 0.89];
-export const HOLE_POLY = HOLE_R.map((r, k) => { const a = (k / HOLE_R.length) * Math.PI * 2; return [HOLE_C.x + Math.cos(a) * 3.3 * r * 1.15, HOLE_C.z + Math.sin(a) * 3.1 * r]; });
-export function inHolePoly(x, z) {
-  let inside = false;
-  for (let i = 0, j = HOLE_POLY.length - 1; i < HOLE_POLY.length; j = i++) {
-    const [xi, zi] = HOLE_POLY[i], [xj, zj] = HOLE_POLY[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
 export const MONSTER_ROOM = { at: new THREE.Vector3(-HALF - 0.3, 0, MONSTER_DOOR_Z), rotY: -Math.PI / 2 };
 const HEIGHT = 9;     // build 113: a high ceiling (was 4.5 m)
 export const LOBBY_HEIGHT = HEIGHT;
@@ -39,65 +26,6 @@ export const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;   // (the escape 
 // edge low enough to poke.
 const BIG = Math.sqrt(5), BP_W = POSTER_W * BIG, BP_H = POSTER_H * BIG, BP_Y = 0.2 + BP_H / 2, BP_GAP = BP_W + 0.35;
 const SLOT_X = [-3.2, -1.6, 0, 1.6, 3.2];   // up to 5 posters (spread out to fit how many there are)
-
-const V2 = (x, y) => new THREE.Vector2(x, y);
-
-// The rough rock shaft under the hole, getting darker the deeper it goes,
-// with broken floorboards hanging over the edge.
-function buildHoleShaft(group) {
-  const N = HOLE_POLY.length, rings = [0, -1, -2.5, -5, -9, -15, -22, -HOLE_DEPTH];
-  let r = 4242; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
-  const pos = [], col = [], uv = [], idx = [];
-  rings.forEach((y, ri) => {
-    const dark = Math.pow(Math.max(0, 1 - (-y) / 5), 1.6);   // black a few metres down: it looks bottomless
-    for (let k = 0; k <= N; k++) {
-      const [px, pz] = HOLE_POLY[k % N], dx = px - HOLE_C.x, dz = pz - HOLE_C.z, len = Math.hypot(dx, dz);
-      const j = ri === 0 || k === N ? 0 : (rnd() - 0.4) * 0.5;   // bumpy rock (never inside the edge at the top)
-      const kk = k === N ? 0 : j;
-      pos.push(px + (dx / len) * kk, y, pz + (dz / len) * kk);
-      const c = 0.9 * dark; col.push(c, c, c);
-      uv.push(k / N * 8, -y / 3);
-    }
-  });
-  const W = N + 1;
-  for (let ri = 0; ri < rings.length - 1; ri++) for (let k = 0; k < N; k++) {
-    const a = ri * W + k, b = a + 1, c = a + W, d = c + 1;
-    idx.push(a, c, b, b, c, d);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  const rockTex = canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#3a3634'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 500; i++) { const v = 30 + Math.random() * 50; g.fillStyle = `rgba(${v},${v - 4},${v - 8},0.6)`; g.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 8, 1 + Math.random() * 4); }
-    g.strokeStyle = 'rgba(10,8,8,0.6)'; g.lineWidth = 2;
-    for (let i = 0; i < 12; i++) { g.beginPath(); let x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 30; y += Math.random() * 20; g.lineTo(x, y); } g.stroke(); }
-  }).tex;
-  rockTex.wrapS = rockTex.wrapT = THREE.RepeatWrapping;
-  group.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: rockTex, vertexColors: true, side: THREE.DoubleSide })));
-  // Pitch black at the bottom.
-  const bottom = new THREE.Mesh(new THREE.CircleGeometry(6, 16), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-  bottom.rotation.x = -Math.PI / 2; bottom.position.set(HOLE_C.x, -HOLE_DEPTH + 0.5, HOLE_C.z); group.add(bottom);
-  // The broken edge: snapped floorboards hanging down into the hole, and a
-  // torn dark lip of the floor's underside.
-  const tmp = new THREE.Group();
-  const board = new THREE.MeshLambertMaterial({ color: 0x2e2f31 }), under = new THREE.MeshLambertMaterial({ color: 0x1a1612 });
-  for (let k = 0; k < N; k++) {
-    const [ax, az] = HOLE_POLY[k], [bx, bz] = HOLE_POLY[(k + 1) % N];
-    const len = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, 0.25, 0.06), under);   // the cut edge of the floor
-    lip.position.set(mx, -0.13, mz); lip.rotation.y = -Math.atan2(bz - az, bx - ax); tmp.add(lip);
-    if (k % 3 === 0) {   // a snapped board bent down over the edge
-      const ox = HOLE_C.x - mx, oz = HOLE_C.z - mz, ol = Math.hypot(ox, oz);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.9).translate(0, 0, 0.45), board);
-      b.position.set(mx, -0.02, mz); b.rotation.order = 'YXZ'; b.rotation.y = Math.atan2(ox / ol, oz / ol); b.rotation.x = 0.6 + rnd() * 0.6;
-      tmp.add(b);
-    }
-  }
-  mergeByMaterial(tmp, group);
-}
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -397,33 +325,7 @@ export function buildLobby(scene) {
   const wallTex = wallpaper();
   wallTex.repeat.set(14, 4.4);
   const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
-  // ---- The floor, with the hole cut out of it (build 116) ----------------------------
-  {
-    const fTex = floorTex(); fTex.repeat.set(0.25, 0.25);   // shape UVs are in metres
-    const shape = new THREE.Shape([V2(-HALF, -HALF), V2(HALF, -HALF), V2(HALF, HALF), V2(-HALF, HALF)]);
-    shape.holes.push(new THREE.Path(HOLE_POLY.map(([x, z]) => V2(x, -z))));
-    const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ map: fTex }));
-    floor.rotation.x = -Math.PI / 2;
-    group.add(floor);
-    // Collision: plain slabs round the hole's box, and inside it 0.3 m cells
-    // (joined into runs) wherever the floor is solid. Those cells go all the way
-    // down, so they are also the walls of the shaft.
-    const xs = HOLE_POLY.map((p) => p[0]), zs = HOLE_POLY.map((p) => p[1]);
-    const CELL = 0.3, bx0 = Math.min(...xs) - CELL, bx1 = Math.max(...xs) + CELL, bz0 = Math.min(...zs) - CELL, bz1 = Math.max(...zs) + CELL;
-    box(-HALF, -1, -HALF, HALF, 0, bz0); box(-HALF, -1, bz1, HALF, 0, HALF);
-    box(-HALF, -1, bz0, bx0, 0, bz1); box(bx1, -1, bz0, HALF, 0, bz1);
-    const nx = Math.ceil((bx1 - bx0) / CELL), nz = Math.ceil((bz1 - bz0) / CELL);
-    for (let j = 0; j < nz; j++) {
-      const z0 = bz0 + j * CELL, z1 = Math.min(bz1, z0 + CELL);
-      let run = -1;
-      for (let i = 0; i <= nx; i++) {
-        const solid = i < nx && !inHolePoly(bx0 + (i + 0.5) * CELL, (z0 + z1) / 2);
-        if (solid && run < 0) run = i;
-        if (!solid && run >= 0) { box(bx0 + run * CELL, -HOLE_DEPTH - 2, z0, Math.min(bx1, bx0 + i * CELL), 0, z1); run = -1; }
-      }
-    }
-    buildHoleShaft(group);
-  }
+  box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: floorTex() }));
   box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x5c5c5e }));
   box(-HALF - T, 0, -HALF - T, HALF + T, HEIGHT, -HALF, wallMat); // poster wall (north)
   box(-HALF - T, 0, HALF, HALF + T, HEIGHT, HALF + T, wallMat);
@@ -604,9 +506,6 @@ export function buildLobby(scene) {
       posters.forEach((p) => { p.visible = false; p.userData.key = ''; });
       drawHeader('STARTING...', `${result.map.label} · ${result.mode.label} · ${result.theme.label}`);
     },
-
-    // Fell down the hole far enough? (Where it leads isn't decided yet.)
-    fellInHole(headWorld) { return headWorld.y < O.y - 18 && inHolePoly(headWorld.x - O.x, headWorld.z - O.z + 0) || headWorld.y < O.y - HOLE_DEPTH; },
 
     // Is the player's head in the doorway back to the hub?
     atExit(headWorld) {

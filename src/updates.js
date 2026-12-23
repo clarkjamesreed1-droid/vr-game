@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [117, 'The hole moved', 'The huge hole is now in the middle of the main hub floor, not the Be the Monster lobby.'],
   [116, 'The hole', 'A huge jagged hole has opened in the lobby floor. Where does it lead? Nobody knows yet...'],
   [115, 'Lantern light', 'The lobby lanterns now light up the rooms with a warm glow.'],
   [114, 'Two rooms, smash window', 'The lobby is two rooms with a big open doorway, wall lanterns and a window you can jump through to smash.'],

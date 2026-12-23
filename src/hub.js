@@ -14,6 +14,7 @@ import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { buildTerminal } from './terminal.js';
 import { cutWall, addView } from './hangout.js';
 import { placeProps } from './map.js';
+import { buildFloorHole } from './floorhole.js';
 
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
@@ -175,7 +176,9 @@ export function buildHub(scene, portalDefs) {
   }
 
   // ---- Hall shell -----------------------------------------------------------
-  box(-HW, -1, -HD, HW, 0, HD, floorMat);
+  // Build 116: a huge jagged hole in the hall floor (where it goes: not decided yet).
+  const hole = buildFloorHole(group, colliders, O, { x0: -HW, x1: HW, z0: -HD, z1: HD, mat: new THREE.MeshLambertMaterial({ map: concrete([12 / (2 * HW), 10 / (2 * HD)]) }) },
+    { x: 3.9, z: 0.4, rx: 3.3, rz: 2.7 });   // clear of the pillar at x 8
   box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
   // Front wall, with a doorway to the ITEM SHOP (see shop.js).
   box(-HW - T, 0, HD, SHOP_DOOR_X - 1.8, HH, HD + T, wallMat);
@@ -456,6 +459,7 @@ export function buildHub(scene, portalDefs) {
     colliders,
     terminal,
     spawn: new THREE.Vector3(O.x, 0, O.z + 8),
+    hole,
     // Build 93: where the elevator to the school goes (local to the group: cage middle).
     schoolLift: { x: SHf - 1, z: SCHOOL_HALL.z },
     portals,

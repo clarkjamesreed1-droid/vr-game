@@ -509,3 +509,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 116
 - lobby.js: HOLE_POLY (20 jagged points round HOLE_C 6.5, -7). The floor is a ShapeGeometry with the hole cut out; its collision is slabs round the hole's box plus 0.3 m cell runs inside it that reach HOLE_DEPTH down, so they are the shaft walls too. buildHoleShaft: vertex-coloured rock rings (black by 5 m), black disc at the bottom, merged lip and boards.
 - lobby.fellInHole(head): true below 18 m in the hole. main.js respawns at the lobby spawn for now. To send it somewhere, change that line.
+
+## Build 117
+- The hole code moved out of lobby.js into floorhole.js `buildFloorHole(group, colliders, O, floor, hole, depth)` -> { poly, inHole, fellIn }. hub.js uses it in place of the hall floor slab, centred at (3.9, 0.4), clear of the pillar at x 8. main.js: in the hub, hub.hole.fellIn(head) respawns at the hub spawn (change that line to send it somewhere).

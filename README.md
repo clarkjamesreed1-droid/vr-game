@@ -355,3 +355,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - A huge jagged hole (about 8 x 6 m) in the floor of the poster room, shaped like the player's drawing, with rough rock walls that fade into pitch black and snapped floorboards hanging over the edge.
 - You can stand right at the edge; the floor is solid exactly where it looks solid.
 - Where it leads is not decided yet: for now, fall far enough and you land back in the lobby.
+
+### Build 117: The hole moved to the hub
+- The huge jagged hole is now in the main hub (the factory hall), right of the middle, in view of where you spawn. The Be the Monster lobby floor is back to normal.
+- Same look and rules: rock walls into pitch black, snapped boards on the rim, solid right up to the edge. For now falling in brings you back to the hub spawn, until it is decided where it leads.
