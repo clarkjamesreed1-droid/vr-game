@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [112, 'Bigger lobby', 'The Be the Monster lobby is 3 times bigger, with more windows, arcades, plants and a second sofa corner.'],
   [111, 'Smaller heads', 'Player heads are 20% smaller. Hats shrink to fit.'],
   [110, 'Round arms, big eyes', 'Players have soft round arms and shoulders, big round dark eyes, a taller face and an open mouth.'],
   [109, 'Slimmer players', 'Players have a slimmer, longer body with thinner arms and a big round belly patch.'],

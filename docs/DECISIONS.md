@@ -492,3 +492,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 111
 - creatures.js makeSurvivor: head.scale 0.8 (set once after building the head; nothing else sets head.scale). Outfit slot sizes are in head space, so hats scale with it.
+
+## Build 112
+- lobby.js: HALF 14 (was 8). `LOBBY_GROW` = HALF - 8 is added to wall-pinned positions in lobby.js and lobbyfun.js (hoop, balls, peek monster behind the couch). MONSTER_ROOM.at follows HALF. Ceiling height unchanged (4.5 m) so the punching bag still hangs from it.

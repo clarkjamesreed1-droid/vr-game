@@ -6,6 +6,7 @@
 //  - A big red DO NOT PRESS button: the lights go red, something growls...
 //    and the pale monster pops up from behind the couch.
 // Notes and the button are heard/seen by everyone in the lobby (net events).
+import { LOBBY_GROW as E } from './lobby.js';
 import * as THREE from '../lib/three/three.module.js';
 import { makePaleMonster } from './creatures.js';
 
@@ -46,23 +47,23 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
   const metal = new THREE.MeshLambertMaterial({ color: 0x55585c });
 
   // ---- Basketball hoop (east wall) -------------------------------------------------
-  const HOOP = W(7.42, 3.05, -1.5); // rim centre
+  const HOOP = W(7.42 + E, 3.05, -1.5); // rim centre
   const board = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.05, 1.6), new THREE.MeshLambertMaterial({ color: 0xf0f0f0 }));
-  board.position.set(7.93, 3.4, -1.5);
+  board.position.set(7.93 + E, 3.4, -1.5);
   group.add(board);
-  colliders.push({ min: W(7.9, 2.875, -2.3), max: W(7.96, 3.925, -0.7) });
+  colliders.push({ min: W(7.9 + E, 2.875, -2.3), max: W(7.96 + E, 3.925, -0.7) });
   const square = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.42, 0.56), new THREE.MeshBasicMaterial({ color: 0xd03020 }));
-  square.position.set(7.9, 3.28, -1.5);
+  square.position.set(7.9 + E, 3.28, -1.5);
   group.add(square);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, RIM_TUBE, 8, 24), new THREE.MeshLambertMaterial({ color: 0xff6a10, emissive: 0x401000 }));
   rim.rotation.x = Math.PI / 2;
-  rim.position.set(7.42, 3.05, -1.5);
+  rim.position.set(7.42 + E, 3.05, -1.5);
   group.add(rim);
   const net = new THREE.Mesh(new THREE.CylinderGeometry(RIM_R, RIM_R * 0.6, 0.4, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.6 }));
-  net.position.set(7.42, 2.83, -1.5);
+  net.position.set(7.42 + E, 2.83, -1.5);
   group.add(net);
   const score = label('BASKETS: 0', 0.9, 0.22, 64);
-  score.position.set(7.9, 4.08, -1.5);
+  score.position.set(7.9 + E, 4.08, -1.5);
   score.rotation.y = -Math.PI / 2;
   group.add(score);
   let baskets = 0;
@@ -78,7 +79,7 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
       mesh.add(seam);
     }
     scene.add(mesh);
-    const home = W(5.6 + i * 0.35, BALL_R, -1.0 - i * 0.3);
+    const home = W(5.6 + E + i * 0.35, BALL_R, -1.0 - i * 0.3);
     return { mesh, home, pos: home.clone(), vel: new THREE.Vector3(), held: -1, above: false };
   });
 
@@ -120,13 +121,13 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
   warn.position.set(-6.55, 0.6, 5.99);
   warn.rotation.y = Math.PI;
   group.add(warn);
-  const redLight = new THREE.PointLight(0xff1a00, 0, 20, 1);
+  const redLight = new THREE.PointLight(0xff1a00, 0, 34, 1);
   redLight.position.set(0, 3.8, 0);
   group.add(redLight);
   const peek = makePaleMonster(1.8);
   peek.root.visible = false;
   group.add(peek.root);
-  const peekHome = new THREE.Vector3(-7.4, -1.6, 0); // hidden behind the couch
+  const peekHome = new THREE.Vector3(-7.4 - E, -1.6, 0); // hidden behind the couch
   let scareT = -1, buttonCooldown = 0;
 
   // ---- Interaction -----------------------------------------------------------------

@@ -8,8 +8,11 @@ import { buildTerminal } from './terminal.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
 export const MONSTER_DOOR_Z = -5; // doorway in the west wall
-export const MONSTER_ROOM = { at: new THREE.Vector3(-8.3, 0, MONSTER_DOOR_Z), rotY: -Math.PI / 2 };
-const HALF = 8;       // room is 16 x 16 m (4x the floor of the first lobby)
+const HALF = 14;      // build 112: room is 28 x 28 m (3x the floor of the 16 x 16 m one)
+export const LOBBY_HALF = HALF;
+export const LOBBY_GROW = HALF - 8;   // how far each wall moved out in build 112 (things on a wall move with it)
+const E = LOBBY_GROW;
+export const MONSTER_ROOM = { at: new THREE.Vector3(-HALF - 0.3, 0, MONSTER_DOOR_Z), rotY: -Math.PI / 2 };
 const HEIGHT = 4.5;
 const T = 0.3;        // wall thickness
 export const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
@@ -52,7 +55,7 @@ function floorTex() {
     for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(70,55,15,${Math.random() * 0.2})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 1); }
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 4);
+  tex.repeat.set(7, 7);
   return tex;
 }
 
@@ -309,7 +312,7 @@ export function buildLobby(scene) {
   };
 
   const wallTex = wallpaper();
-  wallTex.repeat.set(8, 2.2);
+  wallTex.repeat.set(14, 2.2);
   const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
   box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: floorTex() }));
   box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x8c8460 }));
@@ -321,18 +324,22 @@ export function buildLobby(scene) {
   box(-HALF - T, 3.3, MONSTER_DOOR_Z - 1.8, -HALF, HEIGHT, MONSTER_DOOR_Z + 1.8, wallMat);
   // East wall, with two real windows looking out at the night (build 102).
   cutWall(group, (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, wallMat), (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, null),
-    { axis: 'z', a0: -HALF, a1: HALF, t0: HALF, t1: HALF + T, h: HEIGHT, holes: [{ c: -4.2, w: 1.8, y0: 0.9, y1: 2.6 }, { c: 5.3, w: 1.8, y0: 0.9, y1: 2.6 }] });
+    { axis: 'z', a0: -HALF, a1: HALF, t0: HALF, t1: HALF + T, h: HEIGHT, holes: [{ c: -10.5, w: 1.8, y0: 0.9, y1: 2.6 }, { c: -4.2, w: 1.8, y0: 0.9, y1: 2.6 }, { c: 5.3, w: 1.8, y0: 0.9, y1: 2.6 }, { c: 10.5, w: 1.8, y0: 0.9, y1: 2.6 }] });
   addView(group, { x: HALF + 14, z: 0, ry: -Math.PI / 2, len: 70, y: -3, h: 20 });
   { const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 70), new THREE.MeshBasicMaterial({ color: 0x06070a, fog: false })); ground.rotation.x = -Math.PI / 2; ground.position.set(HALF + 7, -0.05, 0); group.add(ground); }
   // A hangout corner, an arcade pair and plants (build 102).
   placeProps(group, colliders, O, [
-    { ch: 'o', x: 5.8, z: 7.2, dir: [0, 1] },
-    { ch: 'a', x: 7.6, z: 0.9, dir: [1, 0], cs: 0.8 }, { ch: 'a', x: 7.6, z: 1.8, dir: [1, 0], cs: 0.8 },
-    { ch: 'p', x: 7.4, z: -7.4 }, { ch: 'p', x: -7.4, z: -7.4 }, { ch: 'p', x: 7.5, z: 2.6, cs: 1 },
+    { ch: 'o', x: 5.8 + E, z: 7.2 + E, dir: [0, 1] },
+    { ch: 'a', x: 7.6 + E, z: 0.9, dir: [1, 0], cs: 0.8 }, { ch: 'a', x: 7.6 + E, z: 1.8, dir: [1, 0], cs: 0.8 },
+    { ch: 'p', x: 7.4 + E, z: -7.4 - E }, { ch: 'p', x: -7.4 - E, z: -7.4 - E }, { ch: 'p', x: 7.5 + E, z: 2.6, cs: 1 },
+    { ch: 'p', x: -7.4 - E, z: 7.4 + E }, { ch: 'p', x: 7.4 + E, z: -3 }, { ch: 'p', x: -7.4 - E, z: -8 },
+    // Build 112: a second hangout corner and more arcades to fill the bigger room.
+    { ch: 'o', x: -9, z: -7.2 - E, dir: [0, -1] },
+    { ch: 'a', x: 6.5, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 7.5, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 8.5, z: -7.6 - E, dir: [0, -1], cs: 0.8 },
   ]);
 
   // A single bare bulb.
-  for (const [bx, bz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
+  for (const bx of [-9, 0, 9]) for (const bz of [-9, 0, 9]) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }));
     bulb.position.set(bx, HEIGHT - 0.6, bz);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.55), new THREE.MeshBasicMaterial({ color: 0x111111 }));
@@ -342,11 +349,11 @@ export function buildLobby(scene) {
   // Old, dusty furniture to sit on / climb while you wait.
   const fabric = new THREE.MeshLambertMaterial({ color: 0x5a3a2a });
   const oldWood = new THREE.MeshLambertMaterial({ color: 0x4a3420 });
-  box(-7.6, 0, -2, -6.8, 0.45, 2, fabric); box(-8, 0, -2, -7.6, 1.0, 2, fabric); // couch
-  box(-7.6, 0, -2.3, -6.8, 0.7, -2, fabric); box(-7.6, 0, 2, -6.8, 0.7, 2.3, fabric);
-  box(-5.8, 0, -0.6, -4.8, 0.5, 0.6, oldWood);                                      // coffee table
-  box(6.2, 0, -6.5, 7.6, 1.8, -5.6, oldWood);                                       // bookcase
-  box(6.4, 0, 3, 7.4, 0.9, 4, oldWood); box(6.6, 0.9, 3.2, 7.2, 1.5, 3.8, oldWood);  // stacked boxes
+  box(-7.6 - E, 0, -2, -6.8 - E, 0.45, 2, fabric); box(-8 - E, 0, -2, -7.6 - E, 1.0, 2, fabric); // couch
+  box(-7.6 - E, 0, -2.3, -6.8 - E, 0.7, -2, fabric); box(-7.6 - E, 0, 2, -6.8 - E, 0.7, 2.3, fabric);
+  box(-5.8 - E, 0, -0.6, -4.8 - E, 0.5, 0.6, oldWood);                                      // coffee table
+  box(6.2 + E, 0, -6.5 - E, 7.6 + E, 1.8, -5.6 - E, oldWood);                               // bookcase
+  box(6.4 + E, 0, 3, 7.4 + E, 0.9, 4, oldWood); box(6.6 + E, 0.9, 3.2, 7.2 + E, 1.5, 3.8, oldWood);  // stacked boxes
 
   // Door back to the main hub (south wall).
   const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), new THREE.MeshBasicMaterial({ color: 0x406080, transparent: true, opacity: 0.7 }));
@@ -404,7 +411,7 @@ export function buildLobby(scene) {
     group,
     colliders,
     terminal,
-    spawn: new THREE.Vector3(O.x, 0, O.z + 2),
+    spawn: new THREE.Vector3(O.x, 0, O.z + 2 - E),   // same distance from the posters as before
 
     // Show the posters for a vote phase (1-4 options, centred).
     showPhase(phase, counts, myVote, timeLeft, waiting = false) {

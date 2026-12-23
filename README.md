@@ -331,3 +331,8 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 111: Smaller heads
 - Player heads are 20% smaller. Hats and face accessories shrink with them, so they still fit.
+
+### Build 112: Bigger lobby
+- The Be the Monster lobby is 3 times bigger: 28 x 28 m instead of 16 x 16 m.
+- Everything on a wall moved out with it (basketball hoop, couch, bookcase, arcades, windows, the monster select door). Added two more windows, three more arcades, more plants, a second sofa corner and more ceiling bulbs.
+- You still spawn the same distance from the vote posters.
