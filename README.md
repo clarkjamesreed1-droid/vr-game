@@ -328,3 +328,6 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 110: Round arms, big eyes
 - Player arms are soft and round: plump in the middle, rounded at the ends, with a round ball at each shoulder.
 - New player face: big round dark eyes with a thin coloured ring and a bright shine, no heavy lids or brows, a taller pale face down to the chin, and a big open mouth with a tongue.
+
+### Build 111: Smaller heads
+- Player heads are 20% smaller. Hats and face accessories shrink with them, so they still fit.

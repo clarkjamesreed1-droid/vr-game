@@ -489,3 +489,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 110
 - creatures.js `roundLimb` (a lathe along +y, same span() as limb) for survivor arms; a shoulder sphere per arm (userData.ball), hidden with the arm when it is ripped off and recoloured with it. Face: eyes 0.056 x 0.06, pupil 0.039, face plate 0.145 x 0.155; the lips became an open mouth plus tongue (still named mouth / lowerLip).
+
+## Build 111
+- creatures.js makeSurvivor: head.scale 0.8 (set once after building the head; nothing else sets head.scale). Outfit slot sizes are in head space, so hats scale with it.

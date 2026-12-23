@@ -859,6 +859,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   lowerLip.position.set(0, -0.122, 0.22);
   head.add(mouth, lowerLip);
   head.position.copy(HEAD);
+  head.scale.setScalar(0.8);   // build 111: a smaller head (hats scale with it)
 
   // Hands are built in the grip frame (fingers along -Y, palm sideways);
   // turn them so the palm faces down and the fingers point forward.
