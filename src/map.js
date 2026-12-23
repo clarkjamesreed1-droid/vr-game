@@ -486,7 +486,7 @@ export function buildMap(scene, def, lighting) {
           boxes.wall.push([ox + x * cs, y0, oz + y * cs, ox + (x + 1) * cs, y0 + WINDOW_SILL, oz + (y + 1) * cs]);
           if (FH > WINDOW_TOP) boxes.wall.push([ox + x * cs, y0 + WINDOW_TOP, oz + y * cs, ox + (x + 1) * cs, y0 + FH, oz + (y + 1) * cs]);
         }
-        if ('wWoal=pk'.includes(ch)) feats.push({ ch, x, y, l });
+        if ('wWoal=pkdm'.includes(ch)) feats.push({ ch, x, y, l });
         if (ch === 'P') spawns.push(new THREE.Vector3(px, y0, pz));
         if (ch === 'S') { exit = new THREE.Vector3(px, y0, pz); monsterSpawns.push(exit.clone()); }
         if (ch === 'r' || ch === 'c') pickupSpots.push({ pos: new THREE.Vector3(px, y0, pz), kind: ch === 'r' ? 'rock' : 'crowbar' });
@@ -1299,6 +1299,7 @@ function buildFeatures(root, feats, levels, ctx) {
     pillar: L({ color: style.ledge ?? 0x8a8070 }), pot: L({ color: 0x7a4a30 }), leaf: L({ color: 0x2a5a28, flatShading: true }),
     low: L({ color: style.crate ?? 0x8a7a60 }), metal: L({ color: 0x1a1a1e }),
     glow: new THREE.MeshBasicMaterial({ color: 0xffd8a0 }),
+    sheet: L({ color: 0xd8d0b8 }), blanket: L({ color: col.sofa }), skin: L({ color: 0xd8cfc0 }),
   };
   const lists = {};
   const put = (mat, geo, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0) => {
@@ -1364,6 +1365,31 @@ function buildFeatures(root, feats, levels, ctx) {
       put(mats.pillar, cyl, cx, y0 + FH / 2, cz, 0, r, FH, r);
       put(mats.pillar, unit, cx, y0 + 0.12, cz, 0, r * 2.6, 0.24, r * 2.6); put(mats.pillar, unit, cx, y0 + FH - 0.15, cz, 0, r * 2.6, 0.3, r * 2.6);
       solid(cx - r * 1.3, y0, cz - r * 1.3, cx + r * 1.3, y0 + FH, cz + r * 1.3);
+    } else if (f.ch === 'd') {
+      // Build 103: a bed, headboard against the wall (lie on it, climb on it, hide behind it).
+      const d = wallDir(lr, f.x, f.y) || [0, -1], ry = Math.atan2(d[0], d[1]);
+      const ax = -d[1], az = d[0], bw = Math.min(1.2, cs * 0.75), bl = Math.min(2.0, cs * 1.2), head = cs / 2 - 0.06;
+      const P = (along, out) => [cx + d[0] * out + ax * along, cz + d[1] * out + az * along];
+      const mid = head - bl / 2;
+      let [px, pz] = P(0, mid); put(mats.wood, unit, px, y0 + 0.16, pz, ry, bw, 0.32, bl);
+      put(mats.sheet, unit, px, y0 + 0.42, pz, ry, bw - 0.06, 0.2, bl - 0.06);
+      [px, pz] = P(0, mid - 0.25); put(mats.blanket, unit, px, y0 + 0.54, pz, ry, bw - 0.02, 0.06, bl * 0.62);   // the blanket over the foot end
+      [px, pz] = P(0, head - 0.3); put(mats.sheet, unit, px, y0 + 0.58, pz, ry, bw * 0.7, 0.12, 0.34);        // the pillow
+      [px, pz] = P(0, head - 0.03); put(mats.wood, unit, px, y0 + 0.5, pz, ry, bw + 0.1, 1.0, 0.07);           // headboard
+      const [a0x, a0z] = P(-bw / 2, head), [a1x, a1z] = P(bw / 2, head - bl); solid(a0x, y0, a0z, a1x, y0 + 0.55, a1z);
+    } else if (f.ch === 'm') {
+      // Build 103: a shop mannequin on a stand, facing a random way. Some have lost their head.
+      const r = Math.sin(f.x * 12.9898 + f.y * 78.233 + f.l * 3.1) * 43758.5453, rnd = r - Math.floor(r), ry = rnd * Math.PI * 2;
+      const Q = (a, b) => [cx + Math.cos(ry) * a + Math.sin(ry) * b, cz - Math.sin(ry) * a + Math.cos(ry) * b];
+      put(mats.metal, cyl, cx, y0 + 0.02, cz, 0, 0.25, 0.04, 0.25); put(mats.metal, cyl, cx, y0 + 0.45, cz, 0, 0.025, 0.85, 0.025);
+      put(mats.skin, unit, cx, y0 + 1.25, cz, ry, 0.4, 0.62, 0.22);                       // torso
+      put(mats.skin, unit, cx, y0 + 0.88, cz, ry, 0.34, 0.16, 0.2);                       // hips
+      for (const sd of [-1, 1]) {
+        let [px, pz] = Q(sd * 0.1, 0); put(mats.skin, unit, px, y0 + 0.5, pz, ry, 0.12, 0.62, 0.13);       // legs
+        [px, pz] = Q(sd * 0.26, sd * rnd * 0.06); put(mats.skin, unit, px, y0 + 1.18, pz, ry, 0.09, 0.6, 0.1, sd * (0.1 + rnd * 0.3));   // arms
+      }
+      if (rnd > 0.25) { put(mats.skin, cyl, cx, y0 + 1.6, cz, 0, 0.05, 0.1, 0.05); put(mats.skin, sph, cx, y0 + 1.76, cz, ry, 0.12, 0.15, 0.13); }   // neck and a blank face
+      solid(cx - 0.25, y0, cz - 0.25, cx + 0.25, y0 + 1.9, cz + 0.25);
     } else if (f.ch === 'p') {
       put(mats.pot, new THREE.CylinderGeometry(0.34, 0.26, 0.6, 12), cx, y0 + 0.3, cz);
       for (let k = 0; k < 9; k++) { const a = k * 2.4, r = 0.1 + (k % 3) * 0.12; put(mats.leaf, sph, cx + Math.cos(a) * r, y0 + 0.8 + (k % 4) * 0.22, cz + Math.sin(a) * r, a, 0.22, 0.32, 0.22); }

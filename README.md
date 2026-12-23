@@ -282,3 +282,11 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **The lobby:** two real windows in the east wall with a night view of the town, a second sofa corner by the back-to-hub door, two arcade machines under the basketball hoop, and plants in the corners.
 - **St. Ash Hospital:** windows between the wards and out at the town on every floor, waiting-room sofas, pillars, plants, and moonlit skylights on the top floor.
 - All the windows are glass you bump into, so what you see is what's solid.
+
+### Build 103: Backrooms south wing
+- Backrooms 1 (Be the Monster) is about 45% bigger: a new wing past the old south wall, through four doorways.
+  - **Mannequin showroom:** rows of pale mannequins on stands, facing every which way (some have no head). Hide among them.
+  - **Two bedrooms** with beds you can climb on and duck behind.
+  - **A pillar hall,** small side rooms, a storage room with crates, more ledges, scrolls and spawn points.
+- The escape gate moved to the far wall of the new wing.
+- New map pieces anyone can use in a layout: `d` bed and `m` mannequin.

@@ -461,3 +461,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - src/hangout.js: `cutWall` builds a straight wall with real holes (glass, frame, deep sill, a collider in each hole) and `addView` puts the painted night scene from map.js `paintView` outside. Used for the lobby's east wall and the hub's back wall (sill 4.4 m, top 7.6 m).
 - map.js `placeProps(root, colliders, O, items)` reuses the round-map feature builder (sofa corner, arcade, pillar, plant) for hand-built places, and `mergeByMaterial` merges the pieces (the hub went 387 -> 411 draw calls instead of 449).
 - The hospital uses `addCreative` like the round maps. Outer-window backdrops get plain night sky above the painting for tall buildings.
+
+## Build 103
+- backrooms1.js: 17 rows added below the old map (33 x 50 now); the old south wall has doorways at columns 3, 11, 24, 30 and the gate is in the new bottom wall. The Atrium box is unchanged (top-right). tests/ai.test.mjs size limit is now 60 x 85 m.
+- map.js: `d` bed (headboard to the wall, solid 0.55 m) and `m` mannequin (solid 0.5 x 1.9 m, random facing seeded by cell, 25% headless). Both are in ai.js BLOCKED.

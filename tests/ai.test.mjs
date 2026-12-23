@@ -92,7 +92,7 @@ const allCells = (g) => {
 test('backrooms: every walkable cell on all 3 floors (small Atrium, build 87) is reachable from the monster spawn', () => {
   assert.equal(grid.levels.length, 3);
   assert.ok(allCells(grid).some(([, , l]) => l === 2), 'has a top balcony');
-  assert.ok(grid.w * map.cellSize < 60 && grid.h * map.cellSize < 60, 'about the Playplace size');
+  assert.ok(grid.w * map.cellSize < 60 && grid.h * map.cellSize < 85, 'not too big (the south wing, build 103, made it longer)');
   const f = grid.field(grid.cellOf(exit));
   const bad = allCells(grid).filter(([x, y, l]) => !Number.isFinite(f[grid.idx(x, y, l)]));
   assert.equal(bad.length, 0, `unreachable: ${bad.slice(0, 5).join(' | ')}`);

@@ -6,10 +6,13 @@
 //   G  the big escape gate (in the outer wall; opens when all scrolls are found)
 //   s  scroll spot on the floor    h  high ledge (1.7 m box) with a scroll spot on top
 //   b  low crate (0.8 m), good for cover and climbing
+//   d  bed (build 103)               m  mannequin (build 103)
 // Edit freely: keep the outer border as '#'.
 
 // Build 85: the map is just this one copy (about the size of the Playplace);
 // it used to be joined into an L of copies plus the Atrium (expand.js).
+// Build 103: a new south wing (a mannequin showroom, two bedrooms, a pillar hall, small side rooms,
+// a storage room); the gate moved to its far wall.
 // Build 87: the top-right quarter of the maze is now a small Atrium (see
 // withAtrium below): a 3-floor room with balconies, bridges and stairs.
 import { withAtrium } from './atrium.js';
@@ -56,6 +59,22 @@ export default addCreative(withAtrium({
 #........s.........#......#...P.#
 #.P........P..s....#............#
 #......#.....#.....#.s..........#
+###.#######.############.#####.##
+#.........#..........#....#.....#
+#.m.m.m.m.#..l..l..l.#ds..#d.b..#
+#.........#..........#....#.....#
+#.m.m.m.m...........s#d...#d....#
+#.....s...#..l..h..l.###.####.###
+#.m.m.m.m.#..........#..........#
+#.........#..l..l..l.#..P.......#
+#####.#####..........#....#.###.#
+#.........###.....####.s..#..s#.#
+#.h...s...#....P........###...#.#
+#.........#.s.....#.....#.....#.#
+####..b####.......#..b..#..b..#.#
+#.s.......#..b..b.#.....h.......#
+#....P....#.......#s....#.....s.#
+#.........#.....................#
 ########################G########
 `,
 }), { windows: 7, outer: 10, sky: 0, lounges: 3, arcades: 3, pillars: 3, plants: 5, low: 3 });
