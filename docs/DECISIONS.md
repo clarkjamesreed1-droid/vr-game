@@ -470,3 +470,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - hubfun.js: bowling lane, pins, bowling balls and gong removed.
 - src/chainsaw.js `makeChainsaw()` (bar along +y, like makeKnife) and audio.js `attachChainsaw(obj)` (positional, `set(level)`). main.js: `updateMySaw` / `sawCut` (in updateGrab next to knifeSlash; rev = right trigger, or a 1 m/s swing), `updateRemoteSaw` (revs when their right fist is closed), `giveAISaw` for AI monsters (caught by it = 'half'). `sawRound()` = a round without the knife map, Infection or MIMIC.
 - Punches: `updatePunch` (hand speed > 2.6 m/s, 25 damage, 0.4 s cooldown per hand, not with the saw hand or while holding something). AI targets get `hp`, `stun`, `ko` (the model tips over); players get a net `punch` message -> `takePunch` (knockback, red flash; at 0: frozen 4 s, `ko` in the pose so others see you fall over). A slow hand touch on the AI monster still kills you; a punch doesn't.
+
+## Build 105
+- main.js `showDamage(holder, model, hp, top)`: up to 3 wound meshes parented to the model root (one per 25 damage) and a canvas-sprite health bar (depthTest off) at `top`; `dropDamage` cleans up. Players send `hb` (health) in the pose.
+- Survivors at 0 health: `net.send({ t: 'killed', v: me, how: 'beaten' })` and `killSurvivor('beaten')` (whole body falls, no jump scare; watchers drop the model whole). The AI survivor dies the same way. Monsters (player or AI) are knocked down instead. Health regen removed.

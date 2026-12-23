@@ -301,3 +301,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
   - Right trigger revs it (louder, the chain runs, the controller buzzes). Touch a survivor with the bar while it revs, or swing it into them, and they're cut in half.
   - The AI monster carries one too, and you hear it rev when it's close.
   - The left hand still grabs and rips like before. Not in Infection or MIMIC.
+
+### Build 105: Four punches kill
+- **You can see the damage:** every punch leaves a bloody wound on the body (up to three), and a health bar shows over the head (green, then yellow, then red). For other players, the AI monster and the AI survivor.
+- **Four punches and a survivor is dead** (player or AI): the body falls over where they stood and they become a ghost, like any other death. No jump scare for a beating.
+- Health doesn't come back during a round any more.
+- The monster still can't die: four punches knock it down instead (4 seconds for a player, 6 for the AI).

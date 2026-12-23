@@ -81,7 +81,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Chainsaw and punches - build 104';
+export const BUILD = 'Four punches kill - build 105';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -562,7 +562,7 @@ net.on('pose', (m) => {
   const now = performance.now();
   const r = getRemote(m.f);
   const prev = r.head.clone();
-  r.ko = !!m.ko;
+  r.ko = !!m.ko; r.hb = Number.isFinite(m.hb) ? m.hb : 100;
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1)); r.hl = !!m.hl;
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
   r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
@@ -884,6 +884,7 @@ net.on('killed', (m) => {
     arms.addBody(m.v, r.model);
     r.model = null; // now belongs to the gore (cleared after the round)
   }
+  if (r.model && m.how === 'beaten') { dropDamage(r); arms.addBody(m.v, r.model); gore.drop(r.model.root, _V(0, 0.4, 0), 0.02); r.model = null; }
   r.dead = true; r.heldBy = null;
   const ev = round.killed();
   if (ev.length === 1) hud.announce([`${remoteName(m.v)} WAS KILLED`, `${round.alive} survivor${round.alive === 1 ? '' : 's'} left`], 3, '#ff5040');
@@ -1033,6 +1034,7 @@ function updateRemotes(dt) {
   for (const r of remotes.values()) updateRemote(r, dt);
 }
 function updateRemote(remote, dt) {
+  if (remote.hpBar) remote.hpBar.visible = false;
   // Only draw players in the same place as you (in Extreme Survival: the
   // same room, and in the hospital only your own crew).
   const sameSurvival = gameState !== 'survival' || (remote.sp === survival.place && (survival.place !== 'run' || (survival.rid && remote.rid === survival.rid)));
@@ -1087,6 +1089,7 @@ function updateRemote(remote, dt) {
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
   tilt(remote.model.root, remote.ko ? -1.35 : 0);   // knocked down (build 104)
+  showDamage(remote, remote.model, gameState === 'round' && !remote.dead ? remote.hb ?? 100 : 100, _V(remote.shownHead.x, remote.shownHead.y + (asMonster ? 0.45 : 0.27), remote.shownHead.z));   // build 105
   if (remote.model.setArm && !remote.ghost) {
     const ar = copy ? (copy.arms || [copy.color, copy.color]) : remote.state === 'round' && remote.arms ? remote.arms : [remote.color, remote.color];
     for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
@@ -1114,7 +1117,7 @@ function sendPose(dt, headWorld, yaw) {
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: (gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0) || (gameState === 'pb' && pb.gun.model.visible) ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined, mo: mimicOf && gameState === 'round' && role === 'monster' ? mimicOf : undefined,
-    ko: koT > 0 ? 1 : undefined,
+    ko: koT > 0 ? 1 : undefined, hb: gameState === 'round' && myHp < 100 ? Math.max(0, Math.round(myHp)) : undefined,
     fi: fistCurl[0] > 0.05 || fistCurl[1] > 0.05 ? fistCurl.map((v) => +v.toFixed(2)) : undefined,
     ar: gameState === 'round' ? arms.mine : undefined, ms: mySkin().id, iv: shadowT > 0 ? 1 : undefined, dv: isDev ? 1 : undefined, lv: progress.level, hl: headLampOn ? 1 : undefined, cr: isDev && devPowers.state.cone ? 1 : undefined, tn: tinyNow ? 1 : undefined, ac: wearList(),
     sp: gameState === 'survival' ? survival.place : gameState === 'forest' ? forest.place : gameState === 'hotel' ? hotel.place : undefined,
@@ -1460,7 +1463,9 @@ function clearAI() {
   endBlur();
   scareSkin = 'pale';
   arms.reset(myColor);
-  for (const m of monsters) { m.skitter?.stop(); m.sawSnd?.stop(); m.model.removeFrom(scene); }
+  for (const m of monsters) { m.skitter?.stop(); m.sawSnd?.stop(); dropDamage(m); m.model.removeFrom(scene); }
+  if (bot) dropDamage(bot);
+  for (const r of remotes.values()) dropDamage(r);
   myHp = 100; koT = 0;
   monsters = [];
   if (bot) bot.model.removeFrom(scene);
@@ -2262,7 +2267,7 @@ function killSurvivor(how = 'touch', victim = null) {
     beingHeldBy = null;
     killHow = how;
     leaveMyBody(how);
-    jumpScare();
+    if (how !== 'beaten') jumpScare();
     if (scare.t < 0) deathFade = 1; // (already scared when grabbed)
     loco.velocity.set(0, 0, 0);
     if (ev.length === 1) { // others are still alive: watch them
@@ -2274,6 +2279,7 @@ function killSurvivor(how = 'touch', victim = null) {
     iJustDied = false;
     return;
   }
+  dropDamage(victim || bot);   // its health bar and bruises go with it (build 105)
   const ev = round.killed();
   if (!ev.length) return;
   earnCoins(COINS.kill, 'KILL');
@@ -2294,7 +2300,7 @@ function killSurvivor(how = 'touch', victim = null) {
 // Torn apart by a monster player: your own body (torn the same way) stays
 // where you died, so you see it while you watch the rest of the round.
 function leaveMyBody(how) {
-  if (how !== 'head' && how !== 'half') return;
+  if (how !== 'head' && how !== 'half' && how !== 'beaten') return;
   const body = makeSurvivor(myColor, SIZE.survivor);
   body.addTo(scene);
   for (const k of [0, 1]) body.setArm(k, arms.mine[k]);
@@ -2303,6 +2309,7 @@ function leaveMyBody(how) {
   p.y = gore.floorUnder(p);
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
   body.update(0.016, p, _V(-Math.sin(yaw), 0, -Math.cos(yaw)), 0, 'walk');
+  if (how === 'beaten') { gore.drop(body.root, _V(0, 0.3, 0), 0.02); return; }   // beaten: the whole body falls over
   const piece = gore.tear(body, how === 'head' ? 'head' : 'lower');
   gore.drop(piece, _V((Math.random() - 0.5) * 1.5, 1.2, (Math.random() - 0.5) * 1.5), how === 'head' ? 0.15 : 0.02);
   gore.drop(body.root, _V(0, 0.3, 0), 0.02);
@@ -2880,6 +2887,7 @@ function sawCut() {
     if (p.held) { p.held = false; if (grab.prey === p) { grab.hold = grab.pull = -1; grab.prey = null; } }
     pulse(1, 1, 400); pulseBoth(0.8, 300);
     hud.toast('CHAINSAWED!', 1.5, '#ff3030');
+    dropDamage(p);
     killSurvivor('half', p.id ? p : bot);
     return true;
   }
@@ -2919,6 +2927,14 @@ const tilt = (root, t) => { if (!root) return; root.rotation.order = 'YXZ'; root
 function punchFx(at, i) { sound.beep(140, 0.08, 0.25, 'square'); sound.beep(80, 0.12, 0.2, 'sine'); pulse(i, 1, 120); gore?.splash(at, 6, 1.2, null, 0.3); }
 function hitAI(who, dmg, isMonster) {
   who.hp = (who.hp ?? 100) - dmg;
+  if (who.hp <= 0 && !isMonster && who === bot) {
+    // Four punches: the AI survivor is dead (build 105). Its body falls where it stood.
+    const model = bot.model; dropDamage(bot);
+    gore.drop(model.root, _V(0, 0.4, 0), 0.02);
+    hud.toast('BEATEN TO DEATH!', 1.5, '#ff3030');
+    killSurvivor('beaten', null);
+    return;
+  }
   if (who.hp <= 0) {
     who.hp = 100; who.stun = isMonster ? AI_KO_TIME : 5; who.ko = who.stun;
     hud.announce([isMonster ? 'MONSTER KNOCKED DOWN!' : 'KNOCKED DOWN!', isMonster ? 'RUN!' : 'Get it!'], 2.5, '#ffd040');
@@ -2926,8 +2942,6 @@ function hitAI(who, dmg, isMonster) {
   } else { who.stun = Math.max(who.stun || 0, isMonster ? 1.2 : 1.5); hud.toast(`HIT! ${who.hp} HP`, 1, '#ffd040'); }
 }
 function updatePunch(dt, headWorld) {
-  hpQuiet += dt;
-  if (hpQuiet > 5 && myHp < 100) myHp = Math.min(100, myHp + 10 * dt);
   for (let i = 0; i < 2; i++) {
     punchCool[i] = Math.max(0, punchCool[i] - dt);
     if (!handLocals[i]) continue;
@@ -2959,6 +2973,45 @@ function updatePunch(dt, headWorld) {
   }
   if (koT > 0 && (koT -= dt) <= 0) { koT = 0; hud.toast('BACK UP!', 1.2, '#8aff60'); }
 }
+// Build 105: damage you can SEE. Bruises and blood on the body (one per
+// punch taken) and a health bar over the head, for players and the AI.
+const _bruise = new THREE.MeshLambertMaterial({ color: 0x8a0a10, emissive: 0x3a0004 }), _bruiseGeo = new THREE.SphereGeometry(0.075, 8, 6);
+function showDamage(holder, model, hp, top) {
+  const root = model?.root;
+  if (holder.marksRoot !== root) { for (const k of holder.marks || []) k.removeFromParent(); holder.marks = []; holder.marksRoot = root; }
+  const want = !root || hp >= 100 ? 0 : Math.min(3, Math.ceil((100 - hp) / 25));
+  if (holder.marks.length < want) {
+    root.updateMatrixWorld(true);
+    const chest = model.worldPoint ? root.worldToLocal(model.worldPoint('chest')) : _V(0, 0.65 * (model.size || 1), 0);
+    while (holder.marks.length < want) {
+      const k = holder.marks.length, a = k * 2.3 + 0.6, mk = new THREE.Mesh(_bruiseGeo, _bruise);
+      const r = 0.19 * (model.size && model.size > 1.2 ? model.size / 1.6 : 1);
+      mk.position.set(chest.x + Math.sin(a) * r, chest.y + (k - 1) * 0.1, chest.z + Math.cos(a) * r);
+      mk.scale.set(1.2, 0.9, 1.2); root.add(mk); holder.marks.push(mk);
+    }
+  }
+  while (holder.marks.length > want) holder.marks.pop().removeFromParent();
+  // The health bar.
+  const on = !!top && hp < 100 && hp > 0;
+  if (!on) { if (holder.hpBar) holder.hpBar.visible = false; return; }
+  if (!holder.hpBar) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 20;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    holder.hpBar = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false, toneMapped: false }));
+    holder.hpBar.scale.set(0.5, 0.08, 1); holder.hpBar.renderOrder = 15; holder.hpBar.userData = { c, tex, hp: -1 };
+    scene.add(holder.hpBar);
+  }
+  const b = holder.hpBar, u = b.userData, v = Math.round(hp);
+  if (u.hp !== v) {
+    const g = u.c.getContext('2d'); u.hp = v;
+    g.fillStyle = '#000'; g.fillRect(0, 0, 128, 20);
+    g.fillStyle = v > 50 ? '#40d040' : v > 25 ? '#e0c020' : '#e02020'; g.fillRect(3, 3, 122 * v / 100, 14);
+    u.tex.needsUpdate = true;
+  }
+  b.visible = true; b.position.copy(top);
+}
+function dropDamage(holder) { if (holder?.hpBar) { scene.remove(holder.hpBar); holder.hpBar = null; } for (const k of holder?.marks || []) k.removeFromParent(); if (holder) holder.marks = []; }
+
 // Someone punched you.
 function takePunch(m) {
   if (gameState !== 'round' || myDead || myOut || koT > 0) return;
@@ -2967,7 +3020,14 @@ function takePunch(m) {
   pulseBoth(1, 200);
   deathFx.material.color.setHex(0x8a0000); deathFade = Math.max(deathFade, 0.45);
   sound.beep(120, 0.1, 0.25, 'square');
-  if (myHp <= 0) {
+  if (myHp <= 0 && role === 'survivor') {
+    // Four punches: you're dead (build 105).
+    myHp = 0;
+    hud.announce(['BEATEN TO DEATH', `${remoteName(m.f) || 'Someone'} got you`], 3, '#ff3030');
+    if (mpOn()) net.send({ t: 'killed', v: net.id, how: 'beaten' });
+    killSurvivor('beaten');
+  } else if (myHp <= 0) {
+    // The monster can't die: it's knocked down instead.
     myHp = 100; koT = KO_TIME;
     frozenAt = loco.rig.clone(); stunT = KO_TIME;
     deathFx.material.color.setHex(0x000000); deathFade = 0.85;
@@ -3582,6 +3642,7 @@ function frame(time) {
       m.model.update(dt, m.ai.pos, m.ai.heading, m.ai.moving);
       if (m.ko > 0) m.ko = Math.max(0, m.ko - dt);
       tilt(m.model.root, m.ko > 0 ? -1.4 * Math.min(1, m.ko * 2) : m.stun > 0 ? -0.35 : 0);
+      showDamage(m, m.model, m.hp ?? 100, m.ko > 0 ? null : _V(m.ai.pos.x, m.ai.pos.y + (m.model.height || 2.2 * (m.model.size || 1)) + 0.25, m.ai.pos.z));
       if (m.saw) { const near = Math.hypot(headWorld.x - m.ai.pos.x, headWorld.z - m.ai.pos.z); const rev = loose && !(m.stun > 0) && near < 5 ? 1 : 0; m.saw.userData.run(dt, rev); m.sawSnd.set(rev, live); }
       if (m.skitter) m.skitter.setVolume(Math.min(1, m.ai.moving / 2) * 0.9);
       if (loose) {
@@ -3607,7 +3668,7 @@ function frame(time) {
         if (round.state === 'escape' && world.gate.isOpen && Math.hypot(bot.ai.pos.x - world.gate.pos.x, bot.ai.pos.z - world.gate.pos.z) < 0.9) handleEvents(round.escaped());
       } else bot.ai.moving = 0;
       bot?.model.update(dt, bot.ai.pos, bot.ai.heading, bot.ai.moving, bot.held ? 'held' : busy ? 'collect' : 'walk');
-      if (bot) { if (bot.ko > 0) bot.ko = Math.max(0, bot.ko - dt); if (!bot.held) tilt(bot.model.root, bot.ko > 0 ? -1.4 : 0); }
+      if (bot) { if (bot.ko > 0) bot.ko = Math.max(0, bot.ko - dt); if (!bot.held) tilt(bot.model.root, bot.ko > 0 ? -1.4 : 0); showDamage(bot, bot.model, bot.hp ?? 100, bot.held ? null : bot.model.worldPoint('head').add(_V(0, 0.3, 0))); }
       // IT SEES YOU: you (the monster) can't see it while it stands still (unless you're holding it)
       if (bot?.model.root) bot.model.root.visible = !(seesRound() && role === 'monster' && !bot.held && stillHidden(bot, bot.ai.moving || 0, dt));
     }
