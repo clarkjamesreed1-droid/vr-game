@@ -477,3 +477,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 106
 - creatures.js `makePaleMonster`: new look, same interface (root, slots, head, update, reach). `bloodMats()` makes three blotchy 64 px textures (NearestFilter, flatShading): skin, stained (forearms), red (hands, claws, ears). The torso is one swept tube along the spine (rings of 10) instead of stacked ellipsoids. The head is at (0, 0.74, 0.36); main.js PALE_HEAD matches.
+
+## Build 107
+- creatures.js bloodMats: skin base #6c716c, stained #646964, mottling 80-120 (was #b4b9b4 / #aab0aa / 150-190).

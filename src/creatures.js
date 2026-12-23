@@ -455,7 +455,7 @@ function bloodMats() {
     g.fillStyle = base; g.fillRect(0, 0, 64, 64);
     let r = seed;
     const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
-    for (let k = 0; k < 300; k++) { const v = 150 + rnd() * 40; g.fillStyle = `rgba(${v},${v + 6},${v},0.25)`; g.fillRect(rnd() * 64, rnd() * 64, 3, 3); }   // mottled grey
+    for (let k = 0; k < 300; k++) { const v = 80 + rnd() * 40; g.fillStyle = `rgba(${v},${v + 6},${v},0.25)`; g.fillRect(rnd() * 64, rnd() * 64, 3, 3); }   // mottled grey
     for (let k = 0; k < 90 * amount; k++) {
       const x = rnd() * 64, y = rnd() * 64, w = 2 + rnd() * 7;
       g.fillStyle = `rgba(${90 + rnd() * 40},${10 + rnd() * 12},${16 + rnd() * 12},${0.45 + rnd() * 0.4})`;
@@ -468,8 +468,8 @@ function bloodMats() {
   };
   const M = (map) => new THREE.MeshLambertMaterial({ map, flatShading: true });
   _bloodMats = {
-    skin: M(tex(0.18, '#b4b9b4', 7)),          // the body: grey, blood here and there
-    stained: M(tex(0.75, '#aab0aa', 19)),       // forearms: more blood than skin
+    skin: M(tex(0.18, '#6c716c', 7)),          // the body: grey, blood here and there
+    stained: M(tex(0.75, '#646964', 19)),       // forearms: more blood than skin
     red: M(tex(0.6, '#5a0c12', 31)),           // hands, claws, ears: soaked
     gum: new THREE.MeshLambertMaterial({ color: 0x4a0a0e }),
     mouth: new THREE.MeshBasicMaterial({ color: 0x140406 }),

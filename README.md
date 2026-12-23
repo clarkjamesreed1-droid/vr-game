@@ -314,3 +314,6 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
   - A big bald head with tall red pointed ears, and no eyes: **its mouth covers its whole face**, ear to ear, with two rows of long sharp teeth and blood dripping off its chin.
   - Long arms ending in big, fully red clawed hands.
 - Everywhere it appears: AI rounds, playing as it, the hub monster, the lab and the jump scare.
+
+### Build 107: Darker Pale One
+- The Pale One's skin is a much darker grey, so the blood and its teeth stand out more.
