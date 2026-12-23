@@ -350,3 +350,8 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 115: Lantern light
 - The lobby lanterns light up the rooms: a warm glow spills on the wall around each one, and both rooms are lit warm from lantern height.
+
+### Build 116: The hole
+- A huge jagged hole (about 8 x 6 m) in the floor of the poster room, shaped like the player's drawing, with rough rock walls that fade into pitch black and snapped floorboards hanging over the edge.
+- You can stand right at the edge; the floor is solid exactly where it looks solid.
+- Where it leads is not decided yet: for now, fall far enough and you land back in the lobby.

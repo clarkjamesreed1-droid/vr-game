@@ -505,3 +505,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 115
 - lobby.js: 4 warm PointLights (two per room, at lantern height, decay 1, 20 m) instead of one per lantern, plus an additive light-pool plane on the wall behind each lantern (merged). They sit in the lobby group, so they switch off with it.
+
+## Build 116
+- lobby.js: HOLE_POLY (20 jagged points round HOLE_C 6.5, -7). The floor is a ShapeGeometry with the hole cut out; its collision is slabs round the hole's box plus 0.3 m cell runs inside it that reach HOLE_DEPTH down, so they are the shaft walls too. buildHoleShaft: vertex-coloured rock rings (black by 5 m), black disc at the bottom, merged lip and boards.
+- lobby.fellInHole(head): true below 18 m in the hole. main.js respawns at the lobby spawn for now. To send it somewhere, change that line.

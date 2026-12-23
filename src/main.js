@@ -81,7 +81,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Lantern light - build 115';
+export const BUILD = 'The hole - build 116';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -3521,6 +3521,8 @@ function frame(time) {
   }
   // Lobby: vote by poking posters, or leave through the door.
   if (gameState === 'lobby' && lobby.atExit(headWorld)) { pulseBoth(0.5, 100); goHub(); }
+  // The hole in the lobby floor (build 116): where it goes is still to be decided, so for now you land back in the lobby.
+  if (gameState === 'lobby' && lobby.fellInHole(headWorld)) { loco.respawn(); rig.position.copy(loco.rig); sound.whoosh(); hud.announce(['THE HOLE', 'Where does it go? Nobody knows yet...'], 3); }
   if (gameState === 'evote' && escQ) escQ.updateVote(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, r: loco.cfg.handRadius } : null)), headWorld);
   // The vote runs on the host (or on you when solo), even while you wait in
   // the hub for friends who are in the lobby.
