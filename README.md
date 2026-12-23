@@ -347,3 +347,6 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - A big open doorway (5 m wide, 6 m high, no door) joins them.
 - Iron lanterns with a warm glow on every wall, both sides of the middle wall too.
 - A glass window in the middle wall lets you see into the other room. Jump at it (or punch it hard) and it shatters into pieces that fall on the floor, and you can go through. After 25 seconds the pieces fly back up and it is whole again. Everyone in the lobby sees it break.
+
+### Build 115: Lantern light
+- The lobby lanterns light up the rooms: a warm glow spills on the wall around each one, and both rooms are lit warm from lantern height.

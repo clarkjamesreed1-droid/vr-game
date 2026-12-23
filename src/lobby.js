@@ -377,6 +377,8 @@ export function buildLobby(scene) {
     const glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,190,110,0.9)'); gr.addColorStop(0.35, 'rgba(255,150,60,0.35)'); gr.addColorStop(1, 'rgba(255,140,50,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }).tex;
     const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
     const Y = 2.9;
+    const poolTex = canvasTex(128, 128, (g) => { const gr = g.createRadialGradient(64, 60, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,170,80,0.55)'); gr.addColorStop(0.4, 'rgba(255,140,60,0.22)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }).tex;
+    const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
     // (x, z) on a wall face, (nx, nz) pointing out into the room.
     const lantern = (x, z, nx, nz) => {
       const at = (d, y) => new THREE.Vector3(x + nx * d, y, z + nz * d);
@@ -389,6 +391,9 @@ export function buildLobby(scene) {
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.BoxGeometry(0.02, 0.3, 0.02), iron, at(0.27, Y + 0.035).add(new THREE.Vector3(dx * 0.09, 0, dz * 0.09)));
       add(new THREE.BoxGeometry(0.15, 0.24, 0.15), flame, at(0.27, Y + 0.035));                           // glowing glass
       const glow = new THREE.Sprite(glowMat); glow.position.copy(at(0.3, Y + 0.03)); glow.scale.setScalar(1.3); group.add(glow);
+      // Build 115: warm light spilling on the wall round it.
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), poolMat);
+      pool.position.copy(at(0.025, Y - 0.2)); pool.rotation.y = Math.atan2(nx, nz); pool.renderOrder = 1; tmp.add(pool);
     };
     const n = -HALF, s = HALF, w = -HALF, e = HALF, zN = DIVIDER_Z - DIVIDER_T / 2, zS = DIVIDER_Z + DIVIDER_T / 2;
     for (const x of [-12, -9, 9, 12]) lantern(x, n, 0, 1);                 // poster wall (clear of the posters)
@@ -397,6 +402,13 @@ export function buildLobby(scene) {
     for (const z of [-7.4, 1.2, 7.9, 12.8]) lantern(e, z, -1, 0);          // east (between the windows)
     for (const x of [-11.5, 0.5, 11]) { lantern(x, zN, 0, -1); lantern(x, zS, 0, 1); }   // both sides of the middle wall
     mergeByMaterial(tmp, group);
+    // The lanterns light the rooms: four warm lights at lantern height, two
+    // per room (not one per lantern: every light costs on the Quest).
+    for (const [lx, lz] of [[-7, -6], [7, -6], [-7, 8.5], [7, 8.5]]) {
+      const l = new THREE.PointLight(0xffbe80, 4.2, 20, 1);
+      l.position.set(lx, Y + 1.2, lz);
+      group.add(l);
+    }
   }
 
   // A single bare bulb.
