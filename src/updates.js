@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [104, 'Chainsaw and punches', 'The monster has a CHAINSAW. Punch anyone (the monster, the AI, players): knock them back and down. No more bowling or gong.'],
   [103, 'Backrooms: new rooms', 'A new wing: a mannequin showroom, bedrooms, a pillar hall, side rooms and storage. The gate moved to its far wall.'],
   [102, 'Hub, lobby, hospital glow-up', 'Real windows out at the night, sofa corners, arcade machines and plants in the hub, the lobby and the hospital.'],
   [101, 'More creative maps', 'Windows (with a night view outside), sofa corners, arcade machines, pillars, plants and skylights in every map.'],

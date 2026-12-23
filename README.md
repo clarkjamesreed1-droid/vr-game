@@ -290,3 +290,14 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
   - **A pillar hall,** small side rooms, a storage room with crates, more ledges, scrolls and spawn points.
 - The escape gate moved to the far wall of the new wing.
 - New map pieces anyone can use in a layout: `d` bed and `m` mannequin.
+
+### Build 104: Chainsaw and punches
+- **The hub:** the bowling lane and the gong are gone (the bouncy balls and the furnace stay).
+- **Punches (Be the Monster):** swing a hand fast into anyone: the AI monster, the AI survivor, or another player (survivor or monster).
+  - Each punch knocks them back and takes 25 health. You get health back after 5 seconds without being hit.
+  - At 0 health they're **KNOCKED DOWN**: they fall over and can't move (the AI monster for 6 seconds, players for 4), then they're back up with full health.
+  - The AI monster can't hurt you while it's down. A punch doesn't kill: only the monster does.
+- **The monster's CHAINSAW:** on every Be the Monster map except the Circus (which keeps the clown's knife), the monster holds a chainsaw in its right hand.
+  - Right trigger revs it (louder, the chain runs, the controller buzzes). Touch a survivor with the bar while it revs, or swing it into them, and they're cut in half.
+  - The AI monster carries one too, and you hear it rev when it's close.
+  - The left hand still grabs and rips like before. Not in Infection or MIMIC.

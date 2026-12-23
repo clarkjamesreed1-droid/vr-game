@@ -465,3 +465,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 103
 - backrooms1.js: 17 rows added below the old map (33 x 50 now); the old south wall has doorways at columns 3, 11, 24, 30 and the gate is in the new bottom wall. The Atrium box is unchanged (top-right). tests/ai.test.mjs size limit is now 60 x 85 m.
 - map.js: `d` bed (headboard to the wall, solid 0.55 m) and `m` mannequin (solid 0.5 x 1.9 m, random facing seeded by cell, 25% headless). Both are in ai.js BLOCKED.
+
+## Build 104
+- hubfun.js: bowling lane, pins, bowling balls and gong removed.
+- src/chainsaw.js `makeChainsaw()` (bar along +y, like makeKnife) and audio.js `attachChainsaw(obj)` (positional, `set(level)`). main.js: `updateMySaw` / `sawCut` (in updateGrab next to knifeSlash; rev = right trigger, or a 1 m/s swing), `updateRemoteSaw` (revs when their right fist is closed), `giveAISaw` for AI monsters (caught by it = 'half'). `sawRound()` = a round without the knife map, Infection or MIMIC.
+- Punches: `updatePunch` (hand speed > 2.6 m/s, 25 damage, 0.4 s cooldown per hand, not with the saw hand or while holding something). AI targets get `hp`, `stun`, `ko` (the model tips over); players get a net `punch` message -> `takePunch` (knockback, red flash; at 0: frozen 4 s, `ko` in the pose so others see you fall over). A slow hand touch on the AI monster still kills you; a punch doesn't.

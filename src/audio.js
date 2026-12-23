@@ -75,6 +75,36 @@ export class Sound {
     return audio;
   }
 
+  // Build 104: a chainsaw engine on an object (positional). Returns { set(level 0..1), stop() }:
+  // 0 = idling (a low putter), 1 = revving (a loud angry buzz).
+  attachChainsaw(object3D) {
+    const c = this.ctx;
+    const o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
+    const shaper = c.createWaveShaper(); const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 4); } shaper.curve = curve;
+    const lfo = c.createOscillator(), lfoGain = c.createGain(); lfo.frequency.value = 9; lfoGain.gain.value = 6; lfo.connect(lfoGain); lfoGain.connect(o1.frequency);
+    const filt = c.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 900;
+    const mix = c.createGain(); mix.gain.value = 0.5;
+    o1.connect(shaper); o2.connect(shaper); shaper.connect(filt); filt.connect(mix);
+    const audio = new THREE.PositionalAudio(this.listener);
+    audio.setNodeSource(mix); audio.setRefDistance(1.2); audio.setRolloffFactor(1.6); audio.setVolume(0);
+    object3D.add(audio);
+    o1.start(); o2.start(); lfo.start();
+    let lvl = -1;
+    return {
+      audio,
+      set(level, on = true) {
+        if (Math.abs(level - lvl) < 0.02 && on) return; lvl = level;
+        const t = c.currentTime;
+        o1.frequency.setTargetAtTime(48 + level * 95, t, 0.08); o2.frequency.setTargetAtTime(96 + level * 190, t, 0.08);
+        filt.frequency.setTargetAtTime(700 + level * 2400, t, 0.08);
+        lfo.frequency.setTargetAtTime(9 + level * 20, t, 0.1);
+        audio.setVolume(on ? 0.25 + level * 0.55 : 0);
+      },
+      stop() { audio.setVolume(0); try { o1.stop(); o2.stop(); lfo.stop(); } catch (e) { /* already stopped */ } object3D.remove(audio); },
+    };
+  }
+
   // Death scream: noise burst + falling howl.
   // Jump-scare scream: a loud, shrieking, high-pitched howl (about 1.6 s).
   // Several detuned saw waves with a fast wobble, a pitch that climbs then
