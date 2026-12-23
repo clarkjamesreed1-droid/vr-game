@@ -495,3 +495,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 112
 - lobby.js: HALF 14 (was 8). `LOBBY_GROW` = HALF - 8 is added to wall-pinned positions in lobby.js and lobbyfun.js (hoop, balls, peek monster behind the couch). MONSTER_ROOM.at follows HALF. Ceiling height unchanged (4.5 m) so the punching bag still hangs from it.
+
+## Build 113
+- lobby.js: HEIGHT 9 (exported LOBBY_HEIGHT; lobbyfun adds a chain from the bag pivot up to it). Vote posters `makePoster(BP_W, BP_H)` at sqrt(5) x the escape-lobby size (posters 5x the area; 5x each side would be 30 m for five and too tall to poke), drawn on a 2x canvas. The escape lobby still uses makePoster() at the old size.

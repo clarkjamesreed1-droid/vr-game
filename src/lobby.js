@@ -13,9 +13,13 @@ export const LOBBY_HALF = HALF;
 export const LOBBY_GROW = HALF - 8;   // how far each wall moved out in build 112 (things on a wall move with it)
 const E = LOBBY_GROW;
 export const MONSTER_ROOM = { at: new THREE.Vector3(-HALF - 0.3, 0, MONSTER_DOOR_Z), rotY: -Math.PI / 2 };
-const HEIGHT = 4.5;
+const HEIGHT = 9;     // build 113: a high ceiling (was 4.5 m)
+export const LOBBY_HEIGHT = HEIGHT;
 const T = 0.3;        // wall thickness
-export const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;
+export const POSTER_W = 1.2, POSTER_H = 1.65, POSTER_Y = 1.25;   // (the escape lobby's posters)
+// Build 113: the vote posters here are 5 times bigger (5x the area), bottom
+// edge low enough to poke.
+const BIG = Math.sqrt(5), BP_W = POSTER_W * BIG, BP_H = POSTER_H * BIG, BP_Y = 0.2 + BP_H / 2, BP_GAP = BP_W + 0.35;
 const SLOT_X = [-3.2, -1.6, 0, 1.6, 3.2];   // up to 5 posters (spread out to fit how many there are)
 
 function canvasTex(w, h, draw) {
@@ -30,15 +34,15 @@ function canvasTex(w, h, draw) {
 // Faded, stained, peeling old wallpaper.
 function wallpaper() {
   const { tex } = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#8f8a55'; g.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(60,55,25,0.25)'; g.fillRect(x, 0, 10, h); }
-    g.fillStyle = 'rgba(200,190,120,0.35)';
+    g.fillStyle = '#8c8c8c'; g.fillRect(0, 0, w, h);   // grey (build 113)
+    for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(40,40,40,0.18)'; g.fillRect(x, 0, 10, h); }
+    g.fillStyle = 'rgba(190,190,190,0.25)';
     for (let y = 16; y < h; y += 48) for (let x = 21; x < w; x += 32) {
       g.beginPath(); g.ellipse(x, y + ((x / 32) % 2) * 24, 5, 9, 0, 0, Math.PI * 2); g.fill();
     }
     for (let i = 0; i < 6; i++) { // water stains
       const gr = g.createRadialGradient(0, 0, 2, 0, 0, 40);
-      gr.addColorStop(0, 'rgba(50,40,10,0.35)'); gr.addColorStop(1, 'rgba(50,40,10,0)');
+      gr.addColorStop(0, 'rgba(30,30,30,0.3)'); gr.addColorStop(1, 'rgba(30,30,30,0)');
       g.save(); g.translate(Math.random() * w, Math.random() * h); g.scale(1, 1.8);
       g.fillStyle = gr; g.fillRect(-40, -40, 80, 80); g.restore();
     }
@@ -49,10 +53,10 @@ function wallpaper() {
 
 function floorTex() {
   const { tex } = canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#b39a3c'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(60,45,10,0.5)';
+    g.fillStyle = '#3c3d3f'; g.fillRect(0, 0, w, h);   // dark grey (build 113)
+    g.strokeStyle = 'rgba(15,15,15,0.55)';
     for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(70,55,15,${Math.random() * 0.2})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 1); }
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(20,20,20,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 1); }
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(7, 7);
@@ -267,15 +271,17 @@ const ICONS = {
   },
 };
 
-export function makePoster() {
-  const { tex, canvas } = canvasTex(400, 550, () => {});
+export function makePoster(pw = POSTER_W, ph = POSTER_H) {
+  const res = pw > POSTER_W * 1.5 ? 2 : 1;   // big posters get a sharper picture
+  const { tex, canvas } = canvasTex(400 * res, 550 * res, () => {});
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(POSTER_W, POSTER_H),
+    new THREE.PlaneGeometry(pw, ph),
     new THREE.MeshLambertMaterial({ map: tex, emissive: 0x222222, emissiveMap: tex }),
   );
   mesh.draw = (option, votes, mine) => {
     const g = canvas.getContext('2d');
-    const w = canvas.width, h = canvas.height;
+    g.setTransform(res, 0, 0, res, 0, 0);
+    const w = 400, h = 550;
     g.fillStyle = '#cfbd8c'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(90,60,20,0.18)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * w, Math.random() * h, 30, 2);
     g.strokeStyle = 'rgba(60,40,10,0.6)'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28);
@@ -312,10 +318,10 @@ export function buildLobby(scene) {
   };
 
   const wallTex = wallpaper();
-  wallTex.repeat.set(14, 2.2);
+  wallTex.repeat.set(14, 4.4);
   const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
   box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: floorTex() }));
-  box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x8c8460 }));
+  box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x5c5c5e }));
   box(-HALF - T, 0, -HALF - T, HALF + T, HEIGHT, -HALF, wallMat); // poster wall (north)
   box(-HALF - T, 0, HALF, HALF + T, HEIGHT, HALF + T, wallMat);
   // West wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
@@ -335,7 +341,7 @@ export function buildLobby(scene) {
     { ch: 'p', x: -7.4 - E, z: 7.4 + E }, { ch: 'p', x: 7.4 + E, z: -3 }, { ch: 'p', x: -7.4 - E, z: -8 },
     // Build 112: a second hangout corner and more arcades to fill the bigger room.
     { ch: 'o', x: -9, z: -7.2 - E, dir: [0, -1] },
-    { ch: 'a', x: 6.5, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 7.5, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 8.5, z: -7.6 - E, dir: [0, -1], cs: 0.8 },
+    { ch: 'a', x: 9.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 10.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 11.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 },   // clear of the big posters
   ]);
 
   // A single bare bulb.
@@ -373,8 +379,8 @@ export function buildLobby(scene) {
   // Posters.
   const wallZ = -HALF + 0.01;
   const posters = SLOT_X.map((x) => {
-    const p = makePoster();
-    p.position.set(x, POSTER_Y, wallZ);
+    const p = makePoster(BP_W, BP_H);
+    p.position.set(x, BP_Y, wallZ);
     p.visible = false;
     group.add(p);
     return p;
@@ -383,8 +389,8 @@ export function buildLobby(scene) {
   // Header above the posters.
   const { tex: headTex, canvas: headCanvas } = canvasTex(1024, 220, () => {});
   const header = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.69), new THREE.MeshBasicMaterial({ map: headTex }));
-  header.position.set(0, 3.1, wallZ);
-  header.scale.setScalar(1.6);
+  header.position.set(0, BP_Y + BP_H / 2 + 1.3, wallZ);
+  header.scale.setScalar(2.6);
   group.add(header);
   let headerKey = '';
   function drawHeader(title, sub) {
@@ -420,7 +426,7 @@ export function buildLobby(scene) {
       posters.forEach((p, i) => {
         const opt = slots[i];
         p.visible = opt >= 0;
-        p.position.x = (i - (n - 1) / 2) * 1.6;
+        p.position.x = (i - (n - 1) / 2) * BP_GAP;
         if (opt >= 0) {
           const key = `${phase.key}|${opt}|${counts[opt]}|${myVote === opt}`;
           if (p.userData.key !== key) { p.userData.key = key; p.draw(phase.options[opt], counts[opt], myVote === opt); }
@@ -446,7 +452,7 @@ export function buildLobby(scene) {
       for (let i = 0; i < posters.length; i++) {
         const p = posters[i];
         if (!p.visible) continue;
-        if (Math.abs(lx - p.position.x) < POSTER_W / 2 && Math.abs(ly - POSTER_Y) < POSTER_H / 2) return slots[i];
+        if (Math.abs(lx - p.position.x) < BP_W / 2 && Math.abs(ly - BP_Y) < BP_H / 2) return slots[i];
       }
       return -1;
     },

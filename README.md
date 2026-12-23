@@ -336,3 +336,8 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - The Be the Monster lobby is 3 times bigger: 28 x 28 m instead of 16 x 16 m.
 - Everything on a wall moved out with it (basketball hoop, couch, bookcase, arcades, windows, the monster select door). Added two more windows, three more arcades, more plants, a second sofa corner and more ceiling bulbs.
 - You still spawn the same distance from the vote posters.
+
+### Build 113: Grey lobby, big posters
+- The Be the Monster lobby ceiling is twice as high (9 m). The punching bag now hangs from it on a long chain.
+- Grey walls and a dark grey floor and ceiling.
+- The vote posters are 5 times bigger (5x the area), with a bigger header above them. Their bottom edge is low, so you can still poke them. The arcades on that wall moved out of the way.

@@ -6,7 +6,7 @@
 //  - A big red DO NOT PRESS button: the lights go red, something growls...
 //    and the pale monster pops up from behind the couch.
 // Notes and the button are heard/seen by everyone in the lobby (net events).
-import { LOBBY_GROW as E } from './lobby.js';
+import { LOBBY_GROW as E, LOBBY_HEIGHT } from './lobby.js';
 import * as THREE from '../lib/three/three.module.js';
 import { makePaleMonster } from './creatures.js';
 
@@ -110,6 +110,10 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
   const band = new THREE.Mesh(new THREE.CylinderGeometry(BAG_RAD * 1.02, BAG_RAD * 1.02, 0.08, 14), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
   band.position.y = -ROPE + 0.2;
   bagGroup.add(rope, bag, band);
+  { // Build 113: the ceiling is higher, so a chain holds the bag's hook up from it.
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, LOBBY_HEIGHT - BAG_PIVOT.y + O.y, 5), metal);
+    chain.position.set(-4.8, (LOBBY_HEIGHT + BAG_PIVOT.y - O.y) / 2, -4.6);
+    group.add(chain); }
   const swing = { ax: 0, az: 0, vx: 0, vz: 0 }; // tilt angles (rad) and their speeds
 
   // ---- DO NOT PRESS button (south-west corner) ------------------------------------
