@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [108, 'Open wounds', 'The Pale One looks more lifelike: smooth bloody skin, big wet open wounds and a torn-open belly.'],
   [107, 'Darker Pale One', 'The Pale One has darker grey skin.'],
   [106, 'The Pale One reborn', 'The level 1 monster has a new look: bloodstained grey skin, red horn ears, red claws and a mouth that covers its face.'],
   [105, 'Four punches kill', 'Punches leave wounds you can see and a health bar over the head. Four punches and a survivor is dead.'],

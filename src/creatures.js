@@ -446,36 +446,70 @@ function mergeStatic(group) {
 // ears, no eyes, a huge grin of sharp teeth, and blood that gets thicker down
 // the arms until the big clawed hands are all red. Low-poly, blotchy texture.
 let _bloodMats;
+// Build 109: more lifelike. Smooth 256 px painted skin (soft mottling, faint
+// veins, smeared blood) instead of blocky pixels, wet shiny wounds.
+function paintSkin(g, W, H, base, bloodAmount, rnd) {
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  const soft = (x, y, r, col, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  for (let k = 0; k < 260; k++) soft(rnd() * W, rnd() * H, 6 + rnd() * 30, rnd() < 0.5 ? '40,44,42' : '150,155,150', 0.12);   // uneven skin
+  for (let k = 0; k < 1800; k++) { g.fillStyle = `rgba(30,30,30,${rnd() * 0.12})`; g.fillRect(rnd() * W, rnd() * H, 1, 1); }      // pores
+  g.lineWidth = 1.2;
+  for (let k = 0; k < 10; k++) {   // veins
+    let x = rnd() * W, y = rnd() * H; g.strokeStyle = 'rgba(60,40,70,0.22)'; g.beginPath(); g.moveTo(x, y);
+    for (let i = 0; i < 9; i++) { x += (rnd() - 0.5) * 26; y += rnd() * 20; g.lineTo(x, y); } g.stroke();
+  }
+  for (let k = 0; k < 40 * bloodAmount; k++) {   // smeared, dried and fresh blood
+    const x = rnd() * W, y = rnd() * H, r = 8 + rnd() * 34;
+    soft(x, y, r, rnd() < 0.5 ? '110,10,16' : '70,6,10', 0.5 + rnd() * 0.4);
+    if (rnd() < 0.5) { g.strokeStyle = `rgba(90,8,12,${0.4 + rnd() * 0.4})`; g.lineWidth = 2 + rnd() * 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 8, y + 20 + rnd() * 50); g.stroke(); }   // runs
+  }
+}
+const seeded = (seed) => { let r = seed; return () => { r = (r * 16807) % 2147483647; return r / 2147483647; }; };
+function canvasTexMap(W, H, draw, repeat = true) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  draw(c.getContext('2d'), W, H);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; else t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
 function bloodMats() {
   if (_bloodMats) return _bloodMats;
-  // amount: how much of the skin is blood (0..1). Low-res, so it looks blotchy.
-  const tex = (amount, base, seed) => {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d');
-    g.fillStyle = base; g.fillRect(0, 0, 64, 64);
-    let r = seed;
-    const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
-    for (let k = 0; k < 300; k++) { const v = 80 + rnd() * 40; g.fillStyle = `rgba(${v},${v + 6},${v},0.25)`; g.fillRect(rnd() * 64, rnd() * 64, 3, 3); }   // mottled grey
-    for (let k = 0; k < 90 * amount; k++) {
-      const x = rnd() * 64, y = rnd() * 64, w = 2 + rnd() * 7;
-      g.fillStyle = `rgba(${90 + rnd() * 40},${10 + rnd() * 12},${16 + rnd() * 12},${0.45 + rnd() * 0.4})`;
-      g.fillRect(x, y, w, w * (0.6 + rnd() * 0.8));
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
-    return t;
-  };
-  const M = (map) => new THREE.MeshLambertMaterial({ map, flatShading: true });
+  const skinTex = (amount, base, seed) => canvasTexMap(256, 256, (g, W, H) => paintSkin(g, W, H, base, amount, seeded(seed)));
+  const M = (map, shine = 8) => new THREE.MeshPhongMaterial({ map, shininess: shine, specular: 0x1a1a1a });
   _bloodMats = {
-    skin: M(tex(0.18, '#6c716c', 7)),          // the body: grey, blood here and there
-    stained: M(tex(0.75, '#646964', 19)),       // forearms: more blood than skin
-    red: M(tex(0.6, '#5a0c12', 31)),           // hands, claws, ears: soaked
-    gum: new THREE.MeshLambertMaterial({ color: 0x4a0a0e }),
+    skin: M(skinTex(0.5, '#6c716c', 7)),
+    stained: M(skinTex(2.2, '#646964', 19), 18),
+    red: M(skinTex(3, '#4e0a10', 31), 30),
+    gum: new THREE.MeshPhongMaterial({ color: 0x4a0a0e, shininess: 40 }),
+    flesh: new THREE.MeshPhongMaterial({ color: 0x8a1e2a, shininess: 60, specular: 0x552222 }),    // raw, wet wound edges
+    flesh2: new THREE.MeshPhongMaterial({ color: 0xb04050, shininess: 50, specular: 0x552222 }),   // torn pink tissue
+    hole: new THREE.MeshPhongMaterial({ color: 0x1e0204, emissive: 0x0e0002, shininess: 90, specular: 0x441111 }),
+    soak: new THREE.MeshPhongMaterial({ color: 0x4a060a, shininess: 70, specular: 0x331111 }),     // blood soaked round a wound
+    bone: new THREE.MeshPhongMaterial({ color: 0xd8ccb4, shininess: 20 }),
     mouth: new THREE.MeshBasicMaterial({ color: 0x140406 }),
-    tooth: new THREE.MeshLambertMaterial({ color: 0xe8d8c4, flatShading: true }),
+    tooth: new THREE.MeshPhongMaterial({ color: 0xe8d8c4, shininess: 60 }),
   };
   return _bloodMats;
+}
+
+// An open wound on a surface: a raw flesh rim, a dark hole, sometimes bone
+// showing, and blood running down. pos/normal in the parent's space; len
+// along `along`. Adds plain meshes so a merge (mergeStatic) can join them.
+function addWound(parent, B, pos, normal, along, len, wid, rnd, drip = true, opts = {}) {
+  const n = normal.clone().normalize(), a = along.clone().addScaledVector(n, -along.dot(n)).normalize();
+  const b = new THREE.Vector3().crossVectors(a, n);   // (b, a, n) must be right-handed
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(b, a, n));
+  const blob = new THREE.IcosahedronGeometry(1, 1);
+  const put = (mat, geo, off, sx, sy, sz, da = 0, db = 0) => { const m = new THREE.Mesh(geo, mat); m.position.copy(pos).addScaledVector(n, off).addScaledVector(a, da).addScaledVector(b, db); m.quaternion.copy(q); m.scale.set(sx, sy, sz); parent.add(m); return m; };
+  if (opts.soak) put(B.soak, blob, -0.008, wid * 1.8, len * 1.3, 0.016);           // blood soaked into the skin around it
+  // Torn, swollen edges: a few lumps of raw flesh round the opening.
+  for (let k = 0; k < 6; k++) { const ang = (k / 6) * Math.PI * 2; put(k % 2 ? B.flesh : B.flesh2, blob, -0.004, wid * (0.35 + rnd() * 0.2), len * (0.3 + rnd() * 0.15), 0.022, Math.sin(ang) * len * 0.62, Math.cos(ang) * wid * 0.62); }
+  put(B.flesh, blob, -0.006, wid, len, 0.02);
+  put(B.hole, blob, 0.002, wid * 0.62, len * 0.85, 0.016);                         // the deep wet opening
+  if (opts.ribs) for (let k = 0; k < opts.ribs; k++) put(B.bone, new THREE.CylinderGeometry(1, 1, 1, 8), 0.01, 0.009, wid * 1.3, 0.009, (k - (opts.ribs - 1) / 2) * len * 0.42 / opts.ribs * 2.2).rotateZ(Math.PI / 2);   // ribs across the hole
+  else if (rnd() < 0.35) put(B.bone, blob, 0.01, wid * 0.16, len * 0.45, 0.01);   // bone showing through
+  if (drip) for (let k = 0; k < 2; k++) put(B.soak, blob, -0.006, wid * (0.18 + rnd() * 0.12), len * (0.4 + rnd() * 0.3), 0.012, -len * (0.9 + rnd() * 0.2), (rnd() - 0.5) * wid);   // blood running down
 }
 
 export function makePaleMonster(size = 1) {
@@ -508,10 +542,30 @@ export function makePaleMonster(size = 1) {
     if (t < 0.82) return [0.2, 0.115];                // chest
     return [0.2 - (t - 0.82) * 0.5, 0.1];             // shoulders into the neck
   };
-  const lowSphere = new THREE.IcosahedronGeometry(1, 1);
+  const lowSphere = new THREE.IcosahedronGeometry(1, 2);
+  // The wounds on the body (decided first so the skin can be painted round them).
+  const wrnd = seeded(1234567), torsoWounds = [];
+  for (let k = 0; k < 9; k++) torsoWounds.push({ t: 0.18 + wrnd() * 0.66, th: wrnd() * Math.PI * 2, len: 0.06 + wrnd() * 0.06, wid: 0.03 + wrnd() * 0.03, slant: (wrnd() - 0.5) * 1.6 });
+  torsoWounds.push({ t: 0.5, th: Math.PI * 1.5, len: 0.15, wid: 0.09, slant: 0, ribs: 4 });   // the belly torn open, ribs showing
+  const torsoTex = canvasTexMap(512, 512, (g, W, H) => {
+    const rnd = seeded(4242);
+    paintSkin(g, W, H, '#6c716c', 1.2, rnd);
+    // Blood soaked from the mouth down the throat and chest (the underside, u = 0.75).
+    for (let k = 0; k < 60; k++) {
+      const v = 1 - rnd() * 0.75, spread = 0.1 + (v - 0.25) * 0.12, u = 0.75 + (rnd() - 0.5) * spread * 2;
+      const x = u * W, y = (1 - v) * H, r = 20 + rnd() * 40;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${80 + rnd() * 40},6,12,0.75)`); gr.addColorStop(1, 'rgba(80,6,12,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (const w of torsoWounds) {   // a dark wet halo round every wound
+      const x = ((w.th / (Math.PI * 2)) % 1) * W, y = (1 - w.t / 0.92) * H, r = (w.len + w.wid) * 900;
+      for (const dx of [-W, 0, W]) { const gr = g.createRadialGradient(x + dx, y, 0, x + dx, y, r); gr.addColorStop(0, 'rgba(60,4,8,0.9)'); gr.addColorStop(0.6, 'rgba(90,8,14,0.5)'); gr.addColorStop(1, 'rgba(90,8,14,0)'); g.fillStyle = gr; g.fillRect(x + dx - r, y - r, r * 2, r * 2); }
+    }
+  }, false);
+  const torsoMat = new THREE.MeshPhongMaterial({ map: torsoTex, shininess: 10, specular: 0x1a1a1a });
   {
     // One smooth body: rings of 10 sides swept along the spine, closed at both ends.
-    const N = 14, SIDES = 10, pos = [], uv = [], idx = [];
+    const N = 24, SIDES = 16, pos = [], uv = [], idx = [];
     for (let k = 0; k <= N; k++) {
       const t = (k / N) * 0.92, { p, tan, back, side } = frame(t);
       const end = Math.min(1, Math.sin(Math.min(1, t / 0.12) * Math.PI / 2) + 0.25);   // round the bottom off
@@ -519,18 +573,30 @@ export function makePaleMonster(size = 1) {
       for (let a = 0; a <= SIDES; a++) {
         const th = (a / SIDES) * Math.PI * 2;
         const q = p.clone().addScaledVector(back, -0.02).addScaledVector(side, Math.cos(th) * rx * end).addScaledVector(back, Math.sin(th) * rz * 1.05 * end);
-        pos.push(q.x, q.y, q.z); uv.push(a / SIDES * 2, t * 3);
+        pos.push(q.x, q.y, q.z); uv.push(a / SIDES, t / 0.92);
       }
     }
     for (let k = 0; k < N; k++) for (let a = 0; a < SIDES; a++) { const r0 = k * (SIDES + 1) + a, r1 = r0 + SIDES + 1; idx.push(r0, r0 + 1, r1, r0 + 1, r1 + 1, r1); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
     geo.computeVertexNormals();
-    bodyStatic.add(new THREE.Mesh(geo, skin));
+    bodyStatic.add(new THREE.Mesh(geo, torsoMat));
     for (const t of [0.0, 0.92]) { const { p, back } = frame(t); const [rx, rz] = torsoR(t); const cap = new THREE.Mesh(lowSphere, skin); cap.scale.set(rx * (t ? 1 : 0.32), 0.06, rz * (t ? 1 : 0.32)); cap.position.copy(p).addScaledVector(back, -0.02); bodyStatic.add(cap); }
   }
   // Round shoulders.
   const sh = [-1, 1].map((x) => frame(0.84).p.clone().add(V(x * 0.21, -0.01, 0.0)));
   for (const p of sh) { const m = new THREE.Mesh(lowSphere, skin); m.scale.setScalar(0.085); m.position.copy(p); bodyStatic.add(m); }
+  // Build 108: a bunch of open wounds all over the body (the same ones every time).
+  {
+    const rnd = seeded(777);
+    for (const w of torsoWounds) {
+      const { p, tan, back, side } = frame(w.t), [rx, rz] = torsoR(w.t);
+      const pos = p.clone().addScaledVector(back, -0.02).addScaledVector(side, Math.cos(w.th) * rx).addScaledVector(back, Math.sin(w.th) * rz * 1.05);
+      const nrm = side.clone().multiplyScalar(Math.cos(w.th) / rx).addScaledVector(back, Math.sin(w.th) / rz);
+      const slant = tan.clone().applyAxisAngle(nrm.clone().normalize(), w.slant);
+      addWound(bodyStatic, B, pos, nrm, slant, w.len, w.wid, rnd, true, { ribs: w.ribs });
+    }
+    for (const x of [-1, 1]) addWound(bodyStatic, B, sh[x < 0 ? 0 : 1].clone().add(V(0, 0.075, -0.02)), V(x * 0.4, 1, -0.2), V(0, 0, 1), 0.06, 0.035, rnd, true, { soak: true });   // torn shoulders
+  }
   mergeStatic(bodyStatic);
 
   // Neck: short and thick.
@@ -538,7 +604,7 @@ export function makePaleMonster(size = 1) {
   const head = new THREE.Group();
   head.position.set(0, 0.74, 0.36);
   body.add(head);
-  const neck = limb(skin, 0.06, 0.055, 6);
+  const neck = limb(B.stained, 0.06, 0.055, 12);
   const tendons = [-1, 1].map(() => limb(skin, 0.02, 0.018, 4));
   body.add(neck, ...tendons);
 
@@ -556,6 +622,10 @@ export function makePaleMonster(size = 1) {
     head.add(ear);
   }
 
+  // A split in the scalp and a gash on the side of the head (build 108).
+  { let r = 99; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+    addWound(head, B, V(0.03, 0.18, -0.03), V(0.2, 1, -0.2), V(0, 0, 1), 0.09, 0.035, rnd, true, { soak: true });
+    addWound(head, B, V(-0.12, 0.05, -0.04), V(-1, 0.2, -0.1), V(0.1, 1, 0.3), 0.07, 0.03, rnd, true, { soak: true }); }
   // The mouth IS the face: one huge grin from ear to ear and from the brow to
   // the chin, packed with two rows of long sharp teeth.
   const jaw = new THREE.Group();
@@ -584,10 +654,15 @@ export function makePaleMonster(size = 1) {
 
   // Arms: long, sinewy, knobby elbows, big clawed hands.
   const arms = [-1, 1].map((side) => {
-    const upper = limb(skin, 0.055, 0.04, 6);
-    const fore = limb(B.stained, 0.042, 0.034, 6);
-    const elbow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045, 0), B.stained);
-    const wrist = new THREE.Mesh(new THREE.IcosahedronGeometry(0.038, 0), B.red);
+    const upper = limb(skin, 0.055, 0.04, 12);
+    const fore = limb(B.stained, 0.042, 0.034, 12);
+    const elbow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045, 2), B.stained);
+    const wrist = new THREE.Mesh(new THREE.IcosahedronGeometry(0.038, 2), B.red);
+    { let r = 777 + side * 31; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+      for (const [lm, rad, n] of [[upper, 0.05, 2], [fore, 0.04, 2]]) for (let k = 0; k < n; k++) {
+        const th = rnd() * Math.PI * 2, y = 0.2 + rnd() * 0.6;
+        addWound(lm, B, V(Math.cos(th) * rad, y, Math.sin(th) * rad), V(Math.cos(th), 0, Math.sin(th)), V(0, 1, 0), 0.2, 0.04, rnd, false, { soak: true });   // stretched with the arm
+      } }
     const hand = makeClawHand(2.0, B.red);
     hand.traverse((o) => { if (o.isMesh) o.material = B.red; });   // red claws too
     mergeStatic(hand);

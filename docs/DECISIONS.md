@@ -480,3 +480,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 107
 - creatures.js bloodMats: skin base #6c716c, stained #646964, mottling 80-120 (was #b4b9b4 / #aab0aa / 150-190).
+
+## Build 108
+- creatures.js: `paintSkin` (256 px soft-painted skin), Phong materials for wet flesh. `addWound(parent, B, pos, normal, along, len, wid, rnd, drip, {soak, ribs})` builds a wound from a few meshes; the (b, a, n) basis must be right-handed or the quaternion comes out wrong. The torso has its own 512 px texture painted with a halo under each wound; torso wounds are merged into the static body mesh.

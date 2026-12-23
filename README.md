@@ -317,3 +317,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 
 ### Build 107: Darker Pale One
 - The Pale One's skin is a much darker grey, so the blood and its teeth stand out more.
+
+### Build 108: Open wounds
+- The Pale One looks more lifelike: smooth painted skin with veins and smeared blood, and blood soaked down its throat and chest.
+- A bunch of big, wet open wounds all over it (back, shoulders, head and arms) with torn red edges, blood running out and bone showing through some. Its belly is torn open with ribs showing.
