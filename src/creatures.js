@@ -754,19 +754,19 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   // One round body (no separate bottom), split at the waist so it can still
   // be torn in half: the top cap is part of `upper`, the bottom cap of `lower`.
-  const BODY_C = V(0, 0.76, 0), BODY_R = V(0.21, 0.28, 0.175);
+  const BODY_C = V(0, 0.75, 0), BODY_R = V(0.15, 0.3, 0.13);   // build 109: slimmer (was 0.21 x 0.28 x 0.175)
   // (Build 80 fix: the body faces +z, so its LEFT is +x. Arm `side` -1 is the left arm
   //  (hand 0) and sits at x = +SH_X; it used to sit on the right, so the arms crossed.)
-  const SH_X = 0.235; // shoulder joints, just outside the body
+  const SH_X = 0.175; // shoulder joints, just outside the body
   const split = Math.acos((0.71 - BODY_C.y) / BODY_R.y);
   const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 22, 0, Math.PI * 2, 0, split), fur);
   chest.scale.copy(BODY_R); chest.position.copy(BODY_C);
   upper.add(chest);
   // Pale oval chest patch.
   const patch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
-  patch.scale.set(0.11, 0.11, 0.04);
-  patch.position.set(0, 0.84, 0.15);
-  patch.rotation.x = -0.25;
+  patch.scale.set(0.1, 0.13, 0.035);   // a big grey belly patch
+  patch.position.set(0, 0.76, 0.112);
+  patch.rotation.x = 0;
   upper.add(patch);
   const neck = limb(fur, 0.09, 0.08, 16);
   upper.add(neck);
@@ -844,7 +844,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const handTurn = (side) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
     V(0, side, 0), V(0, 0, -1), V(-side, 0, 0)));
   const arms = [-1, 1].map((side) => {
-    const a = limb(fur, 0.075, 0.055, 16);
+    const a = limb(fur, 0.062, 0.048, 16);
     const hand = makeMonkeyHand(1.8, ci, side);
     upper.add(a, hand);
     // Bloody shoulder stump, shown when the arm is ripped off.
@@ -876,7 +876,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   lower.add(waistBottom);
 
   // Raw flesh stretching between the halves while they're pulled apart.
-  const waistFlesh = limb(gore, 0.13, 0.13, 10);
+  const waistFlesh = limb(gore, 0.1, 0.1, 10);
   waistFlesh.visible = false;
   upper.add(waistFlesh);
   // Insides, built when a part is torn off (see detach).
@@ -889,7 +889,7 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   const self = {
     root,
-    slots: { head, hc: V(0, 0, 0), hr: 0.18, body: upper, neck: V(0, 1.0, 0.0), sw: 0.24 },
+    slots: { head, hc: V(0, 0, 0), hr: 0.18, body: upper, neck: V(0, 1.0, 0.0), sw: 0.18 },
     radius: 0.35 * size,
     size,
     torn,

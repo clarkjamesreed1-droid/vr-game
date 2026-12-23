@@ -483,3 +483,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 108
 - creatures.js: `paintSkin` (256 px soft-painted skin), Phong materials for wet flesh. `addWound(parent, B, pos, normal, along, len, wid, rnd, drip, {soak, ribs})` builds a wound from a few meshes; the (b, a, n) basis must be right-handed or the quaternion comes out wrong. The torso has its own 512 px texture painted with a halo under each wound; torso wounds are merged into the static body mesh.
+
+## Build 109
+- creatures.js makeSurvivor: BODY_R 0.15 x 0.3 x 0.13 (was 0.21 x 0.28 x 0.175), BODY_C y 0.75, SH_X 0.175, arms 0.062/0.048, belly patch 0.1 x 0.13, outfit slot sw 0.18. The waist tear still splits at y 0.71.
