@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [114, 'Two rooms, smash window', 'The lobby is two rooms with a big open doorway, wall lanterns and a window you can jump through to smash.'],
   [113, 'Grey lobby, big posters', 'The Be the Monster lobby has a twice-as-high ceiling, grey walls, a dark grey floor and 5x bigger vote posters.'],
   [112, 'Bigger lobby', 'The Be the Monster lobby is 3 times bigger, with more windows, arcades, plants and a second sofa corner.'],
   [111, 'Smaller heads', 'Player heads are 20% smaller. Hats shrink to fit.'],

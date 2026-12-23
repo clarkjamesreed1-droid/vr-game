@@ -6,7 +6,7 @@
 //  - A big red DO NOT PRESS button: the lights go red, something growls...
 //    and the pale monster pops up from behind the couch.
 // Notes and the button are heard/seen by everyone in the lobby (net events).
-import { LOBBY_GROW as E, LOBBY_HEIGHT } from './lobby.js';
+import { LOBBY_GROW as E, LOBBY_HEIGHT, LOBBY_GLASS, DIVIDER_Z, DIVIDER_T } from './lobby.js';
 import * as THREE from '../lib/three/three.module.js';
 import { makePaleMonster } from './creatures.js';
 
@@ -134,6 +134,75 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
   const peekHome = new THREE.Vector3(-7.4 - E, -1.6, 0); // hidden behind the couch
   let scareT = -1, buttonCooldown = 0;
 
+  // ---- Build 114: the window in the middle wall. Jump (or punch) through it and it
+  // shatters; 25 s later the pieces fly back up and it's whole again.
+  const G = LOBBY_GLASS, GW = G.x1 - G.x0, GH = G.y1 - G.y0, GZ = DIVIDER_Z;
+  const glassMat = new THREE.MeshPhongMaterial({ color: 0x8aa8d0, emissive: 0x0c1626, specular: 0xffffff, shininess: 100, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(GW - 0.12, GH - 0.1), glassMat);
+  pane.position.set((G.x0 + G.x1) / 2, G.y0 + GH / 2, GZ); pane.renderOrder = 2;
+  group.add(pane);
+  const glassBox = { min: W(G.x0, G.y0, GZ - DIVIDER_T / 2), max: W(G.x1, G.y1, GZ + DIVIDER_T / 2) };
+  colliders.push(glassBox);
+  // The pane cut into triangles; each one remembers its place.
+  const shardMat = glassMat.clone(); shardMat.opacity = 0.5;
+  const shards = [];
+  { const NX = 6, NY = 4, cw = (GW - 0.12) / NX, ch = (GH - 0.1) / NY, x0 = G.x0 + 0.06, y0 = G.y0 + 0.05;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+      const jx = (k) => (k > 0 && k < NX ? (Math.sin(k * 7.3 + j) * 0.25) * cw : 0), jy = (k) => (k > 0 && k < NY ? (Math.cos(k * 5.1 + i) * 0.25) * ch : 0);
+      const A = [x0 + i * cw + jx(i), y0 + j * ch + jy(j)], B = [x0 + (i + 1) * cw + jx(i + 1), y0 + j * ch + jy(j)];
+      const C = [x0 + (i + 1) * cw + jx(i + 1), y0 + (j + 1) * ch + jy(j + 1)], D = [x0 + i * cw + jx(i), y0 + (j + 1) * ch + jy(j + 1)];
+      for (const tri of [[A, B, C], [A, C, D]]) {
+        const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(tri.flatMap(([x, y]) => [x - cx, y - cy, 0]), 3)); geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, shardMat); m.visible = false; m.renderOrder = 2; group.add(m);
+        shards.push({ m, home: new THREE.Vector3(cx, cy, GZ), vel: new THREE.Vector3(), spin: new THREE.Vector3(), from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), rest: false });
+      }
+    } }
+  let glassT = -1;   // seconds since it broke (-1 = whole)
+  const REFORM = 25, FLY = 1.4;
+  function shatter(dir, local = true) {
+    if (glassT >= 0) return;
+    glassT = 0;
+    pane.visible = false;
+    const i = colliders.indexOf(glassBox); if (i >= 0) colliders.splice(i, 1);
+    for (const sh of shards) {
+      sh.m.visible = true; sh.m.position.copy(sh.home); sh.m.rotation.set(0, 0, 0); sh.rest = false;
+      sh.vel.set((Math.random() - 0.5) * 2.5, Math.random() * 2, dir * (1.5 + Math.random() * 3));
+      sh.spin.set(Math.random() * 12 - 6, Math.random() * 12 - 6, Math.random() * 12 - 6);
+    }
+    sound.bang(W(pane.position.x, pane.position.y, pane.position.z), 0.8);
+    sound.clatter(14);
+    for (let k = 0; k < 6; k++) setTimeout(() => sound.beep(2400 + Math.random() * 2400, 0.08, 0.05, 'triangle'), 40 + k * 70 + Math.random() * 60);
+    if (local) send?.({ t: 'lf', k: 'glass', d: dir });
+  }
+  function updateGlass(dt, head) {
+    if (glassT < 0) return;
+    glassT += dt;
+    const flyStart = REFORM - FLY;
+    if (glassT < flyStart) {
+      for (const sh of shards) {
+        if (sh.rest) continue;
+        sh.vel.y -= 9.8 * dt;
+        sh.m.position.addScaledVector(sh.vel, dt);
+        sh.m.rotation.x += sh.spin.x * dt; sh.m.rotation.y += sh.spin.y * dt; sh.m.rotation.z += sh.spin.z * dt;
+        if (sh.m.position.y < 0.02) { sh.m.position.y = 0.02; sh.m.rotation.set(-Math.PI / 2, 0, Math.random() * 6); sh.rest = true; }   // lies flat on the floor
+      }
+      return;
+    }
+    // Don't seal anyone inside it: wait while a head is in the window.
+    if (head && Math.abs(head.z - GZ) < 0.5 && head.x > G.x0 - 0.3 && head.x < G.x1 + 0.3 && head.y < G.y1 + 0.5) { glassT = Math.min(glassT, flyStart + 0.01); return; }
+    if (glassT - dt < flyStart || !shards[0].started) for (const sh of shards) { sh.from.copy(sh.m.position); sh.fromQ.copy(sh.m.quaternion); sh.started = true; }
+    const k = Math.min(1, (glassT - flyStart) / FLY), e = k * k * (3 - 2 * k);
+    for (const sh of shards) { sh.m.position.lerpVectors(sh.from, sh.home, e); sh.m.quaternion.slerpQuaternions(sh.fromQ, _idQ, e); }
+    if (k >= 1) {
+      glassT = -1;
+      for (const sh of shards) { sh.m.visible = false; sh.started = false; }
+      pane.visible = true;
+      if (!colliders.includes(glassBox)) colliders.push(glassBox);
+      sound.beep(1800, 0.3, 0.06, 'sine'); sound.beep(2700, 0.4, 0.04, 'sine');
+    }
+  }
+
   // ---- Interaction -----------------------------------------------------------------
   const prev = [null, null], hv = [new THREE.Vector3(), new THREE.Vector3()];
   const lastTrig = [false, false], lastBar = [-1, -1], bagCool = [0, 0];
@@ -210,16 +279,27 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
     playNote, pressButton,
     get scaring() { return scareT >= 0; },
     // A note / the button from another player.
-    onMessage(m) { if (m.k === 'note' && bars[m.i]) playNote(m.i, false); if (m.k === 'button') pressButton(false); },
+    onMessage(m) { if (m.k === 'note' && bars[m.i]) playNote(m.i, false); if (m.k === 'button') pressButton(false); if (m.k === 'glass') shatter(m.d > 0 ? 1 : -1, false); },
+    shatter, get glassBroken() { return glassT >= 0; },
 
     // hands: [{ pos (world), trigger } | null]
-    update(dt, hands, t) {
+    // me: { head (world), vel (world m/s) } for the window.
+    update(dt, hands, t, me = null) {
       buttonCooldown = Math.max(0, buttonCooldown - dt);
+      const headL = me?.head ? toLocal(me.head) : null;
+      if (glassT < 0 && headL && me.vel) {
+        // Jumping at the window: close to it, in front of it, and moving at it fast.
+        const toward = headL.z < GZ ? me.vel.z : -me.vel.z;
+        if (Math.abs(headL.z - GZ) < 0.75 && headL.x > G.x0 - 0.15 && headL.x < G.x1 + 0.15 && headL.y > G.y0 - 0.2 && headL.y < G.y1 + 0.9 && toward > 2.0) shatter(headL.z < GZ ? 1 : -1);
+      }
+      updateGlass(dt, headL);
       for (let i = 0; i < 2; i++) {
         const h = hands[i];
         if (!h) { prev[i] = null; lastTrig[i] = false; lastBar[i] = -1; lastButton[i] = false; continue; }
         if (prev[i] && dt > 0 && prev[i].distanceTo(h.pos) < 0.5) hv[i].lerp(h.pos.clone().sub(prev[i]).divideScalar(dt), 0.5); else hv[i].set(0, 0, 0);
         prev[i] = h.pos.clone();
+        { const l = toLocal(h.pos), toward = l.z < GZ ? hv[i].z : -hv[i].z;   // or punch it hard
+          if (glassT < 0 && Math.abs(l.z - GZ) < 0.25 && l.x > G.x0 && l.x < G.x1 && l.y > G.y0 && l.y < G.y1 && toward > 3.5) { shatter(l.z < GZ ? 1 : -1); pulse?.(i, 1, 120); } }
         const L = toLocal(h.pos);
         // Balls: grab / throw.
         const down = h.trigger && !lastTrig[i], up = !h.trigger && lastTrig[i];
@@ -281,3 +361,4 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
   };
 }
 const _bp = new THREE.Vector3();
+const _idQ = new THREE.Quaternion();

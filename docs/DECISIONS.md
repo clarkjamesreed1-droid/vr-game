@@ -498,3 +498,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 113
 - lobby.js: HEIGHT 9 (exported LOBBY_HEIGHT; lobbyfun adds a chain from the bag pivot up to it). Vote posters `makePoster(BP_W, BP_H)` at sqrt(5) x the escape-lobby size (posters 5x the area; 5x each side would be 30 m for five and too tall to poke), drawn on a 2x canvas. The escape lobby still uses makePoster() at the old size.
+
+## Build 114
+- lobby.js: middle wall at z = 3 (DIVIDER_Z), doorway x -8.5..-3.5 up to 6 m, window LOBBY_GLASS x 4.5..7.5, y 0.9..3. Stacked boxes and a plant moved off the wall line. Lanterns are merged meshes + additive glow sprites (no real lights, for the Quest).
+- lobbyfun.js: the pane, its collider (spliced out of the shared lobby colliders while broken, so locomotion and balls pass), 48 triangle shards that fall, rest on the floor and slerp back home over the last 1.4 s. Breaks when the head is within 0.75 m moving at it faster than 2 m/s, or a hand hits it faster than 3.5 m/s. Waits to reform while a head is in the frame. Net: {t:lf, k:glass, d}.

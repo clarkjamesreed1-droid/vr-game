@@ -3,7 +3,7 @@
 // maps (x = +200 m) in the same scene, so travelling there is a teleport.
 import * as THREE from '../lib/three/three.module.js';
 import { cutWall, addView } from './hangout.js';
-import { placeProps } from './map.js';
+import { placeProps, mergeByMaterial } from './map.js';
 import { buildTerminal } from './terminal.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
@@ -12,6 +12,11 @@ const HALF = 14;      // build 112: room is 28 x 28 m (3x the floor of the 16 x 
 export const LOBBY_HALF = HALF;
 export const LOBBY_GROW = HALF - 8;   // how far each wall moved out in build 112 (things on a wall move with it)
 const E = LOBBY_GROW;
+// Build 114: a wall splits the lobby into two rooms (posters north, the door
+// to the hub south): a big open doorway, and a window you can smash through.
+export const DIVIDER_Z = 3, DIVIDER_T = 0.3;
+export const LOBBY_DOORWAY = { x0: -8.5, x1: -3.5, y1: 6 };
+export const LOBBY_GLASS = { x0: 4.5, x1: 7.5, y0: 0.9, y1: 3.0 };
 export const MONSTER_ROOM = { at: new THREE.Vector3(-HALF - 0.3, 0, MONSTER_DOOR_Z), rotY: -Math.PI / 2 };
 const HEIGHT = 9;     // build 113: a high ceiling (was 4.5 m)
 export const LOBBY_HEIGHT = HEIGHT;
@@ -337,12 +342,62 @@ export function buildLobby(scene) {
   placeProps(group, colliders, O, [
     { ch: 'o', x: 5.8 + E, z: 7.2 + E, dir: [0, 1] },
     { ch: 'a', x: 7.6 + E, z: 0.9, dir: [1, 0], cs: 0.8 }, { ch: 'a', x: 7.6 + E, z: 1.8, dir: [1, 0], cs: 0.8 },
-    { ch: 'p', x: 7.4 + E, z: -7.4 - E }, { ch: 'p', x: -7.4 - E, z: -7.4 - E }, { ch: 'p', x: 7.5 + E, z: 2.6, cs: 1 },
+    { ch: 'p', x: 7.4 + E, z: -7.4 - E }, { ch: 'p', x: -7.4 - E, z: -7.4 - E }, { ch: 'p', x: 7.5 + E, z: 3.8, cs: 1 },
     { ch: 'p', x: -7.4 - E, z: 7.4 + E }, { ch: 'p', x: 7.4 + E, z: -3 }, { ch: 'p', x: -7.4 - E, z: -8 },
     // Build 112: a second hangout corner and more arcades to fill the bigger room.
     { ch: 'o', x: -9, z: -7.2 - E, dir: [0, -1] },
     { ch: 'a', x: 9.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 10.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 11.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 },   // clear of the big posters
   ]);
+
+  // ---- Build 114: the wall between the two rooms --------------------------------
+  {
+    const z0 = DIVIDER_Z - DIVIDER_T / 2, z1 = DIVIDER_Z + DIVIDER_T / 2, D = LOBBY_DOORWAY, G = LOBBY_GLASS;
+    box(-HALF, 0, z0, D.x0, HEIGHT, z1, wallMat);
+    box(D.x0, D.y1, z0, D.x1, HEIGHT, z1, wallMat);          // over the doorway (no door)
+    box(D.x1, 0, z0, G.x0, HEIGHT, z1, wallMat);
+    box(G.x0, 0, z0, G.x1, G.y0, z1, wallMat);               // under the window
+    box(G.x0, G.y1, z0, G.x1, HEIGHT, z1, wallMat);          // over it
+    box(G.x1, 0, z0, HALF, HEIGHT, z1, wallMat);
+    const tmp = new THREE.Group(), trim = new THREE.MeshLambertMaterial({ color: 0x2c2c2e });
+    const piece = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), trim); m.position.set(x, y, z); tmp.add(m); };
+    // A dark frame round the doorway and the window.
+    piece(0.2, D.y1, DIVIDER_T + 0.1, D.x0 + 0.1, D.y1 / 2, DIVIDER_Z); piece(0.2, D.y1, DIVIDER_T + 0.1, D.x1 - 0.1, D.y1 / 2, DIVIDER_Z);
+    piece(D.x1 - D.x0, 0.2, DIVIDER_T + 0.1, (D.x0 + D.x1) / 2, D.y1 - 0.1, DIVIDER_Z);
+    piece(0.12, G.y1 - G.y0, DIVIDER_T + 0.08, G.x0 + 0.06, (G.y0 + G.y1) / 2, DIVIDER_Z); piece(0.12, G.y1 - G.y0, DIVIDER_T + 0.08, G.x1 - 0.06, (G.y0 + G.y1) / 2, DIVIDER_Z);
+    piece(G.x1 - G.x0, 0.12, DIVIDER_T + 0.08, (G.x0 + G.x1) / 2, G.y1 - 0.06, DIVIDER_Z);
+    piece(G.x1 - G.x0 + 0.2, 0.07, DIVIDER_T + 0.3, (G.x0 + G.x1) / 2, G.y0 + 0.035, DIVIDER_Z);   // sill
+    mergeByMaterial(tmp, group);
+  }
+
+  // ---- Build 114: lanterns on the walls ------------------------------------------
+  {
+    const tmp = new THREE.Group();
+    const iron = new THREE.MeshLambertMaterial({ color: 0x1c1c1e });
+    const flame = new THREE.MeshBasicMaterial({ color: 0xffb453 });
+    const glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,190,110,0.9)'); gr.addColorStop(0.35, 'rgba(255,150,60,0.35)'); gr.addColorStop(1, 'rgba(255,140,50,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }).tex;
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    const Y = 2.9;
+    // (x, z) on a wall face, (nx, nz) pointing out into the room.
+    const lantern = (x, z, nx, nz) => {
+      const at = (d, y) => new THREE.Vector3(x + nx * d, y, z + nz * d);
+      const add = (geo, mat, p) => { const m = new THREE.Mesh(geo, mat); m.position.copy(p); tmp.add(m); };
+      add(new THREE.BoxGeometry(0.12, 0.22, 0.12).translate(0, 0, 0), iron, at(0.04, Y + 0.25));          // wall plate
+      add(new THREE.BoxGeometry(nx ? 0.24 : 0.04, 0.04, nz ? 0.24 : 0.04), iron, at(0.15, Y + 0.32));      // arm
+      add(new THREE.BoxGeometry(0.2, 0.03, 0.2), iron, at(0.27, Y + 0.19));                                // lantern top
+      add(new THREE.ConeGeometry(0.13, 0.1, 4).rotateY(Math.PI / 4), iron, at(0.27, Y + 0.25));            // little roof
+      add(new THREE.BoxGeometry(0.2, 0.03, 0.2), iron, at(0.27, Y - 0.12));                                // base
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.BoxGeometry(0.02, 0.3, 0.02), iron, at(0.27, Y + 0.035).add(new THREE.Vector3(dx * 0.09, 0, dz * 0.09)));
+      add(new THREE.BoxGeometry(0.15, 0.24, 0.15), flame, at(0.27, Y + 0.035));                           // glowing glass
+      const glow = new THREE.Sprite(glowMat); glow.position.copy(at(0.3, Y + 0.03)); glow.scale.setScalar(1.3); group.add(glow);
+    };
+    const n = -HALF, s = HALF, w = -HALF, e = HALF, zN = DIVIDER_Z - DIVIDER_T / 2, zS = DIVIDER_Z + DIVIDER_T / 2;
+    for (const x of [-12, -9, 9, 12]) lantern(x, n, 0, 1);                 // poster wall (clear of the posters)
+    for (const x of [-10, -5, 6.5, 10]) lantern(x, s, 0, -1);              // hub wall
+    for (const z of [-11, -1, 6, 11]) lantern(w, z, 1, 0);                 // west (clear of the monster door)
+    for (const z of [-7.4, 1.2, 7.9, 12.8]) lantern(e, z, -1, 0);          // east (between the windows)
+    for (const x of [-11.5, 0.5, 11]) { lantern(x, zN, 0, -1); lantern(x, zS, 0, 1); }   // both sides of the middle wall
+    mergeByMaterial(tmp, group);
+  }
 
   // A single bare bulb.
   for (const bx of [-9, 0, 9]) for (const bz of [-9, 0, 9]) {
@@ -359,7 +414,7 @@ export function buildLobby(scene) {
   box(-7.6 - E, 0, -2.3, -6.8 - E, 0.7, -2, fabric); box(-7.6 - E, 0, 2, -6.8 - E, 0.7, 2.3, fabric);
   box(-5.8 - E, 0, -0.6, -4.8 - E, 0.5, 0.6, oldWood);                                      // coffee table
   box(6.2 + E, 0, -6.5 - E, 7.6 + E, 1.8, -5.6 - E, oldWood);                               // bookcase
-  box(6.4 + E, 0, 3, 7.4 + E, 0.9, 4, oldWood); box(6.6 + E, 0.9, 3.2, 7.2 + E, 1.5, 3.8, oldWood);  // stacked boxes
+  box(6.4 + E, 0, 7.6, 7.4 + E, 0.9, 8.6, oldWood); box(6.6 + E, 0.9, 7.8, 7.2 + E, 1.5, 8.4, oldWood);  // stacked boxes
 
   // Door back to the main hub (south wall).
   const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), new THREE.MeshBasicMaterial({ color: 0x406080, transparent: true, opacity: 0.7 }));

@@ -81,7 +81,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Grey lobby, big posters - build 113';
+export const BUILD = 'Two rooms, smash window - build 114';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -3517,7 +3517,7 @@ function frame(time) {
   if (gameState === 'lobby') updateMonsterRoom('lobby', dt, t, headWorld);
   // Lobby toys: balls, hoop, xylophone, punching bag, DO NOT PRESS.
   if (gameState === 'lobby' && lobbyFun) {
-    lobbyFun.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)), t);
+    lobbyFun.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)), t, { head: headWorld, vel: loco.velocity });
   }
   // Lobby: vote by poking posters, or leave through the door.
   if (gameState === 'lobby' && lobby.atExit(headWorld)) { pulseBoth(0.5, 100); goHub(); }

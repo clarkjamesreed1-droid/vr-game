@@ -341,3 +341,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - The Be the Monster lobby ceiling is twice as high (9 m). The punching bag now hangs from it on a long chain.
 - Grey walls and a dark grey floor and ceiling.
 - The vote posters are 5 times bigger (5x the area), with a bigger header above them. Their bottom edge is low, so you can still poke them. The arcades on that wall moved out of the way.
+
+### Build 114: Two rooms and a window to smash
+- The Be the Monster lobby is split into two rooms by a wall: the vote posters in one, the door back to the hub and the computer in the other.
+- A big open doorway (5 m wide, 6 m high, no door) joins them.
+- Iron lanterns with a warm glow on every wall, both sides of the middle wall too.
+- A glass window in the middle wall lets you see into the other room. Jump at it (or punch it hard) and it shatters into pieces that fall on the floor, and you can go through. After 25 seconds the pieces fly back up and it is whole again. Everyone in the lobby sees it break.
