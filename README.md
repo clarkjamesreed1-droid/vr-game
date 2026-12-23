@@ -307,3 +307,10 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - **Four punches and a survivor is dead** (player or AI): the body falls over where they stood and they become a ghost, like any other death. No jump scare for a beating.
 - Health doesn't come back during a round any more.
 - The monster still can't die: four punches knock it down instead (4 seconds for a player, 6 for the AI).
+
+### Build 106: The Pale One reborn
+- The level 1 monster (THE PALE ONE) has a new look, from the player's concept art:
+  - A smooth grey crawling body with no legs, blotched with blood that gets thicker down the arms.
+  - A big bald head with tall red pointed ears, and no eyes: **its mouth covers its whole face**, ear to ear, with two rows of long sharp teeth and blood dripping off its chin.
+  - Long arms ending in big, fully red clawed hands.
+- Everywhere it appears: AI rounds, playing as it, the hub monster, the lab and the jump scare.

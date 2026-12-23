@@ -81,7 +81,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Four punches kill - build 105';
+export const BUILD = 'The Pale One reborn - build 106';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -986,7 +986,7 @@ function hostStartRound(setup) {
 }
 
 // Draw the other player where they are (smoothed between network updates).
-const PALE_HEAD = new THREE.Vector3(0, 0.66, 0.4).multiplyScalar(SIZE.monster), MONKEY_HEAD = new THREE.Vector3(0, 1.1, 0.06).multiplyScalar(SIZE.survivor);
+const PALE_HEAD = new THREE.Vector3(0, 0.74, 0.36).multiplyScalar(SIZE.monster), MONKEY_HEAD = new THREE.Vector3(0, 1.1, 0.06).multiplyScalar(SIZE.survivor);
 
 // Another player's headlight (build 89).
 const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfff4c0 });

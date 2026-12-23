@@ -474,3 +474,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 105
 - main.js `showDamage(holder, model, hp, top)`: up to 3 wound meshes parented to the model root (one per 25 damage) and a canvas-sprite health bar (depthTest off) at `top`; `dropDamage` cleans up. Players send `hb` (health) in the pose.
 - Survivors at 0 health: `net.send({ t: 'killed', v: me, how: 'beaten' })` and `killSurvivor('beaten')` (whole body falls, no jump scare; watchers drop the model whole). The AI survivor dies the same way. Monsters (player or AI) are knocked down instead. Health regen removed.
+
+## Build 106
+- creatures.js `makePaleMonster`: new look, same interface (root, slots, head, update, reach). `bloodMats()` makes three blotchy 64 px textures (NearestFilter, flatShading): skin, stained (forearms), red (hands, claws, ears). The torso is one swept tube along the spine (rings of 10) instead of stacked ellipsoids. The head is at (0, 0.74, 0.36); main.js PALE_HEAD matches.

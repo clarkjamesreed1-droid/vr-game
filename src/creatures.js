@@ -441,11 +441,47 @@ function mergeStatic(group) {
   for (const [mat, list] of byMat) group.add(new THREE.Mesh(mergeGeometries(list), mat));
 }
 
+// Build 106: the Pale One's new look (from the player's concept art): a
+// smooth grey crawling bust, no legs, a bald round head with tall red pointed
+// ears, no eyes, a huge grin of sharp teeth, and blood that gets thicker down
+// the arms until the big clawed hands are all red. Low-poly, blotchy texture.
+let _bloodMats;
+function bloodMats() {
+  if (_bloodMats) return _bloodMats;
+  // amount: how much of the skin is blood (0..1). Low-res, so it looks blotchy.
+  const tex = (amount, base, seed) => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = base; g.fillRect(0, 0, 64, 64);
+    let r = seed;
+    const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+    for (let k = 0; k < 300; k++) { const v = 150 + rnd() * 40; g.fillStyle = `rgba(${v},${v + 6},${v},0.25)`; g.fillRect(rnd() * 64, rnd() * 64, 3, 3); }   // mottled grey
+    for (let k = 0; k < 90 * amount; k++) {
+      const x = rnd() * 64, y = rnd() * 64, w = 2 + rnd() * 7;
+      g.fillStyle = `rgba(${90 + rnd() * 40},${10 + rnd() * 12},${16 + rnd() * 12},${0.45 + rnd() * 0.4})`;
+      g.fillRect(x, y, w, w * (0.6 + rnd() * 0.8));
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    return t;
+  };
+  const M = (map) => new THREE.MeshLambertMaterial({ map, flatShading: true });
+  _bloodMats = {
+    skin: M(tex(0.18, '#b4b9b4', 7)),          // the body: grey, blood here and there
+    stained: M(tex(0.75, '#aab0aa', 19)),       // forearms: more blood than skin
+    red: M(tex(0.6, '#5a0c12', 31)),           // hands, claws, ears: soaked
+    gum: new THREE.MeshLambertMaterial({ color: 0x4a0a0e }),
+    mouth: new THREE.MeshBasicMaterial({ color: 0x140406 }),
+    tooth: new THREE.MeshLambertMaterial({ color: 0xe8d8c4, flatShading: true }),
+  };
+  return _bloodMats;
+}
+
 export function makePaleMonster(size = 1) {
   mats();
-  const skin = realSkin();
-  const bone = new THREE.MeshLambertMaterial({ color: 0xc4bfc6, bumpMap: skin.bumpMap, bumpScale: 1.5 });
-  const shadow = new THREE.MeshLambertMaterial({ color: 0x4a4450 });
+  const B = bloodMats();
+  const skin = B.skin, bone = B.skin;
   const root = new THREE.Group();   // floor position + facing
   root.scale.setScalar(size);
   const body = new THREE.Group();   // lunges/bobs while crawling
@@ -453,169 +489,107 @@ export function makePaleMonster(size = 1) {
   const bodyStatic = new THREE.Group(); // merged after building
   body.add(bodyStatic);
 
-  // Arched spine: torn waist (back, low) -> hump -> shoulders -> neck (forward, low).
+  // A gently arched spine: rounded bottom (back, low) -> chest -> shoulders -> neck.
   const spine = new THREE.CatmullRomCurve3([
-    V(0, 0.34, -0.36), V(0, 0.6, -0.3), V(0, 0.82, -0.1), V(0, 0.8, 0.08), V(0, 0.72, 0.2),
+    V(0, 0.36, -0.3), V(0, 0.56, -0.24), V(0, 0.72, -0.08), V(0, 0.76, 0.08), V(0, 0.72, 0.2),
   ]);
   const frame = (t) => {
     const p = spine.getPoint(t), tan = spine.getTangent(t).normalize();
     const side = V(1, 0, 0);
-    const back = new THREE.Vector3().crossVectors(tan, side).normalize(); // points up/out of the back
+    const back = new THREE.Vector3().crossVectors(tan, side).normalize();
     return { p, tan, back, side };
   };
   const orientTo = (m, dir) => m.quaternion.setFromUnitVectors(UP, dir);
 
-  // Torso: overlapping ellipsoids along the spine. Narrow and bony.
+  // Torso: low-poly ellipsoids, a narrow rounded bottom widening to broad shoulders.
   const torsoR = (t) => {
-    if (t < 0.25) return [0.085, 0.075];            // sunken, starved waist
-    if (t < 0.45) return [0.1 + (t - 0.25) * 0.25, 0.08];
-    if (t < 0.8) return [0.15, 0.1];                // ribcage
-    return [0.13, 0.085];                           // shoulders
+    if (t < 0.12) return [0.09 + t * 0.4, 0.09];      // the rounded stump at the bottom
+    if (t < 0.5) return [0.13 + (t - 0.12) * 0.2, 0.1];
+    if (t < 0.82) return [0.2, 0.115];                // chest
+    return [0.2 - (t - 0.82) * 0.5, 0.1];             // shoulders into the neck
   };
-  const sphere = new THREE.SphereGeometry(1, 14, 10);
-  for (let k = 0; k <= 26; k++) {
-    const t = (k / 26) * 0.88;
-    const { p, tan } = frame(t);
-    const [rx, rz] = torsoR(t);
-    const seg = new THREE.Mesh(sphere, skin);
-    seg.scale.set(rx, 0.085, rz);
-    seg.position.copy(p).addScaledVector(frame(t).back, -0.03);
-    orientTo(seg, tan);
-    bodyStatic.add(seg);
+  const lowSphere = new THREE.IcosahedronGeometry(1, 1);
+  {
+    // One smooth body: rings of 10 sides swept along the spine, closed at both ends.
+    const N = 14, SIDES = 10, pos = [], uv = [], idx = [];
+    for (let k = 0; k <= N; k++) {
+      const t = (k / N) * 0.92, { p, tan, back, side } = frame(t);
+      const end = Math.min(1, Math.sin(Math.min(1, t / 0.12) * Math.PI / 2) + 0.25);   // round the bottom off
+      const [rx, rz] = torsoR(t);
+      for (let a = 0; a <= SIDES; a++) {
+        const th = (a / SIDES) * Math.PI * 2;
+        const q = p.clone().addScaledVector(back, -0.02).addScaledVector(side, Math.cos(th) * rx * end).addScaledVector(back, Math.sin(th) * rz * 1.05 * end);
+        pos.push(q.x, q.y, q.z); uv.push(a / SIDES * 2, t * 3);
+      }
+    }
+    for (let k = 0; k < N; k++) for (let a = 0; a < SIDES; a++) { const r0 = k * (SIDES + 1) + a, r1 = r0 + SIDES + 1; idx.push(r0, r0 + 1, r1, r0 + 1, r1 + 1, r1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    geo.computeVertexNormals();
+    bodyStatic.add(new THREE.Mesh(geo, skin));
+    for (const t of [0.0, 0.92]) { const { p, back } = frame(t); const [rx, rz] = torsoR(t); const cap = new THREE.Mesh(lowSphere, skin); cap.scale.set(rx * (t ? 1 : 0.32), 0.06, rz * (t ? 1 : 0.32)); cap.position.copy(p).addScaledVector(back, -0.02); bodyStatic.add(cap); }
   }
-
-  // Spine poking out: sharp vertebrae all along the arch.
-  for (let k = 0; k <= 16; k++) {
-    const t = 0.04 + (k / 16) * 0.86;
-    const { p, back } = frame(t);
-    const v = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.06 + Math.sin(t * Math.PI) * 0.03, 6), bone);
-    v.position.copy(p).addScaledVector(back, 0.075);
-    orientTo(v, back);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), bone);
-    knob.position.copy(p).addScaledVector(back, 0.06);
-    bodyStatic.add(v, knob);
-  }
-
-  // Ribs: thin arcs wrapping the sides and belly (gap at the spine).
-  const ribGeo = new THREE.TorusGeometry(1, 0.075, 5, 18, Math.PI * 1.6);
-  for (let k = 0; k < 7; k++) {
-    const t = 0.42 + k * 0.05;
-    const { p, tan, back, side } = frame(t);
-    const rib = new THREE.Mesh(ribGeo, bone);
-    rib.position.copy(p).addScaledVector(back, -0.03);
-    rib.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, back, tan));
-    rib.rotateZ(Math.PI / 2 + Math.PI * 0.2); // start just past the spine, wrap round
-    rib.scale.set(0.152, 0.104, 0.12);
-    bodyStatic.add(rib);
-  }
-
-  // Shoulder blades jutting out of the back.
-  for (const x of [-1, 1]) {
-    const { p, back } = frame(0.66);
-    const blade = new THREE.Mesh(sphere, bone);
-    blade.scale.set(0.06, 0.015, 0.08);
-    blade.position.copy(p).addScaledVector(back, 0.06).add(V(x * 0.09, 0, 0));
-    orientTo(blade, back);
-    blade.rotateZ(x * 0.35);
-    bodyStatic.add(blade);
-  }
-  // Collarbones.
-  const sh = [-1, 1].map((x) => frame(0.86).p.clone().add(V(x * 0.16, 0.0, 0.02)));
-  for (const x of [-1, 1]) {
-    const c = limb(bone, 0.012, 0.01, 5);
-    c.span(frame(0.9).p.clone().add(V(0, -0.03, 0.05)), sh[x < 0 ? 0 : 1]);
-    bodyStatic.add(c);
-  }
-
-  // Torn-off waist: ragged skin strips and sinew hanging down.
-  const waist = frame(0.02);
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * Math.PI * 2;
-    const strip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.14 + Math.random() * 0.14, 4), k % 3 ? skin : shadow);
-    strip.position.copy(waist.p).add(V(Math.cos(a) * 0.08, -0.06, Math.sin(a) * 0.07));
-    strip.rotation.x = Math.PI + (Math.random() - 0.5) * 0.4;
-    bodyStatic.add(strip);
-  }
-
+  // Round shoulders.
+  const sh = [-1, 1].map((x) => frame(0.84).p.clone().add(V(x * 0.21, -0.01, 0.0)));
+  for (const p of sh) { const m = new THREE.Mesh(lowSphere, skin); m.scale.setScalar(0.085); m.position.copy(p); bodyStatic.add(m); }
   mergeStatic(bodyStatic);
 
-  // Neck: thin, with tendons.
+  // Neck: short and thick.
   const neckBase = frame(0.95).p.clone();
   const head = new THREE.Group();
-  head.position.set(0, 0.66, 0.4);
+  head.position.set(0, 0.74, 0.36);
   body.add(head);
-  const neck = limb(skin, 0.035, 0.028);
-  const tendons = [-1, 1].map(() => limb(bone, 0.009, 0.007, 4));
+  const neck = limb(skin, 0.06, 0.055, 6);
+  const tendons = [-1, 1].map(() => limb(skin, 0.02, 0.018, 4));
   body.add(neck, ...tendons);
 
-  // Head: long narrow skull, cheekbones, sunken cheeks, nose slits.
-  const skull = new THREE.Mesh(sphere, skin);
-  skull.scale.set(0.095, 0.115, 0.125);
-  skull.position.set(0, 0.03, -0.02);
-  const cheekL = new THREE.Mesh(sphere, bone), cheekR = new THREE.Mesh(sphere, bone);
-  for (const [c, x] of [[cheekL, -0.06], [cheekR, 0.06]]) { c.scale.set(0.025, 0.02, 0.03); c.position.set(x, -0.02, 0.08); }
-  const brow = new THREE.Mesh(sphere, bone);
-  brow.scale.set(0.085, 0.022, 0.035);
-  brow.position.set(0, 0.055, 0.085);
-  head.add(skull, cheekL, cheekR, brow);
-  for (const x of [-0.04, 0.04]) {
-    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), _darkMat);
-    socket.scale.set(1, 0.9, 0.5);
-    socket.position.set(x, 0.022, 0.1);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), _eyeMat);
-    eye.position.set(x, 0.02, 0.113);
-    const sunk = new THREE.Mesh(sphere, shadow); // hollow cheek
-    sunk.scale.set(0.02, 0.03, 0.01);
-    sunk.position.set(x * 1.3, -0.06, 0.085);
-    head.add(socket, eye, sunk);
-  }
-  for (const x of [-0.008, 0.008]) {
-    const slit = new THREE.Mesh(sphere, _darkMat);
-    slit.scale.set(0.005, 0.016, 0.006);
-    slit.position.set(x, -0.015, 0.122);
-    head.add(slit);
+  // Head: a big smooth bald skull, no eyes.
+  const skull = new THREE.Mesh(lowSphere, skin);
+  skull.scale.set(0.13, 0.15, 0.14);
+  skull.position.set(0, 0.04, 0);
+  head.add(skull);
+  // Tall red pointed ears, sticking up and out like horns.
+  for (const x of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.26, 4), B.red);
+    ear.position.set(x * 0.13, 0.13, -0.02);
+    ear.rotation.set(-0.15, 0, -x * 0.55);
+    ear.scale.set(1, 1, 0.45);
+    head.add(ear);
   }
 
-  // Mouth: a long dark gape that hangs far down past the chin.
+  // The mouth IS the face: one huge grin from ear to ear and from the brow to
+  // the chin, packed with two rows of long sharp teeth.
   const jaw = new THREE.Group();
-  jaw.position.set(0, -0.05, 0.08);
+  jaw.position.set(0, 0.0, 0.07);
   head.add(jaw);
-  const gums = new THREE.Mesh(sphere, new THREE.MeshLambertMaterial({ color: 0x2a1a1e }));
-  gums.scale.set(0.036, 0.142, 0.03);
-  gums.position.set(0, -0.12, 0.018);
-  const mouth = new THREE.Mesh(sphere, _darkMat);
-  mouth.scale.set(0.027, 0.13, 0.03);
-  mouth.position.set(0, -0.12, 0.024);
+  const gums = new THREE.Mesh(lowSphere, B.gum); gums.scale.set(0.13, 0.115, 0.07); gums.position.set(0, 0.02, 0.0);
+  const mouth = new THREE.Mesh(lowSphere, B.mouth); mouth.scale.set(0.118, 0.1, 0.07); mouth.position.set(0, 0.02, 0.012);
+  const chin = new THREE.Mesh(lowSphere, B.stained); chin.scale.set(0.12, 0.05, 0.08); chin.position.set(0, -0.1, -0.03);
+  jaw.add(gums, mouth, chin);
   const lip = gums;
-  const chin = new THREE.Mesh(sphere, bone);
-  chin.scale.set(0.04, 0.02, 0.03);
-  chin.position.set(0, -0.275, 0.0);
-  const jawL = limb(bone, 0.01, 0.009, 5), jawR = limb(bone, 0.01, 0.009, 5);
-  jawL.span(V(-0.07, 0.02, -0.04), V(-0.03, -0.27, 0.0));
-  jawR.span(V(0.07, 0.02, -0.04), V(0.03, -0.27, 0.0));
-  jaw.add(mouth, lip, chin, jawL, jawR);
-  for (let k = 0; k < 14; k++) {
-    const top = k < 7;
-    const i = k % 7;
-    const x = (i - 3) * 0.011;
-    const len = 0.025 + (i === 1 || i === 5 ? 0.02 : 0) + Math.random() * 0.01;
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.0045, len, 4), _toothMat);
-    const edge = Math.sqrt(Math.max(0, 1 - (x / 0.04) ** 2));
-    tooth.position.set(x * 0.85, top ? -0.12 + 0.135 * edge - len / 2 + 0.01 : -0.12 - 0.135 * edge + len / 2 - 0.01, 0.04);
-    if (top) tooth.rotation.x = Math.PI;
-    jaw.add(tooth);
+  for (const top of [true, false]) {
+    for (let i = 0; i < 13; i++) {
+      const u = (i - 6) / 6, x = u * 0.105, len = 0.045 + (1 - Math.abs(u)) * 0.03;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.011, len, 4), B.tooth);
+      const edge = Math.sqrt(Math.max(0, 1 - u * u * 0.85));   // the teeth follow the oval of the mouth
+      tooth.position.set(x, 0.02 + (top ? 0.095 * edge - len / 2 : -0.095 * edge + len / 2), 0.075 - Math.abs(u) * 0.04);
+      if (top) tooth.rotation.x = Math.PI;
+      jaw.add(tooth);
+    }
   }
+  // Blood dripping from the mouth.
+  for (const x of [-0.1, 0.09, -0.03]) { const d = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.07, 4), B.red); d.position.set(x, -0.085, 0.05); d.rotation.x = Math.PI; jaw.add(d); }
 
   mergeStatic(head);
   mergeStatic(jaw);
 
   // Arms: long, sinewy, knobby elbows, big clawed hands.
   const arms = [-1, 1].map((side) => {
-    const upper = limb(skin, 0.038, 0.026);
-    const fore = limb(skin, 0.026, 0.02);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.033, 8, 6), bone);
-    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), bone);
-    const hand = makeClawHand(1.6);
+    const upper = limb(skin, 0.055, 0.04, 6);
+    const fore = limb(B.stained, 0.042, 0.034, 6);
+    const elbow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.045, 0), B.stained);
+    const wrist = new THREE.Mesh(new THREE.IcosahedronGeometry(0.038, 0), B.red);
+    const hand = makeClawHand(2.0, B.red);
+    hand.traverse((o) => { if (o.isMesh) o.material = B.red; });   // red claws too
     mergeStatic(hand);
     root.add(upper, fore, elbow, wrist, hand);
     return { side, upper, fore, elbow, wrist, hand };
@@ -625,10 +599,10 @@ export function makePaleMonster(size = 1) {
   const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0);
   return {
     root,
-    slots: { head, hc: V(0, 0.03, -0.02), hr: 0.115, body, neck: V(0, 0.62, 0.28), sw: 0.2 },
+    slots: { head, hc: V(0, 0.04, 0), hr: 0.15, body, neck: V(0, 0.7, 0.26), sw: 0.24 },
     radius: 0.6 * size,
     size,
-    head: V(0, 0.66, 0.4),
+    head: V(0, 0.74, 0.36),
     update(dt, pos, heading, speed) {
       t += dt * (1.2 + speed * 2.2);
       root.position.copy(pos);
@@ -639,7 +613,7 @@ export function makePaleMonster(size = 1) {
       body.scale.y = 1 + Math.sin(t * 0.9) * 0.015;                           // ragged breathing
       head.rotation.z = Math.sin(t * 0.7) * 0.18 + (Math.random() < 0.02 ? 0.25 : 0); // twitch
       head.rotation.x = -0.15 + Math.sin(t * 0.5) * 0.08;
-      jaw.scale.y = 1 + 0.2 * Math.max(0, Math.sin(t * 1.1));                 // gape
+      jaw.scale.y = 1 + 0.12 * Math.max(0, Math.sin(t * 1.1));                // gape
       const nb = neckBase.clone().add(body.position);
       const hb = head.position.clone().add(body.position).add(V(0, -0.02, -0.08));
       neck.span(nb, hb);
