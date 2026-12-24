@@ -4,7 +4,7 @@
 // where each door leads to a mode's lobby. Built at x = -200 m in the scene.
 //
 // Layout (local metres, origin = HUB_ORIGIN, -Z is "back"):
-//   hall        x -16..16, z -14..14, 9 m tall
+//   hall        x -30..30, z -14..34, 12 m tall (build 126: see hall.js)
 //   tunnel      x -2..2,   z -30..-14, 4 m tall
 //   modes room  x -9..9,   z -46..-30, 11 m tall, doors on the back wall,
 //               giant blast door (Extreme Survival) in the middle of the back wall
@@ -15,15 +15,17 @@ import { buildTerminal } from './terminal.js';
 import { cutWall, addView } from './hangout.js';
 import { placeProps } from './map.js';
 import { buildFloorHole } from './floorhole.js';
+import { HALL, moveX, moveZ } from './hall.js';
+export { HALL };
 
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
-export const MONSTER_ROOM = { at: new THREE.Vector3(16.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
+export const MONSTER_ROOM = { at: new THREE.Vector3(HALL.x1 + 0.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
 export const PLAY_DOOR_Z = -9;     // doorway in the right wall (the play warehouse)
 export const SHOP_DOOR_X = -5.5;   // doorway in the front wall of the hall
 export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 66, devroom.js): a 1.6 m gap the door panel fills
-export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, 14.4), rotY: 0 };
-const HW = 16, HD = 14, HH = 9;          // hall half-width, half-depth, height
+export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, HALL.z1 + 0.4), rotY: 0 };
+const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-width, back wall (z = -HD), front wall (z = HZ1), height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
 const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
@@ -176,117 +178,128 @@ export function buildHub(scene, portalDefs) {
   }
 
   // ---- Hall shell -----------------------------------------------------------
+  // Build 126: way bigger (hall.js). Things from the old, smaller hall that were
+  // against a side or the front wall moved out with it: mbox/mx/mz below.
+  const mbox = (x0, y0, z0, x1, y1, z1, mat, isSolid = true) => { const dx = moveX((x0 + x1) / 2) - (x0 + x1) / 2, dz = moveZ((z0 + z1) / 2) - (z0 + z1) / 2; box(x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz, mat, isSolid); };
+  const mx = moveX, mz = moveZ;
   // Build 116: a huge jagged hole in the hall floor (where it goes: not decided yet).
-  const hole = buildFloorHole(group, colliders, O, { x0: -HW, x1: HW, z0: -HD, z1: HD, mat: new THREE.MeshLambertMaterial({ map: concrete([12 / (2 * HW), 10 / (2 * HD)]) }) },
+  const hole = buildFloorHole(group, colliders, O, { x0: -HW, x1: HW, z0: -HD, z1: HZ1, mat: new THREE.MeshLambertMaterial({ map: concrete([12 / 32, 10 / 28]) }) },
     { x: 3.9, z: 0.4, rx: 3.3, rz: 2.7 });   // clear of the pillar at x 8
-  box(-HW, HH, -HD, HW, HH + 0.3, HD, darkSteel);
-  // Front wall, with a doorway to the ITEM SHOP (see shop.js).
-  box(-HW - T, 0, HD, SHOP_DOOR_X - 1.8, HH, HD + T, wallMat);
-  box(SHOP_DOOR_X + 1.8, 0, HD, DEV_DOOR_X - 0.8, HH, HD + T, wallMat);
-  box(DEV_DOOR_X + 0.8, 0, HD, HW + T, HH, HD + T, wallMat);
-  box(DEV_DOOR_X - 0.8, 2.5, HD, DEV_DOOR_X + 0.8, HH, HD + T, wallMat);
-  box(SHOP_DOOR_X - 1.8, 3.0, HD, SHOP_DOOR_X + 1.8, HH, HD + T, wallMat);
+  box(-HW, HH, -HD, HW, HH + 0.3, HZ1, darkSteel);
+  // Front wall, with a doorway to the ITEM SHOP (see shop.js) and the secret door.
+  box(-HW - T, 0, HZ1, SHOP_DOOR_X - 1.8, HH, HZ1 + T, wallMat);
+  box(SHOP_DOOR_X + 1.8, 0, HZ1, DEV_DOOR_X - 0.8, HH, HZ1 + T, wallMat);
+  box(DEV_DOOR_X + 0.8, 0, HZ1, HW + T, HH, HZ1 + T, wallMat);
+  box(DEV_DOOR_X - 0.8, 2.5, HZ1, DEV_DOOR_X + 0.8, HH, HZ1 + T, wallMat);
+  box(SHOP_DOOR_X - 1.8, 3.0, HZ1, SHOP_DOOR_X + 1.8, HH, HZ1 + T, wallMat);
   // Left wall, with the doorway to the SCHOOL HALLWAY (build 93).
   const SH = SCHOOL_HALL, shZ0 = SH.z - SH.half, shZ1 = SH.z + SH.half;
   box(-HW - T, 0, -HD, -HW, HH, shZ0, wallMat);
-  box(-HW - T, 0, shZ1, -HW, HH, HD, wallMat);
+  box(-HW - T, 0, shZ1, -HW, HH, HZ1, wallMat);
   box(-HW - T, SH.h, shZ0, -HW, HH, shZ1, wallMat);
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
   // (with a doorway to the PLAY WAREHOUSE under the catwalk, see playground.js)
   box(HW, 0, -HD, HW + T, HH, PLAY_DOOR_Z - 1.6, wallMat);
   box(HW, 0, PLAY_DOOR_Z + 1.6, HW + T, HH, MONSTER_DOOR_Z - 1.8, wallMat);
   box(HW, 3.0, PLAY_DOOR_Z - 1.6, HW + T, HH, PLAY_DOOR_Z + 1.6, wallMat);
-  box(HW, 0, MONSTER_DOOR_Z + 1.8, HW + T, HH, HD, wallMat);
+  box(HW, 0, MONSTER_DOOR_Z + 1.8, HW + T, HH, HZ1, wallMat);
   box(HW, 3.3, MONSTER_DOOR_Z - 1.8, HW + T, HH, MONSTER_DOOR_Z + 1.8, wallMat);
   // Back wall, left and right of the tunnel, with tall factory windows up high (build 102).
-  for (const [a0, a1, cs] of [[-HW - T, -TW, [-12, -7]], [TW, HW + T, [7, 12]]]) {
+  for (const [a0, a1, cs] of [[-HW - T, -TW, [-26, -19, -12, -6]], [TW, HW + T, [6, 12, 19, 26]]]) {
     cutWall(group, (x0, y0, z0, x1, y1, z1) => box(x0, y0, z0, x1, y1, z1, wallMat), solid,
-      { axis: 'x', a0, a1, t0: -HD - T, t1: -HD, h: HH, holes: cs.map((c) => ({ c, w: 3.2, y0: 4.4, y1: 7.6 })) });
+      { axis: 'x', a0, a1, t0: -HD - T, t1: -HD, h: HH, holes: cs.map((c) => ({ c, w: 3.2, y0: 5.4, y1: 9.8 })) });
   }
-  addView(group, { x: 0, z: -75, ry: 0, len: 180, y: -3, h: 45 });
+  addView(group, { x: 0, z: -75, ry: 0, len: 220, y: -3, h: 50 });
   box(-TW, TH, -HD - T, TW, HH, -HD, wallMat);                  // above tunnel
 
-  // Columns, roof trusses, purlins.
-  for (const x of [-8, 8]) for (const z of [-8, 0, 8]) box(x - 0.25, 0, z - 0.25, x + 0.25, HH, z + 0.25, steel);
-  for (const z of [-8, 0, 8]) box(-HW, HH - 0.7, z - 0.15, HW, HH - 0.3, z + 0.15, steel, false);
-  for (const x of [-8, 0, 8]) box(x - 0.1, HH - 0.5, -HD, x + 0.1, HH - 0.3, HD, steel, false);
+  // Columns, roof trusses, purlins. (The old hall's six columns are still where they were.)
+  const COLS_X = [-20, -8, 8, 20], COLS_Z = [-8, 0, 8, 19, 28];
+  for (const x of COLS_X) for (const z of COLS_Z) box(x - 0.3, 0, z - 0.3, x + 0.3, HH, z + 0.3, steel);
+  for (const z of COLS_Z) box(-HW, HH - 0.8, z - 0.15, HW, HH - 0.3, z + 0.15, steel, false);
+  for (const x of [-20, -8, 0, 8, 20]) box(x - 0.1, HH - 0.6, -HD, x + 0.1, HH - 0.3, HZ1, steel, false);
 
-  // Big hydraulic press: the bed (climbable), four columns, the crosshead
+  // Big hydraulic press (against the left wall): the bed (climbable), four columns, the crosshead
   // and the cylinder to the roof. The moving ram is in hazards.js.
-  box(-15.5, 0, 3, -11, 1.4, 9, steel);
-  for (const x of [-15.45, -11.55]) for (const z of [3.05, 8.55]) box(x, 1.4, z, x + 0.4, 6.2, z + 0.4, darkSteel);
-  box(-15.5, 6.2, 3, -11.1, 6.9, 9, steel);                       // crosshead
-  cyl(0.75, 1.8, -13.5, 7.8, 6, rust, 16);                         // hydraulic cylinder to the roof
-  box(-11.2, 1.4, 4.5, -10.7, 2.2, 7.5, yellow);                 // control step (the red button is on it)
+  mbox(-15.5, 0, 3, -11, 1.4, 9, steel);
+  for (const x of [-15.45, -11.55]) for (const z of [3.05, 8.55]) mbox(x, 1.4, z, x + 0.4, 6.2, z + 0.4, darkSteel);
+  mbox(-15.5, 6.2, 3, -11.1, 6.9, 9, steel);                       // crosshead
+  cyl(0.75, HH - 6.9, mx(-13.5), (6.9 + HH) / 2, 6, rust, 16);      // hydraulic cylinder to the roof
+  mbox(-11.2, 1.4, 4.5, -10.7, 2.2, 7.5, yellow);                 // control step (the red button is on it)
 
-  // A long conveyor belt with rollers (the one by the computer was removed
-  // so you can see the item shop).
-  for (const [z0, x0, x1] of [[-4.5, -6, 3]]) {
+  // Long conveyor belts with rollers.
+  for (const [z0, x0, x1] of [[-4.5, -6, 3], [14, -22, -10], [24, 10, 24]]) {
     box(x0, 0, z0, x1, 0.95, z0 + 1.3, yellow);
     place(new THREE.BoxGeometry(x1 - x0, 0.04, 1.2), rubber, (x0 + x1) / 2, 0.97, z0 + 0.65);
     for (let x = x0 + 0.3; x < x1; x += 0.6) cyl(0.05, 1.3, x, 0.92, z0 + 0.65, steel, 6, Math.PI / 2);
     for (let x = x0 + 1; x < x1; x += 3) box(x, 0.99, z0 + 0.3, x + 0.6, 1.5, z0 + 1, wood); // boxes left on the belt
   }
 
-  // Crate stacks (climb them!).
+  // Crate stacks (climb them!). The first two are the old hall's; the rest fill the new space.
   const crates = [
     [10, 9, 0], [11.3, 9, 0], [10, 10.3, 0], [10.6, 9.6, 1.2], [11.4, 10.6, 0], [10.6, 9.6, 2.4],
     [-5, -11, 0], [-3.8, -11, 0], [-4.4, -11, 1.2], [-12, -12, 0], [-12, -10.8, 0], [-10.8, -12, 0],
+    // build 126: a big crate mountain front-left, a stack by the back right, and a few strays
+    [-16, 26, 0], [-14.8, 26, 0], [-16, 27.2, 0], [-14.8, 27.2, 0], [-13.6, 26.6, 0], [-15.4, 26.6, 1.2], [-14.2, 26.6, 1.2], [-15.4, 27.4, 1.2], [-14.8, 26.9, 2.4], [-14.8, 26.9, 3.6],
+    [16, -11, 0], [17.2, -11, 0], [16.6, -11.6, 1.2], [14, 30, 0], [15.2, 30.4, 0], [14.6, 30.2, 1.2], [-2, 22, 0], [5, 17, 0],
   ];
-  for (const [x, z, y] of crates) box(x - 0.6, y, z - 0.6, x + 0.6, y + 1.2, z + 0.6, wood);
+  for (const [x, z, y] of crates) { const X = Math.abs(x) > 13 || z > 13 ? x : mx(x), Z = Math.abs(x) > 13 || z > 13 ? z : mz(z); box(X - 0.6, y, Z - 0.6, X + 0.6, y + 1.2, Z + 0.6, wood); }
 
   // Catwalk along the right wall, reached by a staircase of crates.
-  const CW_Y = 3.6;
-  box(12.5, CW_Y - 0.15, -12, HW, CW_Y, 4, steel);
-  for (let z = -12; z <= 4; z += 2) box(12.45, 0, z - 0.08, 12.6, CW_Y - 0.15, z + 0.08, steel); // legs
-  box(12.4, CW_Y, -12, 12.5, CW_Y + 1, 4, yellow);                 // railing
-  box(12.4, CW_Y + 1, -12, 12.5, CW_Y + 1.06, 4, yellow, false);
-  [[13.5, 5, 0.9], [13.5, 6.2, 1.8], [14.7, 6.2, 2.7]].forEach(([x, z, y]) => box(x - 0.6, 0, z - 0.6, x + 0.6, y, z + 0.6, wood));
-  box(14.1, 0, 4.4, HW, CW_Y - 0.15, 5.6, wood);                   // top step under the catwalk end
+  const CW_Y = 3.6, CX = mx(12.5);
+  box(CX, CW_Y - 0.15, -12, HW, CW_Y, 4, steel);
+  for (let z = -12; z <= 4; z += 2) box(CX - 0.05, 0, z - 0.08, CX + 0.1, CW_Y - 0.15, z + 0.08, steel); // legs
+  box(CX - 0.1, CW_Y, -12, CX, CW_Y + 1, 4, yellow);                 // railing
+  box(CX - 0.1, CW_Y + 1, -12, CX, CW_Y + 1.06, 4, yellow, false);
+  [[13.5, 5, 0.9], [13.5, 6.2, 1.8], [14.7, 6.2, 2.7]].forEach(([x, z, y]) => mbox(x - 0.6, 0, z - 0.6, x + 0.6, y, z + 0.6, wood));
+  box(mx(14.1), 0, 4.4, HW, CW_Y - 0.15, 5.6, wood);                   // top step under the catwalk end
 
-  // Furnace with a glowing mouth and a chimney.
+  // Furnace with a glowing mouth and a chimney (against the left wall).
   const brickMat = new THREE.MeshLambertMaterial({ map: brick() });
   // Brick firebox with a big open mouth you can walk into (hazards.js burns you).
-  box(-HW, 0, -8.5, -12.5, 4, -7.2, brickMat);
-  box(-HW, 0, -4.8, -12.5, 4, -3.5, brickMat);
-  box(-HW, 2.3, -7.2, -12.5, 4, -4.8, brickMat);
-  box(-HW, 0, -7.2, -15.2, 2.3, -4.8, brickMat);
-  box(-15, 4, -7, -13.5, HH, -5, brickMat);
+  mbox(-16, 0, -8.5, -12.5, 4, -7.2, brickMat);
+  mbox(-16, 0, -4.8, -12.5, 4, -3.5, brickMat);
+  mbox(-16, 2.3, -7.2, -12.5, 4, -4.8, brickMat);
+  mbox(-16, 0, -7.2, -15.2, 2.3, -4.8, brickMat);
+  mbox(-15, 4, -7, -13.5, HH, -5, brickMat);
   const fire = new THREE.MeshBasicMaterial({ color: 0xff6a10 });
   const mouth = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.3), fire);   // the fire at the back of the firebox
-  mouth.position.set(-15.19, 1.15, -6); mouth.rotation.y = Math.PI / 2;
+  mouth.position.set(mx(-15.19), 1.15, -6); mouth.rotation.y = Math.PI / 2;
   group.add(mouth);
   const fireLight = new THREE.PointLight(0xff6a20, 1.5, 9);
-  fireLight.position.set(-11.5, 1.2, -6);
+  fireLight.position.set(mx(-11.5), 1.2, -6);
   group.add(fireLight);
 
   // Barrels.
-  for (const [x, z, c] of [[-10, 11, green], [-9.2, 11.6, red], [-10.4, 12.3, green], [6, -11, red], [6.8, -11.4, green], [6.2, -12.3, rust]]) {
+  for (const [x0, z0, c] of [[-10, 11, green], [-9.2, 11.6, red], [-10.4, 12.3, green], [6, -11, red], [6.8, -11.4, green], [6.2, -12.3, rust],
+    [24, 14, red], [24.8, 14.6, green], [24.2, 15.5, rust], [-25, 20, green], [-24.2, 20.4, red], [-6, 30, rust], [-5.2, 30.6, green]]) {
+    const x = x0, z = z0;
     cyl(0.38, 1.1, x, 0.55, z, c, 12);
     solid(x - 0.38, 0, z - 0.38, x + 0.38, 1.1, z + 0.38);
   }
 
-  // Forklift.
-  box(1.5, 0, -10, 3.3, 1.3, -8.4, yellow);
-  box(1.6, 1.3, -9.9, 3.2, 2.4, -9.0, darkSteel, false);
-  box(1.4, 0, -10.9, 1.6, 2.8, -10.0, darkSteel);
-  box(1.5, 0.1, -11.8, 3.3, 0.16, -10.9, steel);
-  for (const [x, z] of [[1.5, -8.7], [3.3, -8.7], [1.5, -9.8], [3.3, -9.8]]) cyl(0.3, 0.25, x, 0.3, z, rubber, 10, 0, Math.PI / 2);
+  // Forklifts (the old one, and one parked in the new front half).
+  for (const [fx, fz] of [[0, 0], [16, 34]]) {
+    box(fx + 1.5, 0, fz - 10, fx + 3.3, 1.3, fz - 8.4, yellow);
+    box(fx + 1.6, 1.3, fz - 9.9, fx + 3.2, 2.4, fz - 9.0, darkSteel, false);
+    box(fx + 1.4, 0, fz - 10.9, fx + 1.6, 2.8, fz - 10.0, darkSteel);
+    box(fx + 1.5, 0.1, fz - 11.8, fx + 3.3, 0.16, fz - 10.9, steel);
+    for (const [x, z] of [[1.5, -8.7], [3.3, -8.7], [1.5, -9.8], [3.3, -9.8]]) cyl(0.3, 0.25, fx + x, 0.3, fz + z, rubber, 10, 0, Math.PI / 2);
+  }
 
   // Pipes along the walls.
   const pipe = L(0x5a4a3a);
-  for (const [y, z] of [[6.5, -HD + 0.3], [7.0, -HD + 0.3], [5.2, HD - 0.3]]) cyl(0.15, 2 * HW, 0, y, z, pipe, 10, 0, Math.PI / 2);
-  for (const [y, x] of [[6.0, -HW + 0.3], [6.0, HW - 0.3]]) cyl(0.15, 2 * HD, x, y, 0, pipe, 10, Math.PI / 2);
+  for (const [y, z] of [[6.5, -HD + 0.3], [7.0, -HD + 0.3], [5.2, HZ1 - 0.3], [9.0, HZ1 - 0.3]]) cyl(0.15, 2 * HW, 0, y, z, pipe, 10, 0, Math.PI / 2);
+  for (const [y, x] of [[6.0, -HW + 0.3], [6.0, HW - 0.3], [8.8, -HW + 0.3], [8.8, HW - 0.3]]) cyl(0.15, HZ1 + HD, x, y, (HZ1 - HD) / 2, pipe, 10, Math.PI / 2);
 
   // Chains with hooks hanging from the trusses.
-  for (const [x, z, len] of [[-4, -8, 4], [4, 0, 5], [-2, 8, 3.5], [10, -8, 4.5], [-10, 0, 3]]) {
-    cyl(0.03, len, x, HH - 0.7 - len / 2, z, darkSteel, 5);
-    place(new THREE.TorusGeometry(0.15, 0.04, 6, 12, Math.PI * 1.4), darkSteel, x, HH - 0.85 - len, z);
+  for (const [x, z, len] of [[-4, -8, 6], [4, 0, 7], [-2, 8, 5.5], [10, -8, 6.5], [-10, 0, 5], [-20, 14, 6], [20, 22, 7.5], [0, 19, 6], [-12, 28, 5], [12, 28, 6.5]]) {
+    cyl(0.03, len, x, HH - 0.8 - len / 2, z, darkSteel, 5);
+    place(new THREE.TorusGeometry(0.15, 0.04, 6, 12, Math.PI * 1.4), darkSteel, x, HH - 0.95 - len, z);
   }
 
   // Oil puddles.
   const puddle = new THREE.MeshBasicMaterial({ color: 0x0c0c0a, transparent: true, opacity: 0.65, depthWrite: false });
-  for (const [x, z, r] of [[-3, 3, 1.4], [6, 4, 0.9], [-7, -6, 1.1], [0, -12, 0.8]]) {
+  for (const [x, z, r] of [[-3, 3, 1.4], [6, 4, 0.9], [-7, -6, 1.1], [0, -12, 0.8], [-18, 10, 1.6], [14, 20, 1.2], [-8, 26, 1.0], [22, -4, 1.3], [3, 29, 0.9]]) {
     const p = new THREE.Mesh(new THREE.CircleGeometry(r, 16), puddle);
     p.rotation.x = -Math.PI / 2; p.position.set(x, 0.01, z); p.scale.y = 0.7;
     group.add(p);
@@ -294,7 +307,7 @@ export function buildHub(scene, portalDefs) {
 
   // Hanging lamps (glowing, no real light = cheap).
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd890 });
-  for (const x of [-11, 0, 11]) for (const z of [-9, 0, 9]) {
+  for (const x of [-24, -12, 0, 12, 24]) for (const z of [-9, 1, 13, 24, 31]) {
     place(new THREE.ConeGeometry(0.45, 0.35, 12, 1, true), steel, x, HH - 2.4, z);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lampMat);
     bulb.position.set(x, HH - 2.55, z);
@@ -303,29 +316,35 @@ export function buildHub(scene, portalDefs) {
   }
   // Dusty light shafts from broken skylights.
   const shaft = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  for (const [x, z] of [[-4, 2], [6, -3], [-1, -9]]) {
+  for (const [x, z] of [[-4, 2], [6, -3], [-1, -9], [-18, 18], [17, 12], [4, 26], [-22, -6]]) {
     const s = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, HH, 10, 1, true), shaft);
     s.position.set(x, HH / 2, z); s.rotation.z = 0.15;
     group.add(s);
   }
 
   // Signs.
-  plane(7, 1.75, signTex('H U S H', { bg: 'rgba(0,0,0,0)', fg: '#c03020', border: null, w: 1024, h: 256 }), 0, 6.5, HD - 0.05, Math.PI, { transparent: true });
+  plane(10, 2.5, signTex('H U S H', { bg: 'rgba(0,0,0,0)', fg: '#c03020', border: null, w: 1024, h: 256 }), 0, 8.5, HZ1 - 0.05, Math.PI, { transparent: true });
   plane(4.5, 1.2, signTex('GAME MODES  >>>', { fg: '#ffd040' }), 0, TH + 0.9, -HD + 0.02);
   plane(2.6, 0.38, signTex('PLAY WAREHOUSE', { bg: '#102a40', fg: '#ffe070', border: '#ffe070' }), HW - 0.02, 3.2, PLAY_DOOR_Z, -Math.PI / 2);
   plane(2.2, 0.9, signTex('DANGER\nHIGH VOLTAGE', { bg: '#d8b018', fg: '#111', border: '#111' }), HW - 0.02, 2.2, -2, -Math.PI / 2);
-  plane(2.2, 0.9, signTex('SHIFT 3\nNEVER ENDED', { bg: '#2a2a2a', fg: '#c0b090' }), -HW + 0.02, 3, 6, Math.PI / 2);
-  plane(2.6, 0.8, signTex('COMPUTER: FRIENDS · NAME · COLOR', { fg: '#60ff80', border: '#204020' }), 3, 2.4, HD - 0.03, Math.PI);
+  plane(2.2, 0.9, signTex('SHIFT 3\nNEVER ENDED', { bg: '#2a2a2a', fg: '#c0b090' }), -HW + 0.02, 3, 16, Math.PI / 2);
+  plane(2.6, 0.8, signTex('COMPUTER: FRIENDS · NAME · COLOR', { fg: '#60ff80', border: '#204020' }), 3, 2.4, HZ1 - 0.03, Math.PI);
+  plane(3.0, 0.7, signTex('ITEM SHOP \u25bc', { fg: '#ffd040' }), SHOP_DOOR_X, 3.6, HZ1 - 0.04, Math.PI);
+  plane(3.4, 0.7, signTex('MONSTER SELECT \u25b6', { bg: '#2a0a0a', fg: '#ff5040', border: '#ff5040' }), HW - 0.03, 3.9, MONSTER_DOOR_Z, -Math.PI / 2);
 
-  // Computer near the spawn, against the front wall.
-  const terminal = buildTerminal(group, new THREE.Vector3(3, 0, HD), Math.PI);
+  // Computer near the front wall.
+  const terminal = buildTerminal(group, new THREE.Vector3(3, 0, HZ1), Math.PI);
   colliders.push(terminal.deskCollider());
 
   // A break-room corner, an arcade row and plants (build 102).
   placeProps(group, colliders, O, [
-    { ch: 'o', x: -15.2, z: 0.6, dir: [-1, 0] },
+    { ch: 'o', x: mx(-15.2), z: 0.6, dir: [-1, 0] },
     { ch: 'a', x: 8.6, z: -13.6, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 9.4, z: -13.6, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 10.2, z: -13.6, dir: [0, -1], cs: 0.8 },
-    { ch: 'p', x: -15.4, z: -1.1, cs: 1 }, { ch: 'p', x: -15.4, z: 2.3, cs: 1 }, { ch: 'p', x: 3, z: -13.4, cs: 1 }, { ch: 'p', x: -3, z: -13.4, cs: 1 },
+    { ch: 'p', x: mx(-15.4), z: -1.1, cs: 1 }, { ch: 'p', x: mx(-15.4), z: 2.3, cs: 1 }, { ch: 'p', x: 3, z: -13.4, cs: 1 }, { ch: 'p', x: -3, z: -13.4, cs: 1 },
+    // build 126: more round the bigger hall
+    { ch: 'o', x: -HW + 0.8, z: 26, dir: [-1, 0] }, { ch: 'p', x: -HW + 0.6, z: 24.4, cs: 1 }, { ch: 'p', x: -HW + 0.6, z: 27.6, cs: 1 },
+    { ch: 'a', x: 20.6, z: -13.6, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 21.4, z: -13.6, dir: [0, -1], cs: 0.8 },
+    { ch: 'p', x: -9, z: HZ1 - 0.6, cs: 1 }, { ch: 'p', x: 12, z: HZ1 - 0.6, cs: 1 }, { ch: 'p', x: HW - 0.6, z: 30, cs: 1 },
   ]);
 
   // ---- Tunnel ------------------------------------------------------------------

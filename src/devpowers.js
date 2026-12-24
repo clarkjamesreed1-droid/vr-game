@@ -13,6 +13,7 @@
 //  - CONE (build 63): put the gold CREATOR cone on your head / take it off.
 //    Remembered on the headset. Everyone sees it (accessories.js).
 import * as THREE from '../lib/three/three.module.js';
+import { HALL, GROW } from './hall.js';
 
 export const FLY_SPEED = 7;
 export const MONSTER_SPEED = 3.2;
@@ -21,13 +22,13 @@ export const CATCH_DIST = 1.0;
 // Hub-local walkable areas for the monster: the hall, the warehouse, and the
 // doorway between them.
 const AREAS = [
-  { x0: -15.4, x1: 15.6, z0: -13.4, z1: 13.4 },
-  { x0: 15.4, x1: 17.2, z0: -10.2, z1: -7.8 },
-  { x0: 16.9, x1: 49.4, z0: -35.4, z1: -3.1 },
+  { x0: HALL.x0 + 0.6, x1: HALL.x1 - 0.4, z0: HALL.z0 + 0.6, z1: HALL.z1 - 0.6 },
+  { x0: HALL.x1 - 0.6, x1: HALL.x1 + 1.2, z0: -10.2, z1: -7.8 },
+  { x0: 16.9 + GROW.x, x1: 49.4 + GROW.x, z0: -35.4, z1: -3.1 },
 ];
-const DOOR = new THREE.Vector3(16.3, 0, -9);
+const DOOR = new THREE.Vector3(HALL.x1 + 0.3, 0, -9);
 export const inAreas = (x, z) => AREAS.some((a) => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1);
-const areaOf = (x, z) => (x > 16.2 ? 'wh' : 'hall');
+const areaOf = (x, z) => (x > HALL.x1 + 0.2 ? 'wh' : 'hall');
 
 // Direction to fly in: the hands whose grip is held, pointing from the head.
 export function flyWant(headLocal, handLocals, grips, out = new THREE.Vector3()) {

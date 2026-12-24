@@ -401,3 +401,11 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - To get out, swim up the rope into the light under the hole.
 - THE EEL lives in the Flooded Caves: a huge black eel, about 7 m long, with milky eyes, a jaw full of needle teeth and glowing spots down its sides. It sees you thrash about (swimming fast near it), hears your pickaxe from far away, and feels you when you are close. It will not go into the light under the hole. If it catches you it drags you off: you drop half your ore and wake up in the camp.
 - Fixed: ore in the mine used to point into the rock (only the long crystals poked out). Now it sticks out of the wall.
+
+### Build 126: the hub is way bigger
+- The main hall is way bigger: 60 m wide and 48 m deep (it was 32 m by 28 m), and 12 m tall instead of 9 m. That's over three times the floor.
+- The side walls moved out 14 m each and the front wall 20 m. The back wall (with the GAME MODES tunnel) stayed where it was.
+- Everything through a door moved out with its wall, so all the doors still work: the ITEM SHOP and the secret room (front), MONSTER SELECT and the PLAY WAREHOUSE (right; the monkey cannon is still behind the warehouse), and THE MINES hallway (left). The furnace, the hydraulic press, the catwalk, the break-room corner, the computer, the update board and the daily challenges moved with their walls too.
+- New in the extra space: a crate mountain to climb (front left), more crate stacks, two more conveyor belts, a second forklift, more barrels, plants, arcade machines and a second break-room corner, 20 steel columns, more hanging lamps, chains, oil puddles and light shafts, and a row of tall factory windows along the back.
+- The zipline still starts on the catwalk; its bottom end moved so it's as steep as before.
+- The hole in the floor is where it was.

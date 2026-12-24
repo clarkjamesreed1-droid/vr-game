@@ -10,7 +10,8 @@
 import * as THREE from '../lib/three/three.module.js';
 
 const CONFETTI = 360, BALLOONS = 10;
-const HALL = { x0: -15.5, x1: 15.5, z0: -13.5, z1: 13.5, top: 8.6 };
+import { HALL as H } from './hall.js';
+const HALL = { x0: H.x0 + 0.5, x1: H.x1 - 0.5, z0: H.z0 + 0.5, z1: H.z1 - 0.5, top: H.h - 0.4 };
 // Where the party is: the hub hall, or a 16 m square around a point elsewhere.
 export function partyArea(place, top) {
   if (place === 'hub') return { ...HALL };

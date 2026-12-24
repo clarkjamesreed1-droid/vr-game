@@ -4,10 +4,11 @@
 //  - The furnace burns anything thrown into its glowing mouth (whoosh!);
 //    the ball comes back where it started.
 import * as THREE from '../lib/three/three.module.js';
+import { GROW } from './hall.js';
 
 // Hub-local positions (metres).
 const BIN = { x0: -2.3, x1: -1.3, z0: 4.6, z1: 5.6, h: 0.55 };
-const FURNACE = { x: -12.48, y: 1.0, z: -6, w: 1.6, h: 1.1 };
+const FURNACE = { x: -12.48 - GROW.x, y: 1.0, z: -6, w: 1.6, h: 1.1 };
 
 function sign(w, h, px) {
   const c = document.createElement('canvas');

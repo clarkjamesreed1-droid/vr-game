@@ -36,10 +36,10 @@ test('the race is inside the warehouse; the hoop is in the room', () => {
 
 test('the monster walks to you, through the door between rooms', () => {
   let p = new Vector3(0, 0, 0);
-  const target = new Vector3(30, 0, -20); // in the warehouse
+  const target = new Vector3(44, 0, -20); // in the warehouse (build 126: it moved out with the hall's right wall)
   for (let i = 0; i < 400; i++) p = chaseStep(p, target, 0.1);
   assert.ok(p.distanceTo(target) < 0.5, `got to ${p.toArray()}`);
-  assert.ok(!inAreas(0, 20) && inAreas(0, 0) && inAreas(16.3, -9));
+  assert.ok(!inAreas(0, 40) && inAreas(0, 0) && inAreas(0, 30) && inAreas(30.3, -9));
 });
 
 test('fly: grip points you where the hand is', () => {

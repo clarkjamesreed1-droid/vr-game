@@ -3,6 +3,7 @@
 // hold on: you whizz down the cable; let go to drop (you keep your speed).
 // The handle slides back up to the catwalk on its own.
 import * as THREE from '../lib/three/three.module.js';
+import { HALL } from './hall.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -43,7 +44,7 @@ export function buildZipline(group, O, { top, bottom, sound, pulse }) {
   g.font = '30px sans-serif'; g.fillText('grab the red bar and hold on!', 256, 118);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.375), new THREE.MeshBasicMaterial({ map: tex }));
-  sign.position.set(15.95, top.y + 0.2, top.z - 1.0);   // on the hall's right wall, over the catwalk
+  sign.position.set(HALL.x1 - 0.05, top.y + 0.2, top.z - 1.0);   // on the hall's right wall, over the catwalk
   sign.rotation.y = -Math.PI / 2;
   group.add(sign);
 

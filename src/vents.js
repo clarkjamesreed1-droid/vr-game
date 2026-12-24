@@ -8,6 +8,7 @@
 // Everything is built in the hub's frame (hub-local metres), far behind the
 // item shop, and its walls go into the hub's collider list.
 import * as THREE from '../lib/three/three.module.js';
+import { HALL } from './hall.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 
 export const ORBS_NEEDED = 3;
@@ -18,10 +19,10 @@ const CS = 1.6, VH = 1.9;        // duct width, duct height (m)
 const VO = new THREE.Vector3(-14, 0, 60); // hub-local corner of the maze
 // Grates in the hall (hub-local): position on the wall + the way it faces.
 export const VENT_ENTRANCES = [
-  { p: new THREE.Vector3(-15.98, 0.32, -1), n: new THREE.Vector3(1, 0, 0) },   // left wall
-  { p: new THREE.Vector3(15.98, 0.32, -4), n: new THREE.Vector3(-1, 0, 0) },   // right wall
-  { p: new THREE.Vector3(8, 0.32, -13.98), n: new THREE.Vector3(0, 0, 1) },    // back wall
-  { p: new THREE.Vector3(8, 0.32, 13.98), n: new THREE.Vector3(0, 0, -1) },    // front wall
+  { p: new THREE.Vector3(HALL.x0 + 0.02, 0.32, -1), n: new THREE.Vector3(1, 0, 0) },   // left wall
+  { p: new THREE.Vector3(HALL.x1 - 0.02, 0.32, -4), n: new THREE.Vector3(-1, 0, 0) },   // right wall
+  { p: new THREE.Vector3(8, 0.32, HALL.z0 + 0.02), n: new THREE.Vector3(0, 0, 1) },    // back wall
+  { p: new THREE.Vector3(14, 0.32, HALL.z1 - 0.02), n: new THREE.Vector3(0, 0, -1) },    // front wall
 ];
 
 // ---- Maze ------------------------------------------------------------------------

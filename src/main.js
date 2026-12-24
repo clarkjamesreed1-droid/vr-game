@@ -70,6 +70,7 @@ import { buildHubFun } from './hubfun.js';
 import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM, SHOP_ROOM } from './hub.js';
+import { HALL, GROW } from './hall.js';
 import { buildShop } from './shop.js';
 import { buildZipline } from './zipline.js';
 import { buildHazards } from './hazards.js';
@@ -83,7 +84,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Flooded Caves - build 125';
+export const BUILD = 'Bigger hub - build 126';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -240,11 +241,19 @@ const monsterRooms = TEST_ROOM ? [] : [
   { place: 'lobby', room: buildMonsterRoom(lobby.group, LOBBY_ORIGIN, lobby.colliders, LOBBY_MONSTER_ROOM) },
 ];
 // Zipline from the catwalk (by the MONSTER SELECT door) down across the hall.
-const zip = hub && !TEST_ROOM ? buildZipline(hub.group, HUB_ORIGIN, { top: new THREE.Vector3(14.3, 5.5, 3.2), bottom: new THREE.Vector3(1.0, 2.5, 11.2), sound, pulse: (i, s, ms) => pulse(i, s, ms) }) : null;
+const zip = hub && !TEST_ROOM ? buildZipline(hub.group, HUB_ORIGIN, { top: new THREE.Vector3(14.3 + GROW.x, 5.5, 3.2), bottom: new THREE.Vector3(15, 2.5, 6), sound, pulse: (i, s, ms) => pulse(i, s, ms) }) : null;
 // ITEM SHOP off the factory hall: accessories bought with coins.
 // The secret developer room behind the hall's front wall (build 66).
-const updateBoard = hub && !TEST_ROOM ? buildUpdateBoard(hub.group, HUB_ORIGIN) : null;
-const devRoom = hub && !TEST_ROOM ? buildDevRoom(hub.group, HUB_ORIGIN, hub.colliders, { wallMat: hub.wallMat }) : null;
+const updateBoard = hub && !TEST_ROOM ? buildUpdateBoard(hub.group, HUB_ORIGIN, { wallZ: HALL.z1 - 0.07 }) : null;
+// Build 126: the hall got bigger (hall.js). The rooms through its doors were
+// built for the old hall, so each is built in a frame moved out with its wall.
+const hubFrame = (dx, dz) => {
+  if (!hub) return null;
+  const g = new THREE.Group(); g.position.set(dx, 0, dz); hub.group.add(g);
+  return { g, O: HUB_ORIGIN.clone().add(new THREE.Vector3(dx, 0, dz)) };
+};
+const WING = hubFrame(GROW.x, 0), FRONT = hubFrame(0, GROW.z), LEFT = hubFrame(-GROW.x, 0);
+const devRoom = hub && !TEST_ROOM ? buildDevRoom(FRONT.g, FRONT.O, hub.colliders, { wallMat: hub.wallMat }) : null;
 const shop = hub && !TEST_ROOM ? buildShop(hub.group, HUB_ORIGIN, hub.colliders, SHOP_ROOM, { makeModel: (c, sz) => makeSurvivor(c, sz) }) : null;
 shop?.refresh();
 // Coins: 3 per scroll, 5 per escape, 5 per kill as the monster.
@@ -257,7 +266,7 @@ function earnCoins(n, why) {
 // Daily challenges: the board on the hall's back wall; coins when you finish one.
 const daily = new Daily({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
 const dailyBoard = hub ? makeBoard() : null;
-if (dailyBoard) { dailyBoard.position.set(-10.2, 2.4, 13.93); dailyBoard.rotation.y = Math.PI; hub.group.add(dailyBoard); }
+if (dailyBoard) { dailyBoard.position.set(-10.2, 2.4, HALL.z1 - 0.07); dailyBoard.rotation.y = Math.PI; hub.group.add(dailyBoard); }
 function drawBoard() {
   if (dateKey() !== daily.state.date) daily.load(); // midnight: new challenges
   dailyBoard?.draw(daily.rows(), untilMidnight());
@@ -280,11 +289,11 @@ function hubGore(how, at) {
   if (!gore) return;
   if (how === 'crush') {
     gore.splash(at, 170, 3.6, null);
-    // Keep the puddles on top of the press bed (hub-local x -15.5..-11, z 3..9) so none hang off its edge.
+    // Keep the puddles on top of the press bed (hub-local x -15.5..-11 before the hall grew, z 3..9) so none hang off its edge.
     const O = HUB_ORIGIN;
     for (let k = 0; k < 4; k++) {
       const size = 0.4 + Math.random() * 0.3, m = size * 1.1;
-      const px = THREE.MathUtils.clamp(at.x + (Math.random() - 0.5) * 0.9, O.x - 15.5 + m, O.x - 11 - m);
+      const px = THREE.MathUtils.clamp(at.x + (Math.random() - 0.5) * 0.9, O.x - GROW.x - 15.5 + m, O.x - GROW.x - 11 - m);
       const pz = THREE.MathUtils.clamp(at.z + (Math.random() - 0.5) * 0.9, O.z + 3 + m, O.z + 9 - m);
       gore.pool(new THREE.Vector3(px, at.y, pz), size, 2 + k);
     }
@@ -378,12 +387,12 @@ function updateShop(dt, t, headWorld) {
 }
 function refreshMonsterRooms() { for (const { room } of monsterRooms) room.refresh(escapes(), mySkin().id); }
 refreshMonsterRooms();
-const hazards = hub && !TEST_ROOM ? buildHazards(hub.group, HUB_ORIGIN, hub.colliders, { sound, send: (m) => { if (mpOn()) net.send(m); } }) : null;
+const hazards = hub && !TEST_ROOM ? buildHazards(LEFT.g, LEFT.O, hub.colliders, { sound, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 const vents = hub && !TEST_ROOM ? buildVents(hub.group, HUB_ORIGIN, hub.colliders) : null;
 const hubFun = hub ? buildHubFun(hub.group, HUB_ORIGIN, hub.colliders, { sound, pulse: (i, s, ms) => pulse(i, s, ms), scene, send: (m) => { if (mpOn()) net.send(m); } }) : null;
 // The play warehouse (head hoops, target range, obstacle race), through the
 // door in the hall's right wall.
-const play = hub && !TEST_ROOM ? buildPlayground(hub.group, HUB_ORIGIN, hub.colliders, {
+const play = hub && !TEST_ROOM ? buildPlayground(WING.g, WING.O, hub.colliders, {
   scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
   makeHead: (i) => { const s = makeSurvivor([0, 3, 5, 7][i] % MONKEY_COLORS.length, 1); s.root.updateMatrixWorld(true); return s.detach('head', scene); },
   earn: (n, why) => earnCoins(n, why),
@@ -392,7 +401,7 @@ const play = hub && !TEST_ROOM ? buildPlayground(hub.group, HUB_ORIGIN, hub.coll
   onBest: (game, score) => { if (boardOnline()) submitScore(game, myName, score).then(() => refreshBoard()).catch(() => {}); else play?.drawBoard(); },
 }) : null;
 // The monkey cannon (a hall behind the play warehouse).
-const cannon = hub && !TEST_ROOM ? buildCannon(hub.group, HUB_ORIGIN, hub.colliders, {
+const cannon = hub && !TEST_ROOM ? buildCannon(WING.g, WING.O, hub.colliders, {
   scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
   earn: (n, why) => earnCoins(n, why),
   announce: (lines, secs, color) => hud.announce(lines, secs, color),
@@ -1450,14 +1459,14 @@ function updateZoneLights(head) {
       if (!o.isLight || o.isAmbientLight || o.isHemisphereLight) return;
       if (shop && under(o, shop.group)) zoneLights.shop.push(o);
       else if (hubRoom && under(o, hubRoom.group)) zoneLights.mroom.push(o);
-      else if (o.parent === hub.group && o.position.x > 16.3) zoneLights.wing.push(o);
+      else if (under(o, WING.g)) zoneLights.wing.push(o);
     });
   }
   const lx = head.x - HUB_ORIGIN.x;
   const hubRoom = monsterRooms.find((m) => m.place === 'hub')?.room;
-  for (const l of zoneLights.wing) l.visible = lx > 11;
+  for (const l of zoneLights.wing) l.visible = lx > HALL.x1 - 5;
   // The warehouse's heads are lots of little meshes: only drawn from near the warehouse (or if one is out in the hall).
-  if (play) for (const hd of play.heads) hd.obj.visible = lx > 11 || hd.held >= 0 || hd.obj.position.x - HUB_ORIGIN.x < 16.3;
+  if (play) for (const hd of play.heads) hd.obj.visible = lx > HALL.x1 - 5 || hd.held >= 0 || hd.obj.position.x - HUB_ORIGIN.x < HALL.x1 + 0.3;
   for (const l of zoneLights.shop) l.visible = !!shop?.near;
   for (const l of zoneLights.mroom) l.visible = hubRoom?.near !== false;
 }
@@ -2691,7 +2700,7 @@ net.on('dd', (m) => { const r = remotes.get(m.f); if (devRoom && (r?.dev || m.in
 function updateDevRoom(dt, t, headWorld) {
   if (!devRoom) return;
   const hands = [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null));
-  const out = devRoom.update({ dt, t, isDev, hands, head: headWorld, floorAt: (lp) => gore.floorUnder(lp.clone().add(HUB_ORIGIN).setY(lp.y + 0.5)) - HUB_ORIGIN.y });
+  const out = devRoom.update({ dt, t, isDev, hands, head: headWorld, floorAt: (lp) => gore.floorUnder(lp.clone().add(FRONT.O).setY(lp.y + 0.5)) - FRONT.O.y });
   if (out.open === 'me' || out.open === 'inside') {
     if (mpOn()) net.send({ t: 'dd', in: out.open === 'inside' ? 1 : undefined });
     if (out.open === 'me') { devRoom.drawTrophies(trophyInfo()); sound.gong?.(0.4); pulseBoth(0.6, 300); hud.announce(['\u2605 WELCOME, CREATOR \u2605', 'Your secret room'], 3, '#ffd040'); }

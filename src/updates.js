@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [126, 'The hub is way bigger', 'The main hall is 60 m by 48 m now (it was 32 by 28) and taller, with more crates, belts, lamps and junk to climb.'],
   [125, 'Flooded Caves and an eel', 'The caves are 3x bigger. At level 20 dive into the water hole: swim, mine new ores and hide from THE EEL.'],
   [124, 'New map: The Theater', 'Be the Monster has a movie theater map with two theaters. The map vote now shows 3 random maps.'],
   [123, 'More lifelike monsters', 'Every monster has skin pores and wrinkles, light glowing red through thin edges, and a damp sheen in your headlamp.'],
