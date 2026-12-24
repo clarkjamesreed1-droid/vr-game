@@ -374,3 +374,8 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 120: New level 3 monster with a guitar smash
 - THE WATCHER (level 3) has a new look, from the player's drawing: a tall, pale body with a long hole through its belly (a little hand grips the edge), a small grinning head on top, and a long neck that arches over to a second, bigger head with huge dark eyes and a black square mouth. It walks on two very long arms with fat fingers and drags a smashed guitar.
 - New ability, Guitar smash (Y): it swings the guitar overhead and slams it down. The survivor right in front of it (within about 2.6 m) is squashed flat like a pancake and stuck for 4 seconds; their view drops to the floor. 20 second cooldown (2 seconds after a miss). It still sees in the dark.
+
+### Build 121: Level 4 is an abused devil
+- THE HOLLOW (level 4) has a new look, from the player's idea: a beaten, abused devil with no legs, only arms. It drags itself along on two big arms, its body ending in a bandaged stump and a chopped-off tail.
+- Dull red skin covered in bruises, whip scars, stitched cuts and open wounds; one horn snapped off, one eye swollen shut (the other a yellow slit), a split lip and knocked-out teeth.
+- An iron collar and shackles on both wrists with broken chains. It still screams (Y) to freeze survivors.

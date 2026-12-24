@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [121, 'Level 4 is a beaten devil', 'THE HOLLOW is now a bruised, chained devil with a broken horn and no legs. It drags itself on its arms.'],
   [120, 'Level 3 redrawn: guitar smash', 'THE WATCHER now has two heads and a hole in its belly. Y swings a smashed guitar that pancakes survivors.'],
   [119, 'Scarier level 2', 'The level 2 monster is bigger and shaggier, with a cracked skull face, uneven sockets and wounds rotted to the bone.'],
   [118, 'New level 2 monster', 'The level 2 monster is now a rotting, bloody, dark-furred crawler with a skull face, fangs and its ribs showing.'],

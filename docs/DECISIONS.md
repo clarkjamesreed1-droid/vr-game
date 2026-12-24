@@ -522,3 +522,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 120
 - creatures.js makeWatcher rewritten: lathe torso with fringe, black see-through belly hole with rims, small top head, TubeGeometry neck to a big head offset to the side (HEAD (0.46,1.56,0.32)), fat 3-finger hands, merged smashed guitar on the right hand, smash() swing animation.
 - main.js: webTarget takes range/cone; doSmash + net smash message; flatFx squashes the target root (bot / remotes) and drops my rig view (myFlatK). monsters.js watcher has smash: true.
+
+## Build 121
+- creatures.js makeHollow rewritten (same id, name, scream()): devilSkinTex (bruises, whip scars, stitches), leaning lathe torso ending in rag wraps, tail stub, spine ridges placed along the torso back, collar + chain, head with one broken horn and a swollen eye, jaw with gaps, muscular arms with shackles. Legs removed.
