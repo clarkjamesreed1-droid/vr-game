@@ -391,3 +391,13 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 124: The Theater, and a random map vote
 - New Be the Monster map, THE THEATER: an old movie theater with two theaters side by side. Each has a huge flickering screen playing an old horror film, red curtains, and rows of red seats you can hide behind or climb, with lit aisles. An EXIT door between the two screens links them. Below is the lobby: the concession counter with a popcorn machine, the ticket booth, film posters and two restrooms. The monster starts locked in the projection room; survivors start in the lobby, and the gate is the front doors.
 - The map vote now shows 3 maps picked at random each time (out of all six), so you see different choices each round. Everyone in the lobby sees the same three.
+
+### Build 125: the caves are 3x bigger, and THE FLOODED CAVES
+- The Starter Mine is about three times bigger: 30,000 m2 of floor instead of 9,000, with 63 chambers, 690 ore veins and a minecart line three times as long.
+- THE WATER HOLE: a glowing blue pool in the middle of a big chamber about 100 m in. An iron grate covers it until you reach level 20. At level 20 the grate is gone: jump in to dive down into THE FLOODED CAVES.
+- The Flooded Caves are a second cave the same size as the new Starter Mine, completely under water. Blue-green murk, kelp and coral on the bottom, bits floating in the water, and old crates and barrels from when the mine flooded.
+- You swim down there: pull the water with your arms (fast pulls push you far; bringing your arms back slowly hardly pulls you back) and you sink only very slowly. You can still push off the walls and the bottom.
+- Mine by swimming up to the ore with your pickaxe: veins are higher up the walls too. New underwater ore: PEARL (12 coins), AQUAMARINE (18) and SUNKEN GOLD (28, deepest in). Your backpack comes with you; sell at THE REFINERY up in the camp.
+- To get out, swim up the rope into the light under the hole.
+- THE EEL lives in the Flooded Caves: a huge black eel, about 7 m long, with milky eyes, a jaw full of needle teeth and glowing spots down its sides. It sees you thrash about (swimming fast near it), hears your pickaxe from far away, and feels you when you are close. It will not go into the light under the hole. If it catches you it drags you off: you drop half your ore and wake up in the camp.
+- Fixed: ore in the mine used to point into the rock (only the long crystals poked out). Now it sticks out of the wall.

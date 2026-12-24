@@ -83,7 +83,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The Theater - build 124';
+export const BUILD = 'Flooded Caves - build 125';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1757,6 +1757,8 @@ function leaveLab() {
 // The rusty elevator at the end of the hub's long hallway goes down to the
 // Starter Mine. Everyone in the mine sees each other (gameState 'mine').
 const mineWorld = TEST_ROOM ? null : buildMine(scene, lighting);
+const waterWorld = TEST_ROOM ? null : buildMine(scene, lighting, true);   // build 125: the Flooded Caves (level 20+, through the water hole)
+let mineFogColor = null;
 const mine = TEST_ROOM ? null : new Mine(mineWorld, {
   sound, hud,
   pulseBoth: (s, ms) => pulseBoth(s, ms),
@@ -1771,7 +1773,36 @@ const mine = TEST_ROOM ? null : new Mine(mineWorld, {
   earnCoins: (n, why) => earnCoins(n, why),
   onLevelUp: (ups) => levelUp(ups),
   send: (m) => { if (mpOn()) net.send(m); },
-});
+  // Under the water: thick blue-green murk (and you swim: see SWIM below).
+  setWater: (on) => {
+    if (on) { if (mineFogColor == null) mineFogColor = scene.fog.color.getHex(); setFog(...waterWorld.def.fog); scene.fog.color.setHex(waterWorld.def.fogColor); }
+    else { setFog(...mineWorld.def.fog); if (mineFogColor != null) scene.fog.color.setHex(mineFogColor); mineFogColor = null; }
+    scene.background.copy(scene.fog.color);
+    swimPrev[0] = swimPrev[1] = null;
+  },
+}, waterWorld);
+// ---- Swimming (build 125, the Flooded Caves) -----------------------------------
+// No gravity to speak of (you sink very slowly) and the water slows you down.
+// Pull the water with your arms: every hand moving through the water pushes
+// you the other way, like a real swimming stroke. Hands can still push off
+// the walls and the bottom. Like real water, the push grows with the square of
+// your hand's speed: a fast pull moves you far, bringing your arms back slowly
+// hardly pulls you back at all.
+const SWIM = { sink: 0.35, drag: 1.25, push: 1.8, min: 0.45, max: 4.6 };
+const swimPrev = [null, null];
+function swimStroke(dt, handLocals) {
+  handLocals.forEach((h, i) => {
+    if (!h) { swimPrev[i] = null; return; }
+    const prev = swimPrev[i];
+    if (prev && !loco.hands[i].contact) {
+      const v = h.clone().sub(prev).divideScalar(Math.max(dt, 1e-4));
+      const sp = v.length();
+      if (sp > SWIM.min && sp < 12) loco.velocity.addScaledVector(v, -SWIM.push * sp * dt);
+    }
+    swimPrev[i] = h.clone();
+  });
+  if (loco.velocity.length() > SWIM.max) loco.velocity.setLength(SWIM.max);
+}
 // The rusty elevator at the end of the hub's hallway (build 93).
 const hubLiftE = hub && !TEST_ROOM ? buildLift(hub.group, { x: hub.schoolLift.x, z: hub.schoolLift.z, dir: [-1, 0], awayY: -10, inText: 'ELEVATOR: STAND INSIDE TO GO DOWN', offset: HUB_ORIGIN }) : null;
 const hubLift = hubLiftE ? new Lift(hubLiftE, { sound, pulseBoth: (a, b) => pulseBoth(a, b), moveBy: (dy) => shiftPlayer(0, dy, 0) }) : null;
@@ -3366,9 +3397,11 @@ function frame(time) {
     // Developer fly mode: no gravity; hold GRIP to fly where that hand points.
     const flying = isDev && devPowers.state.fly;
     const zeroG = gameState === 'grav';
-    loco.cfg.gravity = flying || zeroG ? 0 : 9.8;
-    loco.cfg.airDrag = zeroG && !flying ? DRIFT.drag : 0;
+    const swimming = gameState === 'mine' && mine?.inWater && !flying;
+    loco.cfg.gravity = flying || zeroG ? 0 : swimming ? SWIM.sink : 9.8;
+    loco.cfg.airDrag = zeroG && !flying ? DRIFT.drag : swimming ? SWIM.drag : 0;
     loco.cfg.minDrift = zeroG && !flying ? DRIFT.min : 0;
+    if (swimming) swimStroke(dt, handLocals);
     if (flying) {
       flyWant(headLocal, handLocals, [pressed(0, BTN.grip), pressed(1, BTN.grip)], _devFly);
       if (_devFly.lengthSq() > 0) loco.velocity.lerp(_devFly, 1 - Math.exp(-4 * dt));
@@ -3581,7 +3614,7 @@ function frame(time) {
   }
   // The Mines (build 95).
   if (gameState === 'mine' && mine) {
-    loco.boxes = mineWorld.colliders(headWorld);
+    loco.boxes = mine.colliders(headWorld);
     const out = mine.update({ dt, t, head: headWorld, scene, hands: [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i).clone(), grip: pressed(i, BTN.grip), ax: pressed(i, BTN.ax) } : null)) });
     if (out) { wristLines = out.slice(0, 2); wristColor = out[2]; }
   }
@@ -3877,6 +3910,7 @@ function frame(time) {
     scene.fog.color.setHex(wet ? 0x2a9fd0 : HOTEL_SKY); setFog(wet ? 0.3 : 80, wet ? 9 : 800);
     scene.background.copy(scene.fog.color);
   }
+  if (gameState === 'mine' && mine?.inWater) { scene.fog.color.setHex(waterWorld.def.fogColor); scene.background.copy(scene.fog.color); }   // build 125: blue-green murk
   if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)
   if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(1, 10); scene.background.copy(scene.fog.color); }
   if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }
@@ -3926,4 +3960,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
