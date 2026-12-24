@@ -529,7 +529,7 @@ function addWound(parent, B, pos, normal, along, len, wid, rnd, drip = true, opt
   put(B.flesh, blob, -0.006, wid, len, 0.02);
   put(B.hole, blob, 0.002, wid * 0.62, len * 0.85, 0.016);                         // the deep wet opening
   if (opts.ribs) for (let k = 0; k < opts.ribs; k++) put(B.bone, new THREE.CylinderGeometry(1, 1, 1, 8), 0.01, 0.009, wid * 1.3, 0.009, (k - (opts.ribs - 1) / 2) * len * 0.42 / opts.ribs * 2.2).rotateZ(Math.PI / 2);   // ribs across the hole
-  else if (rnd() < 0.35) put(B.bone, blob, 0.01, wid * 0.16, len * 0.45, 0.01);   // bone showing through
+  else if (opts.bone || rnd() < 0.35) put(B.bone, blob, 0.01, wid * (opts.bone ? 0.3 : 0.16), len * (opts.bone ? 0.6 : 0.45), 0.012);   // bone showing through   // bone showing through
   if (drip) for (let k = 0; k < 2; k++) put(B.soak, blob, -0.006, wid * (0.18 + rnd() * 0.12), len * (0.4 + rnd() * 0.3), 0.012, -len * (0.9 + rnd() * 0.2), (rnd() - 0.5) * wid);   // blood running down
 }
 
@@ -1135,6 +1135,7 @@ function boneTex(seed) {
     g.fillStyle = '#c9b796'; g.fillRect(0, 0, W, H);
     for (let k = 0; k < 160; k++) { const v = 150 + rnd() * 60; g.fillStyle = `rgba(${v},${v - 14},${v - 40},0.5)`; g.beginPath(); g.arc(rnd() * W, rnd() * H, 3 + rnd() * 10, 0, 7); g.fill(); }
     for (let k = 0; k < 260; k++) { g.fillStyle = `rgba(40,20,14,${0.4 + rnd() * 0.4})`; g.beginPath(); g.arc(rnd() * W, rnd() * H, 1 + rnd() * 3, 0, 7); g.fill(); }   // pitted
+    g.lineWidth = 1.5; for (let k = 0; k < 14; k++) { let x = rnd() * W, y = rnd() * H; g.strokeStyle = 'rgba(30,14,10,0.8)'; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 6; i++) { x += (rnd() - 0.5) * 34; y += (rnd() - 0.5) * 34; g.lineTo(x, y); } g.stroke(); }   // cracks (build 119)
     for (let k = 0; k < 18; k++) { const x = rnd() * W, y = rnd() * H, r = 10 + rnd() * 26, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(110,14,14,0.75)'); gr.addColorStop(1, 'rgba(110,14,14,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
   });
 }
@@ -1146,6 +1147,7 @@ export function makeBogHag(size = 1) {
   const furBloody = new THREE.MeshLambertMaterial({ map: furTex(1.6, 12) });
   const handMat = new THREE.MeshPhongMaterial({ map: furTex(3.5, 13), shininess: 25, specular: 0x220a0a });
   const shell = new THREE.MeshLambertMaterial({ map: furTex(0.5, 14), alphaMap: furTex(0, 15, true), alphaTest: 0.5, side: THREE.DoubleSide });   // fuzzy edges
+  const shell2 = new THREE.MeshLambertMaterial({ map: furTex(0.5, 17), alphaMap: furTex(0, 18, true), alphaTest: 0.72, side: THREE.DoubleSide });   // build 119: a second, shaggier layer
   const bone = new THREE.MeshLambertMaterial({ map: boneTex(16) });
   const flesh = new THREE.MeshPhongMaterial({ color: 0x5a0a0e, shininess: 60, specular: 0x441111 });
   const hole = new THREE.MeshBasicMaterial({ color: 0x050102 });
@@ -1161,35 +1163,51 @@ export function makeBogHag(size = 1) {
   // leaning forward.
   {
     const prof = [];
-    for (let i = 0; i <= 14; i++) { const y = i / 14 * 0.55, r = i === 14 ? 0.001 : Math.sin(Math.min(1, y / 0.44) * Math.PI / 2) * (y > 0.44 ? 0.2 * Math.cos((y - 0.44) / 0.11 * Math.PI / 2) : 0.2); prof.push(new THREE.Vector2(Math.max(0.001, r), y)); }
+    for (let i = 0; i <= 14; i++) { const y = i / 14 * 0.7, r = i === 14 ? 0.001 : Math.sin(Math.min(1, y / 0.56) * Math.PI / 2) * (y > 0.56 ? 0.21 * Math.cos((y - 0.56) / 0.14 * Math.PI / 2) : 0.21); prof.push(new THREE.Vector2(Math.max(0.001, r), y)); }   // build 119: taller
     const geo = new THREE.LatheGeometry(prof, 18);
-    for (const [mat, sc] of [[fur, 1], [shell, 1.07]]) {
+    for (const [mat, sc] of [[fur, 1], [shell, 1.07], [shell2, 1.14]]) {
       const m = new THREE.Mesh(geo, mat);
-      m.scale.set(1.25 * sc, 1.0 * sc, 0.8 * sc); m.position.set(0, 0.42, 0.06); m.rotation.x = 0.45;
+      m.scale.set(1.3 * sc, 1.0 * sc, 0.85 * sc); m.position.set(0, 0.4, 0.06); m.rotation.x = 0.45;
       bodyStatic.add(m);
     }
     // The chest torn open: raw flesh, ribs and a breastbone.
     const tear = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), flesh);
-    tear.scale.set(0.12, 0.2, 0.05); tear.position.set(0, 0.68, 0.24); tear.rotation.x = 0.45; bodyStatic.add(tear);
+    tear.scale.set(0.13, 0.22, 0.05); tear.position.set(0, 0.78, 0.3); tear.rotation.x = 0.45; bodyStatic.add(tear);
     for (let k = 0; k < 5; k++) for (const side of [-1, 1]) {
       const rib = new THREE.Mesh(new THREE.TorusGeometry(0.075 - k * 0.006, 0.009, 5, 10, Math.PI * 0.6), bone);
       rib.position.set(side * 0.01, 0.8 - k * 0.05, 0.2 + k * 0.012 - 0.03 * 0); rib.rotation.set(-0.45 - Math.PI / 2 + 0.1, side > 0 ? 0 : Math.PI, side > 0 ? -0.3 : 0.3);
-      rib.position.z = 0.27 - k * 0.022; rib.position.y = 0.8 - k * 0.048;
+      rib.position.z = 0.33 - k * 0.022; rib.position.y = 0.9 - k * 0.05;
       bodyStatic.add(rib);
     }
     const sternum = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.22, 0.02), bone);
-    sternum.position.set(0, 0.71, 0.285); sternum.rotation.x = 0.45; bodyStatic.add(sternum);
+    sternum.position.set(0, 0.81, 0.345); sternum.rotation.x = 0.45; bodyStatic.add(sternum);
     // Blood soaked down from the jaw over the chest.
     const soak = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), B.soak);
-    soak.scale.set(0.09, 0.16, 0.04); soak.position.set(0, 0.84, 0.25); soak.rotation.x = 0.3; bodyStatic.add(soak);
+    soak.scale.set(0.1, 0.17, 0.04); soak.position.set(0, 0.96, 0.31); soak.rotation.x = 0.3; bodyStatic.add(soak);
     // Torn holes in the shoulders.
     const rnd = seeded(2024);
-    for (const x of [-1, 1]) addWound(bodyStatic, B, V(x * 0.2, 0.93, 0.12), V(x, 0.5, 0.3), V(0, 1, 0), 0.09, 0.05, rnd, true, { soak: true });
+    for (const x of [-1, 1]) addWound(bodyStatic, B, V(x * 0.23, 1.02, 0.12), V(x, 0.5, 0.3), V(0, 1, 0), 0.1, 0.055, rnd, true, { soak: true, bone: true });
+    for (const x of [-1, 1]) addWound(bodyStatic, B, V(x * 0.2, 0.7, 0.2), V(x, 0, 0.6), V(0, 1, 0.2), 0.08, 0.04, rnd, true, { soak: true });   // rotting patches on the chest sides
+    // A hunched, shaggy hump over the shoulders.
+    for (const [mat, sc] of [[fur, 1], [shell, 1.07], [shell2, 1.14]]) {
+      const hump = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
+      hump.scale.set(0.27 * sc, 0.13 * sc, 0.17 * sc); hump.position.set(0, 1.0, 0.06); bodyStatic.add(hump);
+    }
+    // Tufts of matted fur sticking out over the back and shoulders.
+    const tuft = new THREE.ConeGeometry(0.022, 0.09, 4);
+    for (let k = 0; k < 46; k++) {
+      const a = rnd() * Math.PI * 2, up = rnd();
+      const dir = V(Math.cos(a) * (1 - up * 0.5), 0.3 + up * 0.7, Math.sin(a) * 0.6 - 0.3).normalize();
+      const m = new THREE.Mesh(tuft, k % 3 ? fur : furBloody);
+      m.position.set(dir.x * 0.25, 1.0 + dir.y * 0.11 - 0.02, 0.06 + dir.z * 0.16);
+      m.quaternion.setFromUnitVectors(UP, dir.clone().add(V(0, -0.5, 0)).normalize());
+      bodyStatic.add(m);
+    }
   }
   mergeStatic(bodyStatic);
 
   // Head: a furry skull wearing a face of bare bone.
-  const HEAD = V(0, 1.06, 0.3);
+  const HEAD = V(0, 1.17, 0.36);
   const head = new THREE.Group();
   head.position.copy(HEAD);
   body.add(head);
@@ -1198,35 +1216,43 @@ export function makeBogHag(size = 1) {
   {
     const sk = new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 14), fur); head.add(sk);
     const skShell = new THREE.Mesh(new THREE.SphereGeometry(0.152, 18, 14), shell); head.add(skShell);
-    const face = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), bone);
-    face.scale.set(0.115, 0.135, 0.075); face.position.set(0, -0.01, 0.085); head.add(face);
+    const skShell2 = new THREE.Mesh(new THREE.SphereGeometry(0.165, 18, 14), shell2); head.add(skShell2);
+    // Build 119: a bigger, cracked skull face with a heavy brow and cheekbones.
+    const face = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 18), bone);
+    face.scale.set(0.128, 0.152, 0.085); face.position.set(0, -0.015, 0.08); head.add(face);
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), bone);
+    brow.scale.set(0.115, 0.03, 0.045); brow.position.set(0, 0.078, 0.13); brow.rotation.x = -0.3; head.add(brow);
+    for (const x of [-1, 1]) { const cheek = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), bone); cheek.scale.set(0.04, 0.028, 0.035); cheek.position.set(x * 0.072, -0.03, 0.135); head.add(cheek); }
     for (const x of [-1, 1]) {
-      const sock = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), hole);   // deep empty sockets
-      sock.scale.set(0.04, 0.045, 0.03); sock.position.set(x * 0.046, 0.03, 0.14); head.add(sock);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), ember);   // a tiny red light deep inside
-      eye.position.set(x * 0.044, 0.028, 0.162); head.add(eye);
+      // Deep, uneven sockets: a few dark hollows run together, not a neat circle.
+      for (const [dx, dy, sx, sy, sz] of [[0, 0, 0.034, 0.038, 0.03], [x * 0.012, -0.012, 0.026, 0.03, 0.028], [-x * 0.008, 0.014, 0.024, 0.02, 0.026], [x * 0.016, 0.01, 0.018, 0.022, 0.024]]) {
+        const sock = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), hole);
+        sock.scale.set(sx, sy, sz); sock.position.set(x * 0.05 + dx, 0.03 + dy, 0.145); sock.rotation.z = x * 0.4; head.add(sock);
+      }
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), ember);   // a tiny red light deep inside
+      eye.position.set(x * 0.048, 0.026, 0.165); head.add(eye);
       const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8, 0, Math.PI), bone);
-      ear.scale.set(0.055, 0.06, 0.025); ear.rotation.y = x * Math.PI / 2; ear.position.set(x * 0.138, 0.02, 0); head.add(ear);
+      ear.scale.set(0.058, 0.064, 0.025); ear.rotation.y = x * Math.PI / 2; ear.position.set(x * 0.148, 0.02, 0); head.add(ear);
       const earIn = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI), flesh);
-      earIn.scale.set(0.038, 0.042, 0.014); earIn.rotation.y = x * Math.PI / 2; earIn.position.set(x * 0.145, 0.02, 0); head.add(earIn);
+      earIn.scale.set(0.04, 0.044, 0.014); earIn.rotation.y = x * Math.PI / 2; earIn.position.set(x * 0.155, 0.02, 0); head.add(earIn);
     }
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.03, 3), hole);
-    nose.rotation.x = Math.PI; nose.position.set(0, -0.03, 0.155); head.add(nose);
+    nose.rotation.x = Math.PI; nose.position.set(0, -0.025, 0.163); head.add(nose);
   }
   // The jaw hangs open: a dark throat, long uneven fangs top and bottom.
   const jaw = new THREE.Group();
-  jaw.position.set(0, -0.075, 0.1);
+  jaw.position.set(0, -0.085, 0.105);
   head.add(jaw);
   {
     const throat = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), hole);
-    throat.scale.set(0.06, 0.06, 0.04); throat.position.set(0, -0.01, 0.04); jaw.add(throat);
+    throat.scale.set(0.068, 0.072, 0.04); throat.position.set(0, -0.01, 0.04); jaw.add(throat);
     const chin = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), bone);
     chin.scale.set(0.075, 0.08, 0.06); chin.position.set(0, -0.02, 0.03); jaw.add(chin);
     const rnd = seeded(77);
     for (let k = 0; k < 18; k++) {
-      const top = k < 9, i = k % 9, a = (i / 8 - 0.5) * 2.2, len = 0.03 + rnd() * 0.035 + (i === 1 || i === 7 ? 0.02 : 0);
+      const top = k < 9, i = k % 9, a = (i / 8 - 0.5) * 2.2, len = 0.04 + rnd() * 0.04 + (i === 1 || i === 7 ? 0.025 : 0);   // build 119: longer fangs
       const fang = new THREE.Mesh(new THREE.ConeGeometry(0.0065, len, 4), _toothMat);
-      fang.position.set(Math.sin(a) * 0.058, top ? 0.04 - len / 2 : -0.06 + len / 2, 0.045 + Math.cos(a) * 0.03);
+      fang.position.set(Math.sin(a) * 0.064, top ? 0.045 - len / 2 : -0.068 + len / 2, 0.045 + Math.cos(a) * 0.03);
       if (top) fang.rotation.x = Math.PI;
       jaw.add(fang);
     }
@@ -1235,16 +1261,19 @@ export function makeBogHag(size = 1) {
   mergeStatic(jaw);
 
   // Arms: long and heavy, the fur matted darker with blood toward big bony hands.
-  const sh = [-1, 1].map((x) => V(x * 0.23, 0.93, 0.15));
-  const furLimb = (mat, r0, r1) => { const l = limb(mat, r0, r1, 12); const fz = new THREE.Mesh(l.geometry, shell); fz.scale.set(1.15, 1, 1.15); l.add(fz); return l; };
+  const sh = [-1, 1].map((x) => V(x * 0.27, 1.02, 0.15));
+  const furLimb = (mat, r0, r1) => { const l = limb(mat, r0, r1, 12); for (const [sm, k] of [[shell, 1.14], [shell2, 1.28]]) { const fz = new THREE.Mesh(l.geometry, sm); fz.scale.set(k, 1, k); l.add(fz); } return l; };
   const arms = [-1, 1].map((side) => {
-    const upper = furLimb(fur, 0.075, 0.06), fore = furLimb(furBloody, 0.06, 0.05);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), furBloody);
-    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), handMat);
+    const upper = furLimb(fur, 0.092, 0.075), fore = furLimb(furBloody, 0.075, 0.06);   // heavier arms
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), furBloody);
+    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.064, 10, 8), handMat);
     const rnd = seeded(500 + side * 17);
-    addWound(upper, B, V(side * 0.07, 0.35, 0.02), V(side, 0, 0.3), V(0, 1, 0), 0.18, 0.045, rnd, false, { soak: true });
-    addWound(fore, B, V(0, 0.55, 0.055), V(0, 0, 1), V(0, 1, 0), 0.14, 0.04, rnd, false, { soak: true });
-    const hand = makeClawHand(2.3, handMat);
+    addWound(upper, B, V(side * 0.085, 0.35, 0.02), V(side, 0, 0.3), V(0, 1, 0), 0.2, 0.055, rnd, false, { soak: true, bone: true });
+    addWound(upper, B, V(0, 0.7, 0.08), V(0, 0, 1), V(0, 1, 0), 0.14, 0.045, rnd, false, { soak: true });
+    addWound(fore, B, V(0, 0.55, 0.07), V(0, 0, 1), V(0, 1, 0), 0.18, 0.05, rnd, false, { soak: true, bone: true });   // rotted to the bone
+    addWound(fore, B, V(side * 0.07, 0.3, 0), V(side, 0, 0), V(0, 1, 0), 0.14, 0.04, rnd, false, { soak: true });
+    const hand = makeClawHand(2.8, handMat);   // big, knobbly hands
+    for (let k = 0; k < 4; k++) { const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), bone); knuckle.position.set(-0.03 + k * 0.02, 0.012, -0.045); hand.add(knuckle); }
     hand.traverse((o) => { if (o.isMesh) o.material = o.geometry.type === 'ConeGeometry' ? bone : handMat; });   // bony nails
     mergeStatic(hand);
     root.add(upper, fore, elbow, wrist, hand);
@@ -1254,13 +1283,13 @@ export function makeBogHag(size = 1) {
   let t = 0;
   const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0);
   const setArm = (A, s, w, lift = 0) => {
-    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.16, 0.16 + lift * 0.3, -0.06));
+    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.18, 0.18 + lift * 0.3, -0.06));
     A.upper.span(s, el); A.fore.span(el, w);
     A.elbow.position.copy(el); A.wrist.position.copy(w); A.hand.position.copy(w);
   };
   return {
     root,
-    slots: { head, hc: V(0, 0.02, 0), hr: 0.15, body, neck: V(0, 0.98, 0.22), sw: 0.25 }, radius: 0.6 * size, size, head: HEAD,
+    slots: { head, hc: V(0, 0.02, 0), hr: 0.16, body, neck: V(0, 1.08, 0.27), sw: 0.28 }, radius: 0.6 * size, size, head: HEAD,
     update(dt, pos, heading, speed) {
       t += dt * (1.3 + speed * 2.4);
       root.position.copy(pos);
@@ -1272,12 +1301,12 @@ export function makeBogHag(size = 1) {
       head.rotation.z = Math.sin(t * 0.6) * 0.15 + (Math.random() < 0.015 ? 0.3 : 0); // a twitch now and then
       head.rotation.x = Math.sin(t * 0.45) * 0.08;
       jaw.rotation.x = 0.1 + 0.12 * Math.max(0, Math.sin(t * 0.9));               // the jaw works
-      neck.span(V(0, 0.92, 0.2).add(body.position), head.position.clone().add(body.position).add(V(0, -0.08, -0.05)));
+      neck.span(V(0, 1.02, 0.24).add(body.position), head.position.clone().add(body.position).add(V(0, -0.08, -0.05)));
       for (const A of arms) {
         const ph = t + (A.side > 0 ? Math.PI : 0);
         const lift = Math.max(0, Math.cos(ph)) * 0.25 * moving;
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
-        wr.set(A.side * 0.42, 0.03 + lift, 0.3 + ((Math.sin(ph) + 1) / 2) * 0.85 * moving + (1 - moving) * 0.45);
+        wr.set(A.side * 0.47, 0.03 + lift, 0.3 + ((Math.sin(ph) + 1) / 2) * 0.85 * moving + (1 - moving) * 0.45);
         setArm(A, shW, wr, lift);
         A.hand.rotation.set(0.2 - lift, Math.PI + A.side * 0.2, 0);
       }

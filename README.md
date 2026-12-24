@@ -364,3 +364,9 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - The level 2 monster (still called THE BOG HAG) has a new look, from the player's picture: a rotting crawler with matted dark fur and no legs, pulling itself along on two long, heavy arms.
 - Its face is bare, pitted bone with deep empty sockets and two tiny red lights inside, bony ears and a gaping jaw full of long uneven fangs, blood running down its chest.
 - Its chest is torn open to the ribs, its shoulders and arms have open wounds, and the fur gets more and more blood-soaked down to big bony hands.
+
+### Build 119: Scarier level 2 monster
+- Bigger, cracked skull face with a heavy brow, cheekbones, deep uneven eye sockets and longer fangs.
+- Thicker, shaggier fur (a second fuzzy layer and tufts of matted fur over a hunched hump).
+- Taller and more hunched, with heavier arms and bigger, knobbly hands.
+- More rotting wounds, some rotted down to the bone, on the shoulders, chest and arms.

@@ -515,3 +515,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 118
 - creatures.js makeBogHag: rewritten (same id, name and interface). furTex (fur strands + dried blood), a fur shell (alphaMap + alphaTest) for fuzzy edges, boneTex (pitted bone). Lathe torso tapering to a point, ribs and breastbone over raw flesh, skull face, open jaw group, furry limbs with shells, addWound on shoulders and arms, makeClawHand with bony nails. The old frog-legged model and webbedHand were removed.
+
+## Build 119
+- makeBogHag: second fur shell (alphaTest 0.72), hump + 46 fur tufts, torso 0.7 tall, head at (0, 1.17, 0.36), arms 0.092/0.075, hands 2.8x with knuckles. Sockets are four overlapping dark blobs each. boneTex has cracks. addWound takes opts.bone to always show bone.

@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [119, 'Scarier level 2', 'The level 2 monster is bigger and shaggier, with a cracked skull face, uneven sockets and wounds rotted to the bone.'],
   [118, 'New level 2 monster', 'The level 2 monster is now a rotting, bloody, dark-furred crawler with a skull face, fangs and its ribs showing.'],
   [117, 'The hole moved', 'The huge hole is now in the middle of the main hub floor, not the Be the Monster lobby.'],
   [116, 'The hole', 'A huge jagged hole has opened in the lobby floor. Where does it lead? Nobody knows yet...'],
