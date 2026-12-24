@@ -512,3 +512,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 117
 - The hole code moved out of lobby.js into floorhole.js `buildFloorHole(group, colliders, O, floor, hole, depth)` -> { poly, inHole, fellIn }. hub.js uses it in place of the hall floor slab, centred at (3.9, 0.4), clear of the pillar at x 8. main.js: in the hub, hub.hole.fellIn(head) respawns at the hub spawn (change that line to send it somewhere).
+
+## Build 118
+- creatures.js makeBogHag: rewritten (same id, name and interface). furTex (fur strands + dried blood), a fur shell (alphaMap + alphaTest) for fuzzy edges, boneTex (pitted bone). Lathe torso tapering to a point, ribs and breastbone over raw flesh, skull face, open jaw group, furry limbs with shells, addWound on shoulders and arms, makeClawHand with bony nails. The old frog-legged model and webbedHand were removed.

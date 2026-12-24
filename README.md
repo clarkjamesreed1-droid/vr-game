@@ -359,3 +359,8 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 117: The hole moved to the hub
 - The huge jagged hole is now in the main hub (the factory hall), right of the middle, in view of where you spawn. The Be the Monster lobby floor is back to normal.
 - Same look and rules: rock walls into pitch black, snapped boards on the rim, solid right up to the edge. For now falling in brings you back to the hub spawn, until it is decided where it leads.
+
+### Build 118: New look for the level 2 monster
+- The level 2 monster (still called THE BOG HAG) has a new look, from the player's picture: a rotting crawler with matted dark fur and no legs, pulling itself along on two long, heavy arms.
+- Its face is bare, pitted bone with deep empty sockets and two tiny red lights inside, bony ears and a gaping jaw full of long uneven fangs, blood running down its chest.
+- Its chest is torn open to the ribs, its shoulders and arms have open wounds, and the fur gets more and more blood-soaked down to big bony hands.
