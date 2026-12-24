@@ -1327,163 +1327,185 @@ export function makeBogHag(size = 1) {
 }
 
 export function makeWatcher(size = 1) {
+  // Build 120: the level 3 monster from the player's drawing. A tall, pale
+  // body with a long hole through its belly (a little hand grips the edge),
+  // a small grinning head on top, and a second, bigger head on a long neck
+  // that arches up and over to stare at you: huge dark eyes and a black,
+  // square mouth. It walks on two very long arms and drags a smashed guitar.
   mats();
   const sk = realSkin();
-  const skin = new THREE.MeshLambertMaterial({ color: 0x8c8a96, bumpMap: sk.bumpMap, bumpScale: 1.5 });
-  const bone = new THREE.MeshLambertMaterial({ color: 0xb8b2bc });
-  const lidMat = new THREE.MeshLambertMaterial({ color: 0x6a6672 });
-  const thread = new THREE.MeshLambertMaterial({ color: 0x1a1210 });
-  const veinEye = new THREE.MeshBasicMaterial({ color: 0xf4e8e0, fog: false });
-  const iris = [0x2a2418, 0x5a1010, 0x1a3a2a].map((c) => new THREE.MeshBasicMaterial({ color: c, fog: false }));
+  const skin = new THREE.MeshLambertMaterial({ color: 0xd6d1c6, bumpMap: sk.bumpMap, bumpScale: 1.2 });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x050404 });
+  const rimMat = new THREE.MeshLambertMaterial({ color: 0x7a2a26 });
+  const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const ring = new THREE.MeshLambertMaterial({ color: 0x6c6760 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a4a22 });
+  const woodDark = new THREE.MeshLambertMaterial({ color: 0x3a1c0c });
+  const metal = new THREE.MeshLambertMaterial({ color: 0xc8c8c0 });
   const root = new THREE.Group();
   root.scale.setScalar(size);
   const body = new THREE.Group();
   root.add(body);
   const torso = new THREE.Group();
   body.add(torso);
-  const sphere = new THREE.SphereGeometry(1, 12, 9);
 
-  // Torso: hips up to hunched shoulders.
-  const spine = new THREE.CatmullRomCurve3([V(0, 1.0, -0.05), V(0, 1.2, -0.06), V(0, 1.38, 0.0), V(0, 1.5, 0.1), V(0, 1.53, 0.2)]);
-  for (let k = 0; k <= 16; k++) {
-    const tt = k / 16, p = spine.getPoint(tt);
-    const seg = new THREE.Mesh(sphere, skin);
-    const w = tt < 0.3 ? 0.09 : 0.12 + tt * 0.03;
-    seg.scale.set(w, 0.08, w * 0.6);
-    seg.position.copy(p);
-    seg.quaternion.setFromUnitVectors(UP, spine.getTangent(tt).normalize());
-    torso.add(seg);
-  }
-  // Ribs showing on the chest, vertebrae on the back.
-  for (let k = 0; k < 5; k++) {
-    const p = spine.getPoint(0.45 + k * 0.08);
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.008, 4, 14, Math.PI), bone);
-    rib.position.copy(p); rib.rotation.set(Math.PI / 2 - 0.3, 0, 0); rib.scale.set(1, 0.65, 1);
-    torso.add(rib);
-    const v = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), bone);
-    v.position.copy(p).add(V(0, 0, -0.08));
-    torso.add(v);
+  // A long body with round shoulders, the bottom a ragged fringe (no legs).
+  {
+    const prof = [];
+    const pts = [[0.0, 0.55], [0.15, 0.57], [0.16, 0.8], [0.17, 1.2], [0.175, 1.48], [0.15, 1.6], [0.09, 1.67], [0.001, 1.69]];
+    for (const [r, y] of pts) prof.push(new THREE.Vector2(r, y));
+    const m = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), skin);
+    m.scale.set(1, 1, 0.7); torso.add(m);
+    const fringe = new THREE.ConeGeometry(0.03, 0.12, 4);
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, f = new THREE.Mesh(fringe, skin);
+      f.position.set(Math.cos(a) * 0.14, 0.53 - (k % 3) * 0.02, Math.sin(a) * 0.1); f.rotation.x = Math.PI; torso.add(f);
+    }
+    // The hole through its belly: dark right through (it shows front and back),
+    // with a raw red rim.
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), dark);
+    hole.scale.set(0.065, 0.18, 0.14); hole.position.set(0, 1.08, 0); torso.add(hole);
+    for (const z of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.14, 8, 24), rimMat);
+      rim.scale.set(0.072, 0.19, 0.06); rim.position.set(0, 1.08, z * 0.108); torso.add(rim);
+    }
+    // A little hand reaching out of the hole and gripping its edge.
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), skin);
+    palm.scale.set(0.025, 0.03, 0.02); palm.position.set(0.05, 1.1, 0.1); torso.add(palm);
+    for (let k = 0; k < 3; k++) {
+      const f = limb(skin, 0.008, 0.007, 5);
+      f.span(V(0.055, 1.1 + (k - 1) * 0.014, 0.11), V(0.09, 1.105 + (k - 1) * 0.016, 0.125)); torso.add(f);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), skin); tip.position.set(0.09, 1.105 + (k - 1) * 0.016, 0.125); torso.add(tip);
+    }
+    // The small head on top: little round eyes and a wide grin of square teeth.
+    const top = new THREE.Group(); top.position.set(-0.07, 1.82, 0.02); torso.add(top);
+    const stub = limb(skin, 0.035, 0.03, 8); stub.span(V(-0.04, 1.64, 0), V(-0.07, 1.76, 0.02)); torso.add(stub);
+    top.add(new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), skin));
+    for (const x of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.004, 5, 12), ring); e.position.set(x * 0.035, 0.025, 0.088); top.add(e);
+      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), dark); pu.position.set(x * 0.035, 0.025, 0.09); top.add(pu);
+    }
+    const grin = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.035, 0.02), dark); grin.position.set(0.005, -0.035, 0.085); top.add(grin);
+    const tooth = new THREE.BoxGeometry(0.011, 0.014, 0.008);
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) { const t = new THREE.Mesh(tooth, _toothMat); t.position.set(-0.03 + c * 0.013, -0.027 - r * 0.016, 0.096); top.add(t); }
   }
   mergeStatic(torso);
 
-  // Head: long, hairless, hanging forward of the shoulders.
-  const HEAD = V(0, 1.5, 0.36);
+  // The long neck: up out of its shoulder, arching over and down to one side.
+  const HEAD = V(0.46, 1.56, 0.32);
+  const neckCurve = new THREE.CatmullRomCurve3([V(0.1, 1.6, 0), V(0.16, 1.88, 0.02), V(0.3, 2.04, 0.1), V(0.46, 1.96, 0.22), V(0.48, 1.7, 0.3)]);
+  const neckMesh = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 30, 0.05, 10), skin);
+  body.add(neckMesh);
+  // The big head: huge dark eyes and a black square mouth.
   const head = new THREE.Group();
   head.position.copy(HEAD);
   body.add(head);
-  const neck = limb(skin, 0.04, 0.032);
-  body.add(neck);
-  const skull = new THREE.Mesh(sphere, skin);
-  skull.scale.set(0.105, 0.14, 0.12);
-  skull.position.set(0, 0.03, 0);
-  const jawM = new THREE.Mesh(sphere, skin);
-  jawM.scale.set(0.075, 0.06, 0.08); jawM.position.set(0, -0.08, 0.04);
-  head.add(skull, jawM);
-  // Stitched mouth: a dark seam with crossing stitches.
-  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.006, 0.01), thread);
-  seam.position.set(0, -0.085, 0.118); head.add(seam);
-  for (let k = 0; k < 6; k++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.035, 0.006), thread);
-    st.position.set(-0.04 + k * 0.016, -0.085, 0.12); st.rotation.z = (k % 2 ? 1 : -1) * 0.5;
-    head.add(st);
+  {
+    const sk2 = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), skin);
+    sk2.scale.set(0.15, 0.14, 0.13); head.add(sk2);
+    for (const x of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), dark);
+      e.scale.set(0.034, x < 0 ? 0.042 : 0.036, 0.02); e.position.set(x * 0.058, 0.035, 0.112); head.add(e);
+      const o = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.004, 5, 18), ring); o.scale.set(1, 1.15, 1); o.position.set(x * 0.058, 0.035, 0.112); head.add(o);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 5), shine); gl.position.set(x * 0.058 - 0.01, 0.05, 0.13); head.add(gl);
+      const bag = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 4, 10, Math.PI * 0.8), ring); bag.rotation.z = Math.PI * 1.1; bag.position.set(x * 0.058, 0.0, 0.118); head.add(bag);   // tired lines under the eyes
+    }
   }
-  mergeStatic(head);
+  const mouth = new THREE.Group();
+  mouth.position.set(-0.01, -0.06, 0.1);
+  head.add(mouth);
+  {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.085, 0.07), dark); box.rotation.z = 0.08; mouth.add(box);
+    for (let c = 0; c < 6; c++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.016, 4), _toothMat); t.rotation.x = Math.PI; t.position.set(-0.038 + c * 0.015, 0.036, 0.036); mouth.add(t); }
+  }
+  mergeStatic(mouth);
 
-  // Eyes everywhere: on the head, shoulders, chest, arms.
-  const eyes = [];
-  const addEye = (parent, at, normal, r) => {
+  // Big soft hands with three fat fingers (fingers point along -Z).
+  const fatHand = () => {
     const g = new THREE.Group();
-    g.position.copy(at);
-    g.quaternion.setFromUnitVectors(V(0, 0, 1), normal.clone().normalize());
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), veinEye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(r * 0.45, 8, 6), iris[eyes.length % 3]);
-    pupil.position.z = r * 0.7;
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
-    lid.rotation.x = Math.PI / 2;
-    lid.scale.y = 0.05;
-    g.add(ball, pupil, lid);
-    parent.add(g);
-    eyes.push({ g, pupil, lid, next: Math.random() * 4, blink: 0, r });
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), skin); palm.scale.set(0.05, 0.028, 0.05); g.add(palm);
+    for (const [x, len, a] of [[-0.03, 0.09, -0.25], [0, 0.11, 0], [0.03, 0.09, 0.25]]) {
+      const tip = V(x + Math.sin(a) * len, -0.01, -0.03 - Math.cos(a) * len);
+      const f = limb(skin, 0.016, 0.015, 8); f.span(V(x, 0, -0.03), tip); g.add(f);
+      const end = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), skin); end.position.copy(tip); g.add(end);
+    }
+    const th = limb(skin, 0.014, 0.013, 6); th.span(V(0.04, 0, 0), V(0.08, -0.01, -0.03)); g.add(th);
+    return g;
   };
-  // Head: a big cluster on the face and skull.
-  [[-0.045, 0.05, 0.1, 0.026], [0.045, 0.05, 0.1, 0.026], [0, 0.1, 0.09, 0.02], [-0.08, 0.0, 0.07, 0.015], [0.08, 0.0, 0.07, 0.015],
-    [0, 0.0, 0.115, 0.014], [-0.06, 0.11, 0.05, 0.014], [0.06, 0.11, 0.05, 0.014], [0, 0.16, 0.02, 0.016], [-0.09, 0.06, -0.02, 0.012],
-    [0.09, 0.06, -0.02, 0.012], [-0.03, -0.03, 0.105, 0.011], [0.03, -0.03, 0.105, 0.011], [0, 0.1, -0.1, 0.018]]
-    .forEach(([x, y, z, r]) => addEye(head, V(x, y + 0.03, z), V(x, y * 0.5, z).add(V(0, 0, 0.02)), r));
-  // Body eyes.
-  for (let k = 0; k < 16; k++) {
-    const tt = 0.3 + Math.random() * 0.65, p = spine.getPoint(tt);
-    const a = (Math.random() - 0.5) * Math.PI * 1.6 + (k % 4 === 0 ? Math.PI : 0);
-    const n = V(Math.sin(a), 0.1, Math.cos(a));
-    addEye(body, p.clone().add(V(n.x * 0.12, 0, n.z * 0.08)), n, 0.012 + Math.random() * 0.016);
+  // The smashed guitar: a cracked body with a chunk missing, the neck
+  // snapped and hanging, strings dangling loose.
+  const guitar = new THREE.Group();
+  {
+    const neckA = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.3), woodDark); neckA.position.set(0, 0, -0.12); guitar.add(neckA);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.022, 0.1), woodDark); head.position.set(0, 0, 0.06); guitar.add(head);
+    for (let k = 0; k < 6; k++) { const pg = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.03, 5), metal); pg.rotation.z = Math.PI / 2; pg.position.set((k % 2 ? 1 : -1) * 0.045, 0, 0.03 + Math.floor(k / 2) * 0.03); guitar.add(pg); }
+    const neckB = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.22), woodDark); neckB.position.set(0.03, -0.04, -0.37); neckB.rotation.set(0.35, 0.25, 0); guitar.add(neckB);   // snapped at an angle
+    const bodyG = new THREE.Group(); bodyG.position.set(0.06, -0.12, -0.68); bodyG.rotation.set(0.35, 0.25, 0.1); guitar.add(bodyG);
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -0.04);
+    shape.bezierCurveTo(0.13, -0.06, 0.12, 0.1, 0.07, 0.12); shape.bezierCurveTo(0.05, 0.14, 0.14, 0.2, 0.15, 0.3);
+    shape.lineTo(0.09, 0.28); shape.lineTo(0.11, 0.34); shape.lineTo(0.04, 0.31); shape.lineTo(0.02, 0.39);   // the smashed-in chunk
+    shape.bezierCurveTo(-0.08, 0.4, -0.18, 0.3, -0.12, 0.16); shape.bezierCurveTo(-0.08, 0.12, -0.16, 0.04, -0.1, -0.02); shape.bezierCurveTo(-0.07, -0.05, -0.03, -0.04, 0, -0.04);
+    const gb = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }), wood);
+    gb.rotation.x = -Math.PI / 2; gb.position.set(0, -0.035, 0.0); gb.scale.set(1.2, 1.2, 1); bodyG.add(gb);
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.04, 14), dark); sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.037, -0.2); bodyG.add(sh);
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.002, 0.2), dark); crack.rotation.y = 0.5; crack.position.set(-0.05, 0.037, -0.12); bodyG.add(crack);
+    for (let k = 0; k < 4; k++) { const st = limb(metal, 0.0015, 0.0015, 3); st.span(V(-0.01 + k * 0.007, 0.012, -0.25), V(-0.06 + k * 0.03, -0.12 - k * 0.04, -0.45 + k * 0.02)); guitar.add(st); }   // loose strings
   }
+  mergeStatic(guitar);
 
-  // Arms: very long, hanging to the knees; long-fingered claws.
-  const sh = [-1, 1].map((x) => V(x * 0.17, 1.48, 0.14));
+  const sh = [-1, 1].map((x) => V(x * 0.19, 1.56, 0.02));
   const arms = [-1, 1].map((side) => {
-    const upper = limb(skin, 0.032, 0.024), fore = limb(skin, 0.024, 0.018);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), bone);
-    const hand = makeClawHand(1.5);
+    const upper = limb(skin, 0.05, 0.042, 10), fore = limb(skin, 0.042, 0.036, 10);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), skin);
+    const hand = fatHand();
+    if (side > 0) hand.add(guitar);
     mergeStatic(hand);
     root.add(upper, fore, elbow, hand);
-    // A few eyes along each forearm.
-    const armEyes = [0.3, 0.55, 0.8].map(() => null);
-    return { side, upper, fore, elbow, hand, armEyes };
-  });
-  // Legs: long and thin, digitigrade-ish.
-  const legs = [-1, 1].map((side) => {
-    const thigh = limb(skin, 0.045, 0.03), shin = limb(skin, 0.03, 0.02);
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), bone);
-    const foot = new THREE.Mesh(sphere, skin);
-    foot.scale.set(0.04, 0.025, 0.11);
-    root.add(thigh, shin, knee, foot);
-    return { side, thigh, shin, knee, foot };
+    return { side, upper, fore, elbow, hand };
   });
 
-  let t = 0;
-  const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0), hip = V(0, 0, 0), kn = V(0, 0, 0), ft = V(0, 0, 0);
+  let t = 0, smashT = 0;
+  const SMASH = 0.9;
+  const shW = V(0, 0, 0), el = V(0, 0, 0), wr = V(0, 0, 0);
   const setArm = (A, s, w) => {
-    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.08, 0.02, -0.1));
+    el.addVectors(s, w).multiplyScalar(0.5).add(V(A.side * 0.12, 0.04, -0.12));
     A.upper.span(s, el); A.fore.span(el, w);
-    A.elbow.position.copy(el);
-    A.hand.position.copy(w);
+    A.elbow.position.copy(el); A.hand.position.copy(w);
   };
   return {
     root,
-    slots: { head, hc: V(0, 0.03, 0), hr: 0.13, body, neck: V(0, 1.48, 0.18), sw: 0.2 }, radius: 0.5 * size, size, head: HEAD,
+    slots: { head, hc: V(0, 0.03, 0), hr: 0.15, body, neck: V(0.47, 1.68, 0.3), sw: 0.24 }, radius: 0.5 * size, size, head: HEAD,
+    smash() { smashT = SMASH; },
     update(dt, pos, heading, speed) {
       t += dt * (1 + speed * 2.2);
       root.position.copy(pos);
       if (heading.lengthSq() > 0) root.rotation.y = Math.atan2(heading.x, heading.z);
       const moving = Math.min(1, speed / 1.2);
-      body.position.y = Math.abs(Math.sin(t)) * 0.04 * moving - 0.02;
-      body.rotation.z = Math.sin(t) * 0.04 * moving;
-      head.rotation.y = Math.sin(t * 0.35) * 0.5;             // slowly looking around
-      head.rotation.z = Math.sin(t * 0.5) * 0.15 + 0.1;
-      neck.span(V(0, 1.48, 0.18).add(body.position), head.position.clone().add(body.position).add(V(0, -0.06, -0.06)));
+      // It swings its body between its arms like crutches.
+      body.position.y = Math.abs(Math.sin(t)) * 0.06 * moving;
+      body.position.z = Math.sin(t * 2) * 0.04 * moving;
+      body.rotation.z = Math.sin(t) * 0.05 * moving;
+      head.rotation.z = Math.sin(t * 0.4) * 0.2;                         // the big head sways on its neck
+      head.rotation.y = Math.sin(t * 0.27) * 0.3;
+      mouth.scale.y = 1 + Math.max(0, Math.sin(t * 0.7)) * 0.4;
+      if (smashT > 0) smashT = Math.max(0, smashT - dt);
       for (const A of arms) {
-        const ph = t + (A.side > 0 ? 0 : Math.PI);
+        const ph = t + (A.side > 0 ? Math.PI : 0);
         shW.copy(sh[A.side < 0 ? 0 : 1]).add(body.position);
-        wr.set(A.side * 0.26, 0.55 + Math.max(0, Math.sin(ph)) * 0.06 * moving, 0.25 + Math.sin(ph) * 0.25 * moving);
+        if (A.side > 0 && smashT > 0) {
+          // Raise the guitar overhead, then bring it down hard in front.
+          const p = 1 - smashT / SMASH;
+          if (p < 0.45) wr.set(0.25, 1.5 + p / 0.45 * 0.9, 0.1 - p * 0.3);
+          else { const q = Math.min(1, (p - 0.45) / 0.2); wr.set(0.2, 2.4 - q * 2.1, -0.03 + q * 0.85); }
+          setArm(A, shW, wr);
+          A.hand.rotation.set(p < 0.45 ? -2.2 : -2.2 + Math.min(1, (p - 0.45) / 0.2) * 3.4, 0, 0);
+          continue;
+        }
+        const lift = Math.max(0, Math.cos(ph)) * 0.16 * moving;
+        wr.set(A.side * 0.36, 0.06 + lift, 0.18 + Math.sin(ph) * 0.35 * moving);
         setArm(A, shW, wr);
-        A.hand.rotation.set(1.2, A.side * 0.2, 0);
-      }
-      for (const Lg of legs) {
-        const ph = t + (Lg.side > 0 ? Math.PI : 0);
-        hip.set(Lg.side * 0.09, 1.0, -0.05).add(body.position);
-        ft.set(Lg.side * 0.14, 0.03 + Math.max(0, Math.sin(ph)) * 0.12 * moving, Math.cos(ph) * 0.3 * moving);
-        kn.set(Lg.side * 0.13, 0.52, (hip.z + ft.z) / 2 + 0.14);
-        Lg.thigh.span(hip, kn); Lg.shin.span(kn, ft);
-        Lg.knee.position.copy(kn);
-        Lg.foot.position.copy(ft).add(V(0, 0, 0.06));
-      }
-      // Eyes blink out of step and the pupils twitch.
-      for (const e of eyes) {
-        e.next -= dt;
-        if (e.next <= 0) { e.blink = 0.18; e.next = 1.5 + Math.random() * 5; }
-        if (e.blink > 0) e.blink -= dt;
-        e.lid.scale.y = e.blink > 0 ? 1 : 0.05;
-        if (Math.random() < 0.02) e.pupil.position.set((Math.random() - 0.5) * e.r * 0.6, (Math.random() - 0.5) * e.r * 0.6, e.r * 0.7);
+        A.hand.rotation.set(0.15, A.side * 0.2, 0);
       }
     },
     reach(handsWorld) {

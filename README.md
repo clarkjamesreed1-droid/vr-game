@@ -370,3 +370,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - Thicker, shaggier fur (a second fuzzy layer and tufts of matted fur over a hunched hump).
 - Taller and more hunched, with heavier arms and bigger, knobbly hands.
 - More rotting wounds, some rotted down to the bone, on the shoulders, chest and arms.
+
+### Build 120: New level 3 monster with a guitar smash
+- THE WATCHER (level 3) has a new look, from the player's drawing: a tall, pale body with a long hole through its belly (a little hand grips the edge), a small grinning head on top, and a long neck that arches over to a second, bigger head with huge dark eyes and a black square mouth. It walks on two very long arms with fat fingers and drags a smashed guitar.
+- New ability, Guitar smash (Y): it swings the guitar overhead and slams it down. The survivor right in front of it (within about 2.6 m) is squashed flat like a pancake and stuck for 4 seconds; their view drops to the floor. 20 second cooldown (2 seconds after a miss). It still sees in the dark.

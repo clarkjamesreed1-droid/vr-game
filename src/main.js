@@ -81,7 +81,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Scarier level 2 - build 119';
+export const BUILD = 'Guitar smash - build 120';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -737,16 +737,16 @@ function canSee(a, b) {
   }
   return true;
 }
-function webTarget(headWorld) {
+function webTarget(headWorld, range = WEB_RANGE, cone = WEB_CONE) {
   const fwd = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
   const cands = [];
   for (const r of remotes.values()) if (r.model && r.look !== 'monster' && !r.dead && !r.out && roundPlayers?.has(r.id)) cands.push({ id: r.id, p: r.shownHead });
   if (bot && !bot.held) cands.push({ id: 'bot', p: bot.model.worldPoint('head') });
-  let best = null, bestD = WEB_RANGE;
+  let best = null, bestD = range;
   for (const c of cands) {
     const d = _webTmp.subVectors(c.p, headWorld).setY(0);
     const dist = d.length();
-    if (dist > bestD || dist < 0.01 || d.normalize().dot(fwd) < WEB_CONE || !canSee(headWorld, c.p)) continue;
+    if (dist > bestD || dist < 0.01 || d.normalize().dot(fwd) < cone || !canSee(headWorld, c.p)) continue;
     best = c; bestD = dist;
   }
   return best;
@@ -813,7 +813,43 @@ function updateWebs(dt) {
   webEyes.visible = mine && role === 'survivor';
 }
 const _up = new THREE.Vector3(0, 1, 0);
-function clearWebs() { for (const w of webFx) scene.remove(w.group); webFx.length = 0; webEyes.visible = false; }
+function clearWebs() { for (const w of webFx) scene.remove(w.group); webFx.length = 0; webEyes.visible = false; clearFlat(); }
+// The Watcher (level 3, build 120): it smashes the survivor right in front of
+// it with its broken guitar and squashes them flat like a pancake for a while.
+const SMASH_TIME = 4, SMASH_COOLDOWN = 20, SMASH_RANGE = 2.6, SMASH_CONE = Math.cos(THREE.MathUtils.degToRad(55));
+const flatFx = new Map();   // player id ('bot' for the AI) -> seconds since smashed
+let myFlatK = 0;            // how flat I am right now (0..1)
+function flatRoot(id) { return id === 'bot' ? bot?.model?.root : id === net.id ? null : remotes.get(id)?.model?.root; }
+function flatten(id) { flatFx.set(id, 0); sound.bang(); sound.clatter(); }
+function updateFlat(dt) {
+  myFlatK = 0;
+  for (const [id, t0] of flatFx) {
+    const t = t0 + dt, root = flatRoot(id);
+    const k = t > SMASH_TIME ? 0 : Math.min(1, t / 0.08, (SMASH_TIME - t) / 0.4);
+    if (root) root.scale.set(1 + 0.7 * k, 1 - 0.88 * k, 1 + 0.7 * k);
+    if (id === net.id) myFlatK = k;
+    if (t > SMASH_TIME) flatFx.delete(id); else flatFx.set(id, t);
+  }
+}
+function clearFlat() { for (const id of flatFx.keys()) flatRoot(id)?.scale.set(1, 1, 1); flatFx.clear(); myFlatK = 0; }
+function doSmash(headWorld) {
+  const tg = webTarget(headWorld, SMASH_RANGE, SMASH_CONE);
+  screamCooldown = tg ? SMASH_COOLDOWN : 2;
+  pulseBoth(1, 350);
+  sound.whoosh();
+  if (mpOn() && roundPlayers) net.send({ t: 'smash', v: tg ? tg.id : '', p: _arr(headWorld) });
+  if (!tg) { hud.announce(['MISSED!', 'Get right up close and face them'], 1.5, '#ff6050'); return; }
+  flatten(tg.id);
+  if (tg.id === 'bot') bot.stun = Math.max(bot.stun, SMASH_TIME);
+  hud.announce(['SMASHED FLAT!', tg.id === 'bot' ? 'Pancaked the survivor' : `Pancaked ${remoteName(tg.id)}`], 2, '#ff6050');
+}
+net.on('smash', (m) => {
+  if (!inMyRound(m)) return;
+  remotes.get(m.f)?.model?.smash?.();
+  if (!m.v) { sound.whoosh(); return; }
+  flatten(m.v);
+  if (m.v === net.id && role === 'survivor' && !myDead && !myOut) frozenByScream(SMASH_TIME, ['SMASHED FLAT!', 'You got pancaked by a guitar!']);
+});
 function doWeb(headWorld) {
   const tg = webTarget(headWorld);
   if (!tg) { hud.announce(['NO ONE IN FRONT', 'Face a survivor you can see'], 1.5, '#ff6050'); screamCooldown = 1; return; }
@@ -3288,6 +3324,7 @@ function frame(time) {
   const holder = beingHeldBy && remotes.get(beingHeldBy);
   if (holder?.heldAt) { loco.rig.copy(holder.heldAt).sub(headLocal); loco.velocity.set(0, 0, 0); }
   rig.position.copy(loco.rig);
+  if (myFlatK > 0) rig.position.y -= myFlatK * Math.max(0, headLocal.y - 0.3);   // squashed flat: your view drops to the floor
   const headWorld = loco.rig.clone().add(headLocal);
   mySpeed += (Math.min(10, lastRigPos.distanceTo(loco.rig) / Math.max(dt, 1e-3)) - mySpeed) * 0.15;
   lastRigPos.copy(loco.rig);
@@ -3691,6 +3728,7 @@ function frame(time) {
       else if (sk.screech) doScreech();
       else if (sk.teleport) doTeleport(headWorld);
       else if (sk.web) doWeb(headWorld);
+      else if (sk.smash) doSmash(headWorld);
     }
     screamLatch = screamBtn;
     updateOrgans(dt, !myDead && !isGhost());
@@ -3708,7 +3746,7 @@ function frame(time) {
     if (round.state === 'countdown') wristLines = [role === 'monster' ? 'YOU ARE THE MONSTER' : 'GET READY', String(Math.ceil(round.countdown))];
     else if (role === 'monster' && releaseIn > 0 && live) { wristLines = ['RELEASED IN', String(Math.ceil(releaseIn))]; wristColor = '#ff6050'; }
     else if (role === 'monster' && live) {
-      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : sk.web ? 'WEB' : '';
+      const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : sk.web ? 'WEB' : sk.smash ? 'SMASH' : '';
       const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: Y`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
       if (mimic) wristLines[0] = mimicOf ? `YOU LOOK LIKE ${remoteName(mimicOf)}` : disguise >= 0 ? `YOU ARE A ${PROPS[disguise].name}` : mimicCool > 0 ? `MIMIC IN ${Math.ceil(mimicCool)}s` : 'HUNT · A/X = DISGUISE';
@@ -3771,6 +3809,7 @@ function frame(time) {
   }
   updateBlur(dt, t);
   updateWebs(dt);
+  updateFlat(dt);
   hud.update(t, handLocals[0] ? loco.hands[0].visual : null, headWorld, wristLines, wristColor);
   world.tick(t);
   if (gameState === 'hotel') {

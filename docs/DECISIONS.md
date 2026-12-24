@@ -518,3 +518,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 119
 - makeBogHag: second fur shell (alphaTest 0.72), hump + 46 fur tufts, torso 0.7 tall, head at (0, 1.17, 0.36), arms 0.092/0.075, hands 2.8x with knuckles. Sockets are four overlapping dark blobs each. boneTex has cracks. addWound takes opts.bone to always show bone.
+
+## Build 120
+- creatures.js makeWatcher rewritten: lathe torso with fringe, black see-through belly hole with rims, small top head, TubeGeometry neck to a big head offset to the side (HEAD (0.46,1.56,0.32)), fat 3-finger hands, merged smashed guitar on the right hand, smash() swing animation.
+- main.js: webTarget takes range/cone; doSmash + net smash message; flatFx squashes the target root (bot / remotes) and drops my rig view (myFlatK). monsters.js watcher has smash: true.
