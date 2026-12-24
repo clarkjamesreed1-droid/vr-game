@@ -10,6 +10,7 @@
 //   - pieces never go in corridors (walls on both sides).
 // Same seed (the map's name) -> the same map every time, for every player.
 import { BLOCKED } from '../ai.js';
+import { addDesigns } from './designs.js';
 
 function rng(str) { let s = 2166136261; for (const c of str) s = Math.imul(s ^ c.charCodeAt(0), 16777619); return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -119,5 +120,5 @@ export function addCreative(def, opts = {}) {
   const out = { ...def };
   if (def.floors) out.floors = text; else out.layout = text[0];
   out.creative = placed;
-  return out;
+  return addDesigns(out);   // build 127: climbing towers, hop pillars, steps up to ledges
 }

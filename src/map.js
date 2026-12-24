@@ -1,6 +1,7 @@
 // HUSH: turns a text map (see src/maps/) into 3D geometry + colliders.
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
+import { buildGadgets } from './gadgets.js';
 
 const C = {
   wall: 0xc9b65e,
@@ -787,8 +788,12 @@ export function buildMap(scene, def, lighting) {
     theaterDeco?.tick(t, blackout ? 0.25 : 1);   // the films keep playing (dimly) even in a blackout
   }
 
+  // Build 127: bounce pads, vents and moving floors (gadgets.js).
+  const gadgets = buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders });
+
   return {
     def,
+    gadgets,
     root,
     colliders,
     spawns,

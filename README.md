@@ -409,3 +409,11 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - New in the extra space: a crate mountain to climb (front left), more crate stacks, two more conveyor belts, a second forklift, more barrels, plants, arcade machines and a second break-room corner, 20 steel columns, more hanging lamps, chains, oil puddles and light shafts, and a row of tall factory windows along the back.
 - The zipline still starts on the catwalk; its bottom end moved so it's as steep as before.
 - The hole in the floor is where it was.
+
+### Build 127: map gadgets, climbing designs, and the Mimic transforms
+- Every Be the Monster map has new GADGETS, each with its own look:
+  - BOUNCE PADS: step on one and it throws you high in the air, up onto high ledges (scrolls!), crates and climbing towers, or away from the monster. They work for the monster too. The Circus has 6 trampolines; the Workshop toy springs; the Playplace bounce pads; and more.
+  - VENTS: a pair of floor grates with a matching coloured frame and sign. Stand on one for a moment (survivors only) and you crawl through and pop out of the other one, far away. The monster is too big to fit, but it can wait at the other end. Laundry chutes in the hospital, tube slides in the Playplace, secret tunnels in the Labyrinth, a chimney in the Workshop, a clown hatch in the Circus...
+  - MOVING FLOORS: conveyor belts (Workshop, Backrooms, Circus, Playplace) and slippery wet floors (hospital, theater) that carry you along.
+- Climbing DESIGNS to run around and parkour on: 2x2 spiral TOWERS (climb round and up), HOP pillars (three pillars with gaps, each higher: jump across) and STEPS up to the high scroll ledges. In each map's colours. (The Labyrinth is too tight for them; it has the gadgets.)
+- MIMIC: the Mimic now starts hidden with the survivors, looking just like itself. Nobody knows who it is. Once the monster is released, press B/Y to TRANSFORM: you freeze, shudder and swell up inside a red glow for about a second and a half (everyone near you sees and hears it), then burst into the monster in a spray of blood and can grab. A/X still copies someone else or a prop. Survivors can still touch someone they suspect to stun it, even mid-transformation.

@@ -3,7 +3,7 @@
 // No rendering here, so it can be unit-tested in Node.
 import { Vector3 } from '../lib/three/three.module.js';
 
-const BLOCKED = new Set(['#', 'h', 'b', 'T', '~', '@', '%', 'w', 'W', 'o', 'a', 'l', 'p', '=', 'd', 'm']); // walls, ledges, crates, trees, holes in an upper floor, outside, sealed ceiling; build 101: windows, sofas, arcades, pillars, plants, low walls
+const BLOCKED = new Set(['#', 'h', 'b', 'T', '~', '@', '%', 'w', 'W', 'o', 'a', 'l', 'p', '=', 'd', 'm', '1', '2', '3', '4']); // walls, ledges, crates, trees, holes in an upper floor, outside, sealed ceiling; build 101: windows, sofas, arcades, pillars, plants, low walls; build 127: climbing blocks '1'-'4'
 export { BLOCKED };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Staircases (on a floor's layout): arrows point the way UP.

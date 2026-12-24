@@ -84,7 +84,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Bigger hub - build 126';
+export const BUILD = 'Map gadgets - build 127';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -452,6 +452,11 @@ let disguise = -1;           // index into PROPS, -1 = yourself
 let mimic = false, mimicOf = null, mimicIdx = -1, mimicCool = 0;
 const mimicLatch = { on: false, off: false };
 const MIMIC_TOUCH = 0.45, MIMIC_STUN = 2.5, MIMIC_COOLDOWN = 8;
+// Build 127: the Mimic starts hidden among the survivors, looking like itself, and
+// TRANSFORMS (B/Y) into the monster: MIMIC_TF seconds of shaking and growing.
+const MIMIC_TF = 1.4;
+const TF_GLOW_GEO = new THREE.SphereGeometry(1, 16, 12);
+let mimicTf = 0;
 let disguiseCool = 0;
 let myProp = null;            // your own prop (you see it at your feet)
 const disguiseLatch = { on: false, off: false };
@@ -1148,6 +1153,24 @@ function updateRemote(remote, dt) {
   }
   remote.model.reach(hands);
   remote.model.fist?.(remote.fist);
+  // MIMIC transforming (build 127): the disguise shudders and swells before it bursts.
+  if (remote.tfUntil > performance.now()) {
+    const u = (performance.now() - remote.tfAt) / (remote.tfUntil - remote.tfAt), j = 0.03 + 0.09 * u;
+    remote.model.root.position.x += (Math.random() - 0.5) * j; remote.model.root.position.z += (Math.random() - 0.5) * j;
+    if (remote.tfModel !== remote.model) { remote.tfModel = remote.model; remote.tfBase = remote.model.root.scale.clone(); }
+    const sw = 1 + 0.9 * Math.pow(u, 1.5) + Math.sin(u * 50) * 0.08 * u, b = remote.tfBase;
+    remote.model.root.scale.set(b.x * sw * (1 - 0.12 * u), b.y * sw * (1 + 0.2 * u), b.z * sw * (1 - 0.12 * u));
+    remote.model.root.rotation.z = Math.sin(u * 60) * 0.14 * u;
+    // a red glow swelling round it
+    if (!remote.tfFx) { remote.tfFx = new THREE.Mesh(TF_GLOW_GEO, new THREE.MeshBasicMaterial({ color: 0xc00808, transparent: true, opacity: 0, depthWrite: false, fog: false })); scene.add(remote.tfFx); }
+    remote.tfFx.position.copy(remote.shownHead).y -= 0.3;
+    remote.tfFx.scale.setScalar(0.5 + 0.9 * u + Math.sin(u * 40) * 0.06);
+    remote.tfFx.material.opacity = 0.12 + 0.38 * u * (0.75 + 0.25 * Math.sin(u * 70));
+  } else if (remote.tfModel) {
+    if (remote.tfModel === remote.model) { remote.model.root.scale.copy(remote.tfBase); remote.model.root.rotation.z = 0; }
+    remote.tfModel = null;
+    if (remote.tfFx) { scene.remove(remote.tfFx); remote.tfFx.material.dispose(); remote.tfFx = null; }
+  }
   if (remote.ghost) ghostShimmer(remote.model, performance.now() / 1000, remote.color);
   else dressModel(remote.model, copy ? copy.ac : remote.ac);
   remote.model.root.visible = !remote.iv; // the Shade's shadow walk
@@ -1529,7 +1552,7 @@ function clearAI() {
   beingHeldBy = null;
   roundPlayers = null;
   myDead = myOut = false;
-  decoys?.remove(); decoys = null; disguise = -1; mimicOf = null; mimicIdx = -1; mimicCool = 0; if (myProp) { myProp.removeFrom(scene); myProp = null; } disguiseCool = 0; hideMode = false;
+  decoys?.remove(); decoys = null; disguise = -1; mimicOf = null; mimicIdx = -1; mimicCool = 0; mimicTf = 0; if (myProp) { myProp.removeFrom(scene); myProp = null; } disguiseCool = 0; hideMode = false;
   ghostPowers.reset(); ghostVel.set(0, 0, 0); flickerAt = -99;
   scare.done = false;
   for (const sp of [...markers.monster, ...markers.survivor]) sp.visible = false;
@@ -2292,13 +2315,21 @@ function startRound(setup, mp = null, local = false) {
       loco.setSpawn(randomSpawn());
       const goal = round.theme === 'locate' ? `Find ${round.needed} ${ITEM().many.toLowerCase()}, then escape` : round.theme === 'hide' ? 'HIDE! A/X turns you into a prop' : 'Survive for 2:30';
       if (infection) hud.announce(['INFECTION!', `${names(monsterIds)} is infected`, 'One touch and you turn into a monster', `Last humans standing win ${INFECT_COINS} coins`], 6, '#8aff60');
-      else if (mimic) hud.announce(['MIMIC!', 'The monster can look like ANY of you, or a prop', "Touch someone you don't trust:", 'if it is the Mimic, it is stunned. RUN!'], 7, '#ff8040');
+      else if (mimic) hud.announce(['MIMIC!', 'One of you is secretly the monster', 'It can look like ANY of you, or a prop', "Touch someone you don't trust:", 'if it is the Mimic, it is stunned. RUN!'], 7, '#ff8040');
       else hud.announce(['YOU ARE A SURVIVOR', goal, seesRound() ? "IT SEES YOU: freeze and it can't see you" : `${monsterIds.length > 1 ? 'MONSTERS' : 'MONSTER'}: ${names(monsterIds)}`], 5, '#f2e6b0');
     } else {
       const k = monsterIds.indexOf(net.id);
-      loco.setSpawn(world.monsterSpawn.clone().add(DROP).add(new THREE.Vector3(k * 1.2, 0, 0)));
-      frozenAt = loco.rig.clone();
-      if (mimic) hud.announce(['YOU ARE THE MIMIC', 'A/X: look like a player (again = the next one, then props)', 'B/Y: turn back. You can only grab in your real form', 'If they touch you while disguised, you are stunned'], 8, '#ff8040');
+      if (mimic) {
+        // Build 127: the Mimic starts with the survivors, looking just like itself. Nobody knows.
+        loco.setSpawn(randomSpawn());
+        mimicOf = net.id; mimicIdx = 0; mimicTf = 0;
+        setPlayerLook('survivor');
+        hud.announce(['YOU ARE THE MIMIC', 'You look like yourself. Nobody knows!', 'B/Y: TRANSFORM into the monster and grab them', 'A/X: copy someone else (or a prop)', 'If they touch you first, you are stunned'], 8, '#ff8040');
+      } else {
+        loco.setSpawn(world.monsterSpawn.clone().add(DROP).add(new THREE.Vector3(k * 1.2, 0, 0)));
+        frozenAt = loco.rig.clone();
+      }
+      if (mimic) { /* announced above */ }
       else if (infection) hud.announce(['YOU ARE PATIENT ZERO', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to infect`, 'Just TOUCH them with a hand'], 6, '#8aff60');
       else hud.announce(['YOU ARE THE MONSTER', `${survivorCount} survivor${survivorCount === 1 ? '' : 's'} to catch`, seesRound() ? 'IT SEES YOU: you only see them when they MOVE' : 'Grab them, then rip them apart'], 6, '#ff5040');
     }
@@ -2490,8 +2521,35 @@ net.on('reveal', (m) => {
 const mimicDisguised = () => mimic && role === 'monster' && (!!mimicOf || disguise >= 0);
 function mimicTurnBack(loud) {
   if (!mimicDisguised()) return;
-  mimicOf = null; disguise = -1; mimicIdx = -1;
+  mimicOf = null; disguise = -1; mimicIdx = -1; mimicTf = 0;
+  if (playerLook !== 'monster') setPlayerLook('monster');
   if (loud) { net.send({ t: 'mimback' }); sound.growl(); pulseBoth(0.8, 200); }
+}
+// The transformation: frozen to the spot, shaking and growing from your own size
+// to the monster's, then a burst into your real form (everyone sees it: 'mimtf').
+function startMimicTf() {
+  mimicTf = MIMIC_TF;
+  frozenAt = loco.rig.clone();
+  net.send({ t: 'mimtf' });
+  sound.moan(); sound.slide(MIMIC_TF * 0.9);
+  hud.announce(['TRANSFORMING...'], MIMIC_TF, '#ff5040');
+}
+function updateMimicTf(dt) {
+  if (mimicTf <= 0) return;
+  mimicTf = Math.max(0, mimicTf - dt);
+  const u = 1 - mimicTf / MIMIC_TF, e = u * u * (3 - 2 * u);
+  // grow from survivor size to monster size (with a shudder), the body sinking into it
+  const s = THREE.MathUtils.lerp(SIZE.survivor, monsterSize(), e) * (1 + Math.sin(u * 40) * 0.025 * u) * (tinyNow ? TINY : 1);
+  rig.scale.setScalar(s); playerSize = s; loco.cfg.bodyLength = baseBodyLength * s;
+  if (Math.random() < dt * 14) pulse(Math.random() < 0.5 ? 0 : 1, 0.3 + 0.7 * u, 40);
+  if (mimicTf > 0) return;
+  mimicTurnBack(true);
+  frozenAt = null;
+  sound.screech(); pulseBoth(1, 350);
+  if (!blurSaved && scene.fog) blurSaved = { near: scene.fog.near, far: scene.fog.far, color: scene.fog.color.clone() };
+  blurT = 0.6;    // a quick smear as you burst out
+  screamLatch = true;
+  hud.announce(['REAL FORM', 'GRAB THEM!'], 1.8, '#ff3030');
 }
 function updateMimic(dt, live) {
   if (!mimic) return;
@@ -2500,20 +2558,26 @@ function updateMimic(dt, live) {
     const on = pressed(0, BTN.ax) || pressed(1, BTN.ax), off = pressed(0, BTN.by) || pressed(1, BTN.by);
     if (!live || myDead) { mimicTurnBack(false); mimicLatch.on = on; mimicLatch.off = off; return; }
     // The forms: every survivor still alive, then every prop.
-    const forms = [];
+    const forms = [{ id: net.id }];   // build 127: yourself first (how you start)
     for (const [id, r] of roundPlayers || []) if (r === 'survivor' && remotes.get(id) && !remotes.get(id).dead && !remotes.get(id).out) forms.push({ id });
     for (let k = 0; k < PROPS.length; k++) forms.push({ prop: k });
+    updateMimicTf(dt);
+    if (mimicTf > 0) { mimicLatch.on = on; mimicLatch.off = off; return; }
     if (on && !mimicLatch.on) {
       if (mimicCool > 0) hud.announce([`DISGUISE IN ${Math.ceil(mimicCool)}s`], 1, '#ff6050');
       else if (forms.length) {
         mimicIdx = (mimicIdx + 1) % forms.length;
         const f = forms[mimicIdx];
         mimicOf = f.id || null; disguise = f.prop ?? -1;
-        hud.announce(mimicOf ? [`YOU LOOK LIKE ${remoteName(mimicOf)}`, 'Act normal...', 'B/Y: turn back and GRAB'] : [`YOU ARE A ${PROPS[disguise].name}`, 'Stand still!', 'B/Y: turn back and GRAB'], 2.5, '#ff8040');
+        setPlayerLook(mimicOf ? 'survivor' : 'monster');
+        hud.announce(mimicOf ? [mimicOf === net.id ? 'YOU LOOK LIKE YOURSELF' : `YOU LOOK LIKE ${remoteName(mimicOf)}`, 'Act normal...', 'B/Y: TRANSFORM and GRAB'] : [`YOU ARE A ${PROPS[disguise].name}`, 'Stand still!', 'B/Y: TRANSFORM and GRAB'], 2.5, '#ff8040');
         sound.whoosh(); pulseBoth(0.4, 80);
       }
     }
-    if (off && !mimicLatch.off && mimicDisguised()) { mimicTurnBack(true); screamLatch = true; hud.announce(['REAL FORM', 'GRAB THEM!'], 1.5, '#ff5040'); }
+    if (off && !mimicLatch.off && mimicDisguised()) {
+      if (releaseIn > 0) hud.announce([`YOU CAN TRANSFORM IN ${Math.ceil(releaseIn)}s`, 'Blend in...'], 1.2, '#ff6050');
+      else startMimicTf();
+    }
     // The player you copied is gone (caught, out or left): turn back.
     if (mimicOf && !forms.some((f) => f.id === mimicOf)) mimicTurnBack(true);
     mimicLatch.on = on; mimicLatch.off = off;
@@ -2541,20 +2605,28 @@ net.on('unmask', (m) => {
   if (!inMyRound(m)) return;
   if (m.v === net.id) {
     if (!mimicDisguised()) return;
-    mimicTurnBack(false); mimicCool = MIMIC_COOLDOWN;
+    mimicTurnBack(false); mimicCool = MIMIC_COOLDOWN;   // (also ends a transformation)
     frozenAt = loco.rig.clone(); stunT = MIMIC_STUN;
     sound.screech(); pulseBoth(1, 400);
     hud.announce(['FOUND OUT!', `${remoteName(m.f)} touched you`, `Stunned for ${MIMIC_STUN} seconds`], 2.5, '#ff3030');
   } else {
     const r = remotes.get(m.v);
-    if (r) { r.mimicOf = null; r.disguise = -1; r.revealUntil = performance.now() + 900; }
+    if (r) { r.mimicOf = null; r.disguise = -1; r.revealUntil = performance.now() + 900; r.tfUntil = 0; }
     if (role === 'survivor') hud.announce([`${remoteName(m.f)} FOUND THE MIMIC!`, 'RUN!'], 2, '#ff3030');
   }
 });
 // The Mimic turned back into its real form: everyone near hears it.
+net.on('mimtf', (m) => {
+  if (!inMyRound(m)) return;
+  const r = remotes.get(m.f);
+  if (r) { r.tfAt = performance.now(); r.tfUntil = r.tfAt + MIMIC_TF * 1000; }
+  if (r && r.head.distanceTo(loco.rig.clone().add(headLocal)) < 18) sound.moan(r.head);
+});
 net.on('mimback', (m) => {
   if (!inMyRound(m)) return;
   const r = remotes.get(m.f);
+  // Build 127: it bursts out of its disguise.
+  if (r && r.tfUntil) { r.tfUntil = 0; gore.splash(r.shownHead.clone(), 60, 3, null); gore.splash(r.shownHead.clone().setY(r.shownHead.y - 0.4), 40, 2, null); sound.screech(); }
   if (r && r.head.distanceTo(loco.rig.clone().add(headLocal)) < 14) { sound.growl(); hud.announce(['YOU HEAR SOMETHING CHANGE...'], 1.5, '#ff5040'); }
 });
 // An AI monster can't tell a still prop from a real one: it wanders between
@@ -3753,6 +3825,14 @@ function frame(time) {
   if (gameState !== 'round' && stunT > 0 && (stunT -= dt) <= 0) frozenAt = null;
   if (gameState === 'round') {
     handleEvents(round.update(dt));
+    // Build 127: bounce pads, vents (survivors only) and moving floors (gadgets.js).
+    world.gadgets?.update(dt, t, {
+      head: headWorld, floorY: world.root.position.y, loco, alive: !myDead && !myOut && !frozenAt,
+      survivor: role === 'survivor',
+      onPad: () => { sound.beep(220, 0.08, 0.2, 'triangle'); setTimeout(() => sound.beep(520, 0.18, 0.16, 'triangle'), 40); pulseBoth(0.7, 90); },
+      onVent: () => { sound.whoosh(); pulseBoth(0.4, 200); },
+      tooBig: () => hud.announce(['TOO BIG FOR THE VENT', 'Only survivors fit. Wait for them at the other end!'], 2.5, '#ff5040'),
+    });
     const hands = [0, 1].map((i) => {
       if (!handLocals[i]) return null;
       const trig = pressed(i, BTN.trigger);
@@ -3767,7 +3847,7 @@ function frame(time) {
         frozenAt = null;
         sound.growl();
         pulseBoth(0.8, 300);
-        hud.announce(role === 'monster' ? ['HUNT!', 'Find the survivor and grab them'] : ['THE MONSTER IS LOOSE'], 3, '#ff3030');
+        hud.announce(role === 'monster' ? (mimic ? ['YOU CAN TRANSFORM NOW', 'B/Y: turn into the monster and grab them'] : ['HUNT!', 'Find the survivor and grab them']) : mimic ? ['THE MIMIC CAN TRANSFORM NOW', 'Trust nobody'] : ['THE MONSTER IS LOOSE'], 3, '#ff3030');
       }
     }
     const loose = live && releaseIn <= 0;
@@ -3850,7 +3930,7 @@ function frame(time) {
       const sk = mySkin(), ab = sk.scream ? 'SCREAM' : sk.shadow ? 'SHADOW' : sk.screech ? 'SCREECH' : sk.teleport ? 'TELEPORT' : sk.web ? 'WEB' : sk.smash ? 'SMASH' : '';
       const scr = !ab ? '' : shadowT > 0 ? `  ·  INVISIBLE ${Math.ceil(shadowT)}s` : screamCooldown > 0 ? `  ·  ${ab} ${Math.ceil(screamCooldown)}s` : `  ·  ${ab}: Y`;
       wristLines = [(round.theme === 'locate' ? `HUNT  ${round.found}/${round.needed}` : 'HUNT') + scr, formatTime(round.timeLeft)]; wristColor = '#ff6050';
-      if (mimic) wristLines[0] = mimicOf ? `YOU LOOK LIKE ${remoteName(mimicOf)}` : disguise >= 0 ? `YOU ARE A ${PROPS[disguise].name}` : mimicCool > 0 ? `MIMIC IN ${Math.ceil(mimicCool)}s` : 'HUNT · A/X = DISGUISE';
+      if (mimic) wristLines[0] = mimicTf > 0 ? 'TRANSFORMING...' : mimicOf === net.id ? 'YOU LOOK LIKE YOU · B/Y = TRANSFORM' : mimicOf ? `YOU LOOK LIKE ${remoteName(mimicOf)}` : disguise >= 0 ? `YOU ARE A ${PROPS[disguise].name}` : mimicCool > 0 ? `MIMIC IN ${Math.ceil(mimicCool)}s` : 'HUNT · A/X = DISGUISE';
     }
     else if (myDead && live) { wristLines = [`GHOST · ${round.alive} alive · ${formatTime(round.timeLeft)}`, ghostPowers.wrist()]; wristColor = '#bfe6ff'; }
     else if (myOut && live) { wristLines = ['ESCAPED!', `${round.alive} still inside`]; wristColor = '#60ff80'; }
