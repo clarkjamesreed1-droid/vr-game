@@ -25,6 +25,7 @@ import hospital from './maps/hospital.js';
 import labyrinth from './maps/labyrinth.js';
 import circus from './maps/circus.js';
 import playplace from './maps/playplace.js';
+import theater from './maps/theater.js';
 import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
@@ -82,7 +83,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Lifelike skin - build 123';
+export const BUILD = 'The Theater - build 124';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -131,7 +132,7 @@ let headLampOn = (() => { try { return localStorage.getItem('hush.headlamp') ===
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
-const MAPS = { backrooms1, workshop, hospital, labyrinth, circus, playplace };
+const MAPS = { backrooms1, workshop, hospital, labyrinth, circus, playplace, theater };
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
@@ -613,7 +614,11 @@ net.on('hf', (m) => {
 net.on('mn', (m) => { if (gameState === 'mine' && mine && remotes.get(m.f)?.state === 'mine') mine.onNet(m); });   // build 95: someone broke an ore vein
 net.on('lf', (m) => { if (gameState === 'lobby' && lobbyFun && remotes.get(m.f)?.state === 'lobby') lobbyFun.onMessage(m); });
 net.on('vote', (m) => { if (net.isHost) vote.vote(m.f, m.i); });
-net.on('vstate', (m) => { guestVote = { phase: PHASES[m.pi], counts: m.c, timeLeft: m.tl, done: m.done, waiting: !!m.w }; });
+net.on('vstate', (m) => {
+  let phase = PHASES[m.pi];
+  if (m.pi === 0 && Array.isArray(m.o)) { vote.setMapChoices(m.o); phase = vote.mapPhase; }   // build 124: the host's 3 random maps
+  guestVote = { phase, counts: m.c, timeLeft: m.tl, done: m.done, waiting: !!m.w };
+});
 net.on('vev', (m) => {
   if (m.type === 'phase') { myVote = -1; sound.beep(440, 0.15, 0.1); }
   if (m.type === 'result') { lobby.showResult(m.result); sound.chime(); }
@@ -3622,7 +3627,7 @@ function frame(time) {
     handleVoteEvents(vote.update(dt));
     if (mpOn() && (voteSync -= dt) <= 0) {
       voteSync = 0.2;
-      net.send({ t: 'vstate', pi: vote.phaseIndex, c: vote.counts(), tl: vote.timeLeft, done: vote.done, w: vote.armed ? 0 : 1 });
+      net.send({ t: 'vstate', pi: vote.phaseIndex, c: vote.counts(), tl: vote.timeLeft, done: vote.done, w: vote.armed ? 0 : 1, o: vote.phaseIndex === 0 ? vote.mapPhase.options.map((o) => o.id) : undefined });
     }
   }
   const term = gameState === 'lobby' ? lobby.terminal : gameState === 'hub' ? hub.terminal : null;

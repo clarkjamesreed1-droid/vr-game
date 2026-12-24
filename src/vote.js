@@ -4,6 +4,7 @@
 
 export const PHASE_SECONDS = 10;
 export const START_DELAY = 3; // show the result before teleporting
+export const MAP_CHOICES = 3;  // build 124: each map vote shows 3 maps picked at random
 
 export const PHASES = [
   {
@@ -14,6 +15,7 @@ export const PHASES = [
       { id: 'labyrinth', label: 'THE LABYRINTH', icon: 'labyrinth' },
       { id: 'circus', label: 'THE CIRCUS', icon: 'circus' },
       { id: 'playplace', label: 'THE PLAYPLACE', icon: 'playplace' },
+      { id: 'theater', label: 'THE THEATER', icon: 'theater' },   // build 124
     ],
   },
   {
@@ -51,9 +53,19 @@ export class VoteCycle {
     this.result = {};
     this.done = false;
     this.startIn = 0;
+    // Build 124: a fresh random 3 of the maps for this vote.
+    const all = [...PHASES[0].options];
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    this.mapPhase = { ...PHASES[0], options: all.slice(0, MAP_CHOICES) };
   }
 
-  get phase() { return PHASES[this.phaseIndex]; }
+  // The map choices by id (a guest's lobby shows the host's three).
+  setMapChoices(ids) {
+    const opts = ids.map((id) => PHASES[0].options.find((o) => o.id === id)).filter(Boolean);
+    if (opts.length) this.mapPhase = { ...PHASES[0], options: opts };
+  }
+
+  get phase() { return this.phaseIndex === 0 ? this.mapPhase : PHASES[this.phaseIndex]; }
 
   vote(playerId, optionIndex) {
     if (this.done || optionIndex < 0 || optionIndex >= this.phase.options.length) return false;

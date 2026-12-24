@@ -159,6 +159,15 @@ const ICONS = {
     g.fillStyle = '#05060a'; g.fillRect(cx - 22, cy - 25, 44, 60);
     g.fillStyle = '#ffffff'; g.fillRect(cx - 12, cy - 6, 6, 4); g.fillRect(cx + 6, cy - 6, 6, 4);
   },
+  theater(g, cx, cy) {
+    // Build 124: a dark theater, rows of red seats from behind, a glowing screen with a figure on it.
+    g.fillStyle = '#120608'; g.fillRect(cx - 115, cy - 100, 230, 200);
+    for (const s of [-1, 1]) { g.fillStyle = '#7a0c14'; g.fillRect(cx + s * 100 - 15, cy - 100, 30, 130); }
+    g.fillStyle = '#d8dce8'; g.fillRect(cx - 80, cy - 85, 160, 80);
+    g.fillStyle = '#050505'; g.fillRect(cx - 6, cy - 60, 12, 48); g.beginPath(); g.arc(cx, cy - 66, 8, 0, 7); g.fill();
+    g.fillStyle = '#ff2020'; g.fillRect(cx - 4, cy - 68, 3, 2); g.fillRect(cx + 2, cy - 68, 3, 2);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) { g.fillStyle = r % 2 ? '#8a1018' : '#a01420'; g.fillRect(cx - 108 + i * 24 + (r % 2) * 6, cy + 18 + r * 26, 18, 20); }
+  },
   circus(g, cx, cy) {
     // A striped big top with a flag, and a bloody knife in front of it.
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#e8dcc0' : '#b01818'; g.beginPath(); g.moveTo(cx - 110 + i * 27.5, cy + 80); g.lineTo(cx - 110 + (i + 1) * 27.5, cy + 80); g.lineTo(cx - 100 + (i + 1) * 25, cy - 10); g.lineTo(cx - 100 + i * 25, cy - 10); g.fill(); }
@@ -495,7 +504,7 @@ export function buildLobby(scene) {
         p.visible = opt >= 0;
         p.position.x = (i - (n - 1) / 2) * BP_GAP;
         if (opt >= 0) {
-          const key = `${phase.key}|${opt}|${counts[opt]}|${myVote === opt}`;
+          const key = `${phase.key}|${phase.options[opt].id}|${opt}|${counts[opt]}|${myVote === opt}`;
           if (p.userData.key !== key) { p.userData.key = key; p.draw(phase.options[opt], counts[opt], myVote === opt); }
         }
       });

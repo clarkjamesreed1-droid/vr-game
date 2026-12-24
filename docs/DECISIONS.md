@@ -532,3 +532,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 123
 - New src/lifelike.js: lifelike(root) upgrades each Lambert/Phong material once (WeakSet): pore bump map if none, onBeforeCompile adds grazing darkening, a red-tinted rim (scaled by the colour's lightness) and a view-facing wet sheen. Skips alphaTest/alphaMap/transparent materials. makeMonsterModel applies it; main.js (scare model, AI pale monster) and lobbyfun.js (peek) now go through makeMonsterModel.
+
+## Build 124
+- New src/maps/theater.js (23x23, cell 2 m, walls 5 m, seat rows are 0.8 m ledges, style "theater"). map.js: theater style (velvetWall, theaterCarpet, dim panels), decorateTheater (screens with filmFrame canvases and flicker tick, curtains, instanced seats/backs/armrests on ledge cells, aisle lights, EXIT signs, lobby posters, popcorn machine), FEATURE_COLORS.theater. lobby.js theater poster icon; poster key now includes the option id.
+- vote.js: MAP_CHOICES = 3; reset() shuffles the map options into mapPhase; setMapChoices(ids) for guests; vstate carries o (the host's map ids).

@@ -387,3 +387,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 123: More lifelike skin on every monster
 - Every monster (all levels, the AI monster, the jump scare and the peeking monster in the lobby) gets a lifelike skin pass: fine pores and wrinkles, light glowing red through thin edges like real skin, a damp sheen where your headlamp hits it, and darker edges so their bodies look solid and heavy.
 - Glowing eyes, fur, smoke and see-through parts are left as they were.
+
+### Build 124: The Theater, and a random map vote
+- New Be the Monster map, THE THEATER: an old movie theater with two theaters side by side. Each has a huge flickering screen playing an old horror film, red curtains, and rows of red seats you can hide behind or climb, with lit aisles. An EXIT door between the two screens links them. Below is the lobby: the concession counter with a popcorn machine, the ticket booth, film posters and two restrooms. The monster starts locked in the projection room; survivors start in the lobby, and the gate is the front doors.
+- The map vote now shows 3 maps picked at random each time (out of all six), so you see different choices each round. Everyone in the lobby sees the same three.

@@ -32,7 +32,7 @@ test('cycles map -> mode -> theme, 10 s each after a poke, then starts', () => {
   const ev = run(v, PHASE_SECONDS + START_DELAY + 0.2);
   const start = ev.find((e) => e.type === 'start');
   assert.ok(start, 'round starts');
-  assert.ok(['backrooms1', 'workshop', 'labyrinth'].includes(start.result.map.id));
+  assert.ok(PHASES[0].options.some((o) => o.id === start.result.map.id));
   assert.ok(['infection', 'one', 'two'].includes(start.result.mode.id));
   assert.ok(['survival', 'locate'].includes(start.result.theme.id));
   assert.equal(ev.filter((e) => e.type === 'start').length, 1);
@@ -67,7 +67,20 @@ test('ties are broken at random among the leaders', () => {
 test('invalid poster index is ignored', () => {
   const v = new VoteCycle();
   assert.equal(v.vote('a', 5), false);
-  assert.equal(PHASES[0].options.length, 5); // Backrooms + Santa's Workshop + Labyrinth + Circus + Playplace
+  assert.equal(PHASES[0].options.length, 6); // Backrooms, Santa's Workshop, Labyrinth, Circus, Playplace, Theater
+});
+
+test('build 124: each map vote shows 3 different maps at random', () => {
+  const seen = new Set();
+  for (let k = 0; k < 40; k++) {
+    const v = new VoteCycle();
+    assert.equal(v.phase.options.length, 3);
+    assert.equal(new Set(v.phase.options.map((o) => o.id)).size, 3);
+    v.phase.options.forEach((o) => seen.add(o.id));
+  }
+  assert.equal(seen.size, 6, 'every map comes up');
+  const v = new VoteCycle(); v.setMapChoices(['theater', 'circus', 'workshop']);
+  assert.deepEqual(v.phase.options.map((o) => o.id), ['theater', 'circus', 'workshop']);
 });
 
 console.log(`${passed} tests passed`);

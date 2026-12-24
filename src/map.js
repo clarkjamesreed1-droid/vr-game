@@ -106,6 +106,13 @@ const STYLES = {
     light: 0xfff6e8, ambient: 0xf0f0ff, fog: 0x0b0d12, panel: 0xffffff,
     lit: true,   // build 84: the lights are ON (bright haze, not black); they still flicker
   },
+  theater: {   // build 124: the old movie theater
+    wall: () => velvetWall(),
+    floor: () => theaterCarpet(),
+    ceiling: () => tiles('#1a1418', '#0e0a0c', false),
+    crate: 0x5a2a18, ledge: 0x4a0e12, slab: 0x3a1a1a,
+    light: 0xffc890, ambient: 0x7a5a60, fog: 0x0a0406, panel: 0x4a3020, lightMul: 0.8,   // dim house lights
+  },
   circus: {
     wall: () => circusCanvas(),
     floor: () => sawdust(),
@@ -280,6 +287,56 @@ function circusCanvas(roof = false) {
   const gr = g.createLinearGradient(0, 180, 0, 256); gr.addColorStop(0, 'rgba(30,15,5,0)'); gr.addColorStop(1, 'rgba(30,15,5,0.55)'); g.fillStyle = gr; g.fillRect(0, 180, 128, 76);   // grime low down
   for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(90,0,0,0.5)'; const x = Math.random() * 128, y = 150 + Math.random() * 90; g.beginPath(); g.ellipse(x, y, 3 + Math.random() * 7, 2 + Math.random() * 4, 0, 0, 7); g.fill(); g.fillRect(x - 1, y, 2, 10 + Math.random() * 25); }   // blood
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Theater (build 124): dark red velvet wall panels with gold trim, worn and stained.
+function velvetWall() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3a0a10'; g.fillRect(0, 0, 128, 256);
+  for (let x = 0; x < 128; x += 4) { g.fillStyle = `rgba(${x % 8 ? 20 : 70},0,${x % 8 ? 4 : 10},0.35)`; g.fillRect(x, 0, 2, 256); }   // velvet folds
+  g.strokeStyle = '#8a6a2a'; g.lineWidth = 3; g.strokeRect(10, 20, 108, 150);   // a gold-trimmed panel
+  g.fillStyle = '#2a1a12'; g.fillRect(0, 190, 128, 66);                          // wood wainscot low down
+  g.fillStyle = '#8a6a2a'; g.fillRect(0, 186, 128, 4);
+  for (let k = 0; k < 50; k++) { g.fillStyle = `rgba(10,4,4,${0.1 + Math.random() * 0.25})`; g.fillRect(Math.random() * 128, Math.random() * 256, 2 + Math.random() * 5, 3 + Math.random() * 20); }
+  for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(70,0,0,0.6)'; const x = Math.random() * 128, y = 140 + Math.random() * 90; g.beginPath(); g.ellipse(x, y, 3 + Math.random() * 6, 2 + Math.random() * 4, 0, 0, 7); g.fill(); g.fillRect(x - 1, y, 2, 10 + Math.random() * 25); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Theater carpet: the classic busy pattern (red, gold and teal shapes), with popcorn and stains.
+function theaterCarpet() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3a0c18'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const x = i * 32 + 16, y = j * 32 + 16;
+    g.strokeStyle = (i + j) % 2 ? '#8a6a20' : '#1a5a5a'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y - 11); g.lineTo(x + 11, y); g.lineTo(x, y + 11); g.lineTo(x - 11, y); g.closePath(); g.stroke();
+    g.fillStyle = '#b08a30'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill();
+  }
+  for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(10,4,6,${0.08 + Math.random() * 0.2})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+  for (let k = 0; k < 5; k++) { g.fillStyle = '#e8dcb0'; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 1.5, 0, 7); g.fill(); }   // spilled popcorn
+  for (let k = 0; k < 2; k++) { g.fillStyle = 'rgba(20,0,0,0.4)'; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 6 + Math.random() * 10, 4 + Math.random() * 6, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// The film on a theater screen: an old black-and-white horror movie, a figure
+// in a doorway at the end of a long hall (drawn once; scratches and flicker
+// are animated in decorateTheater's tick).
+function filmFrame(k) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'), W = 512, H = 256;
+  const gr = g.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, 300); gr.addColorStop(0, '#9a9a90'); gr.addColorStop(1, '#151512'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  if (k === 0) {   // a long hallway with a figure at the end
+    g.fillStyle = '#2a2a26'; g.beginPath(); g.moveTo(0, 0); g.lineTo(W / 2 - 40, H / 2 - 50); g.lineTo(W / 2 - 40, H / 2 + 50); g.lineTo(0, H); g.fill();
+    g.beginPath(); g.moveTo(W, 0); g.lineTo(W / 2 + 40, H / 2 - 50); g.lineTo(W / 2 + 40, H / 2 + 50); g.lineTo(W, H); g.fill();
+    g.fillStyle = '#d8d8cc'; g.fillRect(W / 2 - 40, H / 2 - 50, 80, 100);
+    g.fillStyle = '#050505'; g.fillRect(W / 2 - 7, H / 2 - 26, 14, 70); g.beginPath(); g.arc(W / 2, H / 2 - 32, 9, 0, 7); g.fill();
+    g.fillStyle = '#ffffff'; g.fillRect(W / 2 - 5, H / 2 - 34, 3, 2); g.fillRect(W / 2 + 2, H / 2 - 34, 3, 2);
+  } else {         // a huge grinning face filling the screen
+    g.fillStyle = '#d0d0c4'; g.beginPath(); g.ellipse(W / 2, H / 2 + 10, 110, 130, 0, 0, 7); g.fill();
+    g.fillStyle = '#050505'; for (const x of [-45, 45]) { g.beginPath(); g.ellipse(W / 2 + x, H / 2 - 20, 22, 28, 0, 0, 7); g.fill(); }
+    g.beginPath(); g.ellipse(W / 2, H / 2 + 60, 70, 30, 0, 0, Math.PI); g.fill();
+    g.fillStyle = '#e8e8e0'; for (let i = 0; i < 9; i++) g.fillRect(W / 2 - 62 + i * 14, H / 2 + 60, 8, 12);
+  }
+  g.font = 'bold 22px serif'; g.fillStyle = 'rgba(240,240,230,0.85)'; g.textAlign = 'center'; g.fillText(k === 0 ? 'DON\'T TURN AROUND' : 'IT SEES YOU IN THE DARK', W / 2, H - 16);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 // Sawdust on the floor, with straw and dark stains.
 function sawdust() {
@@ -649,6 +706,7 @@ export function buildMap(scene, def, lighting) {
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
   const deco = def.style === 'labyrinth' ? decorateLabyrinth(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
   if (def.style === 'circus') decorateCircus(root, levels[0], { cellX, cellZ, cs, WH: FH });
+  const theaterDeco = def.style === 'theater' ? decorateTheater(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
   if (def.style === 'playplace') decoratePlayplace(root, levels[0], { cellX, cellZ, cs });
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
   buildFeatures(root, feats, levels, { cellX, cellZ, cs, FH, TOP, colliders, style, styleName: def.style || 'backrooms', ox, oz, w, h });
@@ -726,6 +784,7 @@ export function buildMap(scene, def, lighting) {
     scene.background.copy(scene.fog.color);
     gate.tick(t, mode);
     deco?.tick(t, (bright ? 1 : k) * (mode === 'dark' ? 0.15 : 1) * (blackout ? 0 : 1));
+    theaterDeco?.tick(t, blackout ? 0.25 : 1);   // the films keep playing (dimly) even in a blackout
   }
 
   return {
@@ -1022,6 +1081,99 @@ function decoratePlayplace(root, rows, { cellX, cellZ, cs }) {
   }
 }
 
+// The Theater (build 124): a glowing screen with a horror film at the front of
+// each theater, red curtains beside it, seats on every seat row (cushions and
+// backs on the low ledges), little aisle lights, an EXIT sign over the door
+// between the screens, film posters in the lobby, and a popcorn machine on
+// the counter. The films flicker; light from the screens spills into the rooms.
+function decorateTheater(root, rows, { cellX, cellZ, cs, WH }) {
+  const h = rows.length, w = rows[0].length, c = (w - 1) / 2;
+  const L = (o) => new THREE.MeshLambertMaterial(o);
+  const screens = [];
+  for (const [x0, x1, k] of [[1, c - 1, 0], [c + 1, w - 2, 1]]) {
+    const X = (cellX(x0) + cellX(x1)) / 2, Wd = (x1 - x0 + 1) * cs - 1.4, Z = cellZ(0) + cs / 2 + 0.06;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.3, 3.3, 0.08), L({ color: 0x050405 })); frame.position.set(X, 2.85, Z); root.add(frame);
+    const mat = new THREE.MeshBasicMaterial({ map: filmFrame(k), fog: false });
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(Wd, 3.0), mat); scr.position.set(X, 2.85, Z + 0.05); root.add(scr);
+    for (const sx of [-1, 1]) {   // curtains: red folds hanging beside the screen
+      for (let i = 0; i < 5; i++) {
+        const f = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, WH - 0.2, 8), L({ color: i % 2 ? 0x6a0a10 : 0x8a1018 }));
+        f.position.set(X + sx * (Wd / 2 + 0.15 + i * 0.18), (WH - 0.2) / 2, Z + 0.18); root.add(f);
+      }
+    }
+    const valance = new THREE.Mesh(new THREE.BoxGeometry(Wd + 2.2, 0.6, 0.3), L({ color: 0x7a0c14 })); valance.position.set(X, WH - 0.35, Z + 0.2); root.add(valance);
+    const glow = new THREE.PointLight(0xb8c4ff, 6, 18, 1.4); glow.position.set(X, 2.6, Z + 2.5); root.add(glow);
+    screens.push({ mat, glow, k });
+  }
+  // Seats on every seat-row ledge cell: three per cell, cushion and back
+  // (the ledge is the solid part; the backs are thin and low).
+  const seatMat = L({ color: 0x9a1420 }), armMat = L({ color: 0x1a1214 });
+  const cushion = new THREE.BoxGeometry(cs / 3 - 0.08, 0.12, cs * 0.55), back = new THREE.BoxGeometry(cs / 3 - 0.08, 0.5, 0.1), arm = new THREE.BoxGeometry(0.05, 0.18, cs * 0.5);
+  const cells = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (rows[y][x] === 'h') cells.push([x, y]);
+  const n = cells.length * 3;
+  const iC = new THREE.InstancedMesh(cushion, seatMat, n), iB = new THREE.InstancedMesh(back, seatMat, n), iA = new THREE.InstancedMesh(arm, armMat, n + cells.length);
+  const m4 = new THREE.Matrix4(); let k = 0, a = 0;
+  const top = 0.8;   // the seat row's ledge height (theater.js ledgeHeight)
+  for (const [x, y] of cells) {
+    const X = cellX(x), Z = cellZ(y);
+    for (let i = 0; i < 3; i++) {
+      const sx = X - cs / 3 + i * cs / 3;
+      iC.setMatrixAt(k, m4.makeTranslation(sx, top + 0.06, Z - 0.05));
+      iB.setMatrixAt(k, m4.makeTranslation(sx, top + 0.3, Z + cs * 0.3));   // backs toward the doors (the seats face the screen)
+      iA.setMatrixAt(a++, m4.makeTranslation(sx - cs / 6, top + 0.09, Z));
+      k++;
+    }
+    iA.setMatrixAt(a++, m4.makeTranslation(X + cs / 2, top + 0.09, Z));
+  }
+  root.add(iC, iB, iA);
+  // Little lights along the aisles, next to the seat rows.
+  const aisle = new THREE.MeshBasicMaterial({ color: 0xffb040 });
+  for (const [x, y] of cells) for (const dx of [-1, 1]) if (rows[y][x + dx] === '.') {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.05), aisle); l.position.set(cellX(x) + dx * (cs / 2 + 0.03), 0.1, cellZ(y)); root.add(l);
+  }
+  // EXIT sign over the door between the theaters.
+  for (let y = 1; y < h - 1; y++) if (rows[y][c] === '.' && rows[y - 1][c] === '#' && y < 6) {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48; const g = cv.getContext('2d');
+    g.fillStyle = '#0a2a0a'; g.fillRect(0, 0, 128, 48); g.fillStyle = '#40ff60'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText('EXIT', 64, 37);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    for (const sx of [-1, 1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.26), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(cellX(c) + sx * (cs / 2 + 0.01), 2.6, cellZ(y)); sign.rotation.y = sx * Math.PI / 2; root.add(sign); }
+  }
+  // Film posters in lighted frames on the lobby side of the theater wall.
+  const titles = ['THE HUSH', 'NO VACANCY', 'BACKROOMS II', 'THE PALE ONE', 'MIDNIGHT SHOW', 'DO NOT ENTER'];
+  let p = 0;
+  for (let x = 1; x < w - 1; x++) {
+    if (rows[13]?.[x] !== '#' || rows[14]?.[x] !== '.' || x % 3) continue;
+    const cv = document.createElement('canvas'); cv.width = 96; cv.height = 140; const g = cv.getContext('2d');
+    const hue = (p * 53) % 360; g.fillStyle = `hsl(${hue},40%,12%)`; g.fillRect(0, 0, 96, 140);
+    g.fillStyle = '#050505'; g.beginPath(); g.ellipse(48, 70, 18, 30, 0, 0, 7); g.fill(); g.fillStyle = '#ff3030'; g.fillRect(40, 58, 4, 3); g.fillRect(52, 58, 4, 3);
+    g.fillStyle = '#f0e0c0'; g.font = 'bold 12px serif'; g.textAlign = 'center'; g.fillText(titles[p % titles.length], 48, 128); g.fillText('NOW SHOWING', 48, 16);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.4, 0.05), L({ color: 0x8a6a2a })); frame.position.set(cellX(x), 1.9, cellZ(13) + cs / 2 + 0.03); root.add(frame);
+    const post = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 1.28), new THREE.MeshBasicMaterial({ map: tex })); post.position.set(cellX(x), 1.9, cellZ(13) + cs / 2 + 0.06); root.add(post);
+    p++;
+  }
+  // A popcorn machine on the concession counter.
+  let done = false;
+  for (let y = 1; y < h - 1 && !done; y++) for (let x = 1; x < w - 1 && !done; x++) if (rows[y][x] === 'b' && rows[y][x + 1] === 'b' && y > 14) {
+    const X = cellX(x), Z = cellZ(y), top2 = 1.0;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.5), new THREE.MeshLambertMaterial({ color: 0xffe080, emissive: 0x6a4a10, transparent: true, opacity: 0.75 })); box.position.set(X, top2 + 0.4, Z); root.add(box);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.56), L({ color: 0xb01818 })); roof.position.set(X, top2 + 0.85, Z); root.add(roof);
+    const corn = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.42), L({ color: 0xf0e0a0 })); corn.position.set(X, top2 + 0.15, Z); root.add(corn);
+    done = true;
+  }
+  return {
+    tick(t, bright) {
+      for (const s of screens) {
+        const fl = (0.78 + 0.22 * Math.abs(Math.sin(t * 23 + s.k * 3))) * (Math.random() < 0.02 ? 0.4 : 1) * bright;
+        s.mat.color.setScalar(fl);
+        s.glow.intensity = 6 * fl;
+        s.mat.map.offset.x = Math.random() < 0.05 ? (Math.random() - 0.5) * 0.01 : 0;   // the film jumps now and then
+      }
+    },
+  };
+}
+
 function decorateCircus(root, rows, { cellX, cellZ, cs, WH }) {
   const h = rows.length, w = rows[0].length, cx = (w - 1) / 2, cy = (h - 1) / 2;
   const X = cellX(cx), Z = cellZ(cy);
@@ -1238,6 +1390,7 @@ const FEATURE_COLORS = {
   backrooms: { sofa: 0x7a6a3a, rug: 0x5a4a2a, accent: 0xc0a050 },
   workshop: { sofa: 0x8a1a1a, rug: 0x2a4a2a, accent: 0xd0a040 },
   circus: { sofa: 0x5a2a7a, rug: 0x7a1a2a, accent: 0xf0c040 },
+  theater: { sofa: 0x6a1018, rug: 0x3a0c18, accent: 0xd0a040 },
   playplace: { sofa: 0x2a8a8a, rug: 0x3a5aa0, accent: 0xff6040 },
   labyrinth: { sofa: 0x6a6258, rug: 0x3a3028, accent: 0x9a8a60 },
   hospital: { sofa: 0x3a5a6a, rug: 0x2a3a3a, accent: 0x90a0a0 },
