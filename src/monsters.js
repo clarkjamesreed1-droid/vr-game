@@ -9,7 +9,7 @@ export const MONSTER_SKINS = [
   { id: 'pale', level: 1, name: 'THE PALE ONE', need: 0, ability: 'No special ability', speed: 1, seeDark: false },
   { id: 'hag', level: 2, name: 'THE BOG HAG', need: 20, lvl: 3, ability: '+15% speed', speed: 1.15, seeDark: false },
   { id: 'watcher', level: 3, name: 'THE WATCHER', need: 40, lvl: 6, ability: 'Guitar smash (Y): pancakes the survivor in front of you. Sees in the dark', speed: 1, seeDark: true, smash: true },
-  { id: 'hollow', level: 4, name: 'THE HOLLOW', need: 60, lvl: 9, ability: 'Scream (Y): freezes survivors nearby', speed: 1, seeDark: false, scream: true },
+  { id: 'hollow', level: 4, name: 'THE HOLLOW', need: 60, lvl: 9, ability: 'Trident: stab to impale. Scream (Y): freezes survivors nearby', speed: 1, seeDark: false, scream: true },
   { id: 'shade', level: 5, name: 'THE SHADE', need: 80, lvl: 12, ability: 'Shadow walk (Y): invisible for 6 seconds', speed: 1, seeDark: false, shadow: true },
   { id: 'screecher', level: 6, name: 'THE SCREECHER', need: 100, lvl: 15, ability: "Screech (Y): blurs everyone's vision for 6 seconds", speed: 1, seeDark: false, screech: true },
   { id: 'lurker', level: 7, name: 'THE LURKER', need: 150, lvl: 20, ability: 'Teleport (Y): vanish and reappear at a random spot', speed: 1, seeDark: false, teleport: true },

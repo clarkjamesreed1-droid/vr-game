@@ -52,6 +52,7 @@ import { buildDevRoom } from './devroom.js';
 import { buildElevator, Elevator, decorateHubDoor } from './elevator.js';
 import { makeShotgunModel } from './survival/shotgun.js';
 import { makeChainsaw, SAW_LEN } from './chainsaw.js';
+import { makeTrident, TRI_LEN, TRI_PRONGS } from './trident.js';
 import { Round, pickScrollSpots, formatTime, scrollsNeeded, ROUND_SECONDS } from './round.js';
 import { assignRoles } from './roles.js';
 import { Scrolls } from './scrolls.js';
@@ -81,7 +82,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Abused devil - build 121';
+export const BUILD = 'Red trident - build 122';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -920,6 +921,7 @@ net.on('killed', (m) => {
     arms.addBody(m.v, r.model);
     r.model = null; // now belongs to the gore (cleared after the round)
   }
+  if (r.model && m.how === 'impale') { dropDamage(r); arms.addBody(m.v, r.model); impaledRemote(r); r.model = null; }
   if (r.model && m.how === 'beaten') { dropDamage(r); arms.addBody(m.v, r.model); gore.drop(r.model.root, _V(0, 0.4, 0), 0.02); r.model = null; }
   r.dead = true; r.heldBy = null;
   const ev = round.killed();
@@ -1083,7 +1085,7 @@ function updateRemote(remote, dt) {
   const copy = remote.mimicOf && !(remote.disguise >= 0) ? (remote.mimicOf === net.id ? { color: myColor, name: myName, dev: isDev, lvl: progress.level, arms: arms.mine, ac: wearFromList(wearList()) } : remotes.get(remote.mimicOf)) : null;
   const asMonster = remote.look === 'monster' && !copy;
   updateRemoteKnife(remote, show && knifeMap() && asMonster && !remote.dead);
-  updateRemoteSaw(remote, show && sawRound() && asMonster && !remote.dead && remote.state === 'round', dt);
+  updateRemoteSaw(remote, show && sawRound() && asMonster && !remote.dead && remote.state === 'round' && !remote.model?.trident, dt);
   remote.hear = show;   // voice chat: only players you can see (same place)
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
   const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : copy ? `survivor:${copy.color}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`) + (remote.tiny ? ':tiny' : '');
@@ -2336,7 +2338,7 @@ function killSurvivor(how = 'touch', victim = null) {
 // Torn apart by a monster player: your own body (torn the same way) stays
 // where you died, so you see it while you watch the rest of the round.
 function leaveMyBody(how) {
-  if (how !== 'head' && how !== 'half' && how !== 'beaten') return;
+  if (how !== 'head' && how !== 'half' && how !== 'beaten' && how !== 'impale') return;
   const body = makeSurvivor(myColor, SIZE.survivor);
   body.addTo(scene);
   for (const k of [0, 1]) body.setArm(k, arms.mine[k]);
@@ -2345,7 +2347,7 @@ function leaveMyBody(how) {
   p.y = gore.floorUnder(p);
   const yaw = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y;
   body.update(0.016, p, _V(-Math.sin(yaw), 0, -Math.cos(yaw)), 0, 'walk');
-  if (how === 'beaten') { gore.drop(body.root, _V(0, 0.3, 0), 0.02); return; }   // beaten: the whole body falls over
+  if (how === 'beaten' || how === 'impale') { gore.drop(body.root, _V(0, how === 'impale' ? 1.2 : 0.3, 0), 0.02); return; }   // beaten / impaled: the whole body falls
   const piece = gore.tear(body, how === 'head' ? 'head' : 'lower');
   gore.drop(piece, _V((Math.random() - 0.5) * 1.5, 1.2, (Math.random() - 0.5) * 1.5), how === 'head' ? 0.15 : 0.02);
   gore.drop(body.root, _V(0, 0.3, 0), 0.02);
@@ -2885,10 +2887,22 @@ function updateRemoteKnife(remote, on) {
 // they're cut in half. The AI monster carries one too.
 const SAW_SWING = 1.0;
 let mySaw = null, mySawSnd = null, sawCool = 0;
+let myTrident = null;   // build 122 (made on first use)
 const sawRound = () => gameState === 'round' && !knifeMap() && !infection && !mimic;
 function updateMySaw(dt) {
   sawCool = Math.max(0, sawCool - dt);
   const on = sawRound() && role === 'monster' && !!handLocals[1] && !myDead && !mimicDisguised();
+  // Build 122: the devil (level 4) holds its red trident instead of a chainsaw.
+  const tri = on && mySkin().id === 'hollow';
+  if (tri && !myTrident) { myTrident = makeTrident(); scene.add(myTrident); }
+  if (myTrident) myTrident.visible = tri;
+  if (tri) {
+    if (mySaw) { mySaw.visible = false; mySawSnd?.set(0, false); }
+    myTrident.position.copy(loco.hands[1].visual);
+    myTrident.quaternion.copy(aimQuat(1));
+    myTrident.rotateX(-Math.PI / 2);   // prongs forward, out of the fist
+    return;
+  }
   if (!on) { if (mySaw) { mySaw.visible = false; mySawSnd?.set(0, false); } return; }
   if (!mySaw) { mySaw = makeChainsaw(); scene.add(mySaw); mySawSnd = sound.attachChainsaw(mySaw); }
   const rev = pressed(1, BTN.trigger) ? 1 : 0;
@@ -2901,7 +2915,47 @@ function updateMySaw(dt) {
   mySawSnd.set(rev);
   if (rev) pulse(1, 0.25, 30);
 }
+// Stab a survivor with the trident's prongs (a quick thrust) to impale them.
+const STAB_SPEED = 1.3;
+function tridentStab() {
+  if (!sawRound() || !myTrident?.visible || sawCool > 0) return false;
+  if (handVel[1].length() < STAB_SPEED) return false;
+  myTrident.updateMatrixWorld();
+  const base = _V(0, TRI_PRONGS - 0.1, 0).applyMatrix4(myTrident.matrixWorld), tip = _V(0, TRI_LEN, 0).applyMatrix4(myTrident.matrixWorld);
+  const seg = new THREE.Line3(base, tip), q = new THREE.Vector3();
+  const near = (p, r) => { seg.closestPointToPoint(p, true, q); return q.distanceTo(p) < r; };
+  const prey = [bot, ...[...remotes.values()].filter((r) => r.model && r.modelLook.startsWith('survivor') && !r.dead && !r.out && (!roundPlayers || roundPlayers.get(r.id) === 'survivor'))].filter((p) => p?.model);
+  for (const p of prey) {
+    const m = p.model;
+    if (!(near(m.worldPoint('chest'), 0.28) || near(m.worldPoint('head'), 0.22) || near(m.worldPoint('hips'), 0.26))) continue;
+    sawCool = 1;
+    impaleFx(m, tip.clone().sub(base).normalize());
+    if (p.held) { p.held = false; if (grab.prey === p) { grab.hold = grab.pull = -1; grab.prey = null; } }
+    pulse(1, 1, 400); pulseBoth(0.8, 300);
+    hud.toast('IMPALED!', 1.5, '#ff3030');
+    dropDamage(p);
+    killSurvivor('impale', p.id ? p : bot);
+    return true;
+  }
+  return false;
+}
+// The body is run through: blood out of the front and the back, it's lifted
+// on the prongs and then slides off.
+function impaleFx(m, dir) {
+  const chest = m.worldPoint('chest');
+  sound.squelch(); sound.rip();
+  for (let k = 0; k < 4; k++) setTimeout(() => { gore.splash(chest, 50, 3, _V(dir.x, 0.3, dir.z), 0.5); gore.splash(chest, 30, 2, _V(-dir.x, 0.2, -dir.z), 0.4); }, k * 100);
+  gore.drop(m.root, _V(dir.x * 0.8, 1.6, dir.z * 0.8), 0.02);
+  gore.pool(chest.clone().setY(chest.y - 1), 0.7, 4);
+}
+// The impaled body you see when someone else did it.
+function impaledRemote(r) {
+  if (!r.model) return;
+  const yaw = r.yaw || 0;
+  impaleFx(r.model, _V(Math.sin(yaw), 0, Math.cos(yaw)));
+}
 function sawCut() {
+  if (tridentStab()) return true;
   if (!sawRound() || !mySaw?.visible || sawCool > 0) return false;
   const rev = pressed(1, BTN.trigger);
   if (!rev && handVel[1].length() < SAW_SWING) return false;
@@ -2942,7 +2996,7 @@ function updateRemoteSaw(remote, on, dt) {
 }
 // The AI monster's chainsaw: in its right hand, held out in front.
 function giveAISaw(m) {
-  if (inRoundMap().knife) return;
+  if (inRoundMap().knife || m.model.trident) return;   // the devil has its trident
   const saw = makeChainsaw(), sz = m.model.size || SIZE.monster;
   const holder = new THREE.Group(); holder.add(saw);
   saw.scale.setScalar(1.3 * Math.max(0.8, sz / SIZE.monster));
@@ -3688,7 +3742,7 @@ function frame(time) {
         const big = m.model.size / SIZE.monster;   // the Minotaur is a giant
         const touch = (p) => Math.hypot(p.x - m.ai.pos.x, p.z - m.ai.pos.z) < m.model.radius + 0.25 && Math.abs(p.y - (m.ai.pos.y + 0.8 * big)) < 1.6 * big;
         const handTouch = loco.hands.some((h, i) => handLocals[i] && h.visual.distanceTo(_bodyPoint.set(m.ai.pos.x, m.ai.pos.y + 0.65 * m.model.size, m.ai.pos.z)) < 0.55 * m.model.size);
-        if (!myDead && !(m.stun > 0) && (touch(headWorld) || (handTouch && !punchCool.some((c) => c > 0)))) killSurvivor(m.saw ? 'half' : 'touch');
+        if (!myDead && !(m.stun > 0) && (touch(headWorld) || (handTouch && !punchCool.some((c) => c > 0)))) killSurvivor(m.saw ? 'half' : m.model.trident ? 'impale' : 'touch');
       }
     }
 
@@ -3867,4 +3921,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, takePunch, sawCut, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, goMine, mineSave, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

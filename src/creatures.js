@@ -4,6 +4,7 @@
 //  - Survivor: dark gorilla-like body built from separable parts (head,
 //    upper body, lower body) so the monster can tear it apart.
 //  - Claw hand: what your own hands look like when you are the monster.
+import { makeTrident } from './trident.js';
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil, crossSectionMat } from './organs.js';
@@ -1699,6 +1700,11 @@ export function makeHollow(size = 1) {
     cuff.material = iron; cuff.rotation.x = Math.PI / 2; cuff.position.set(0, 0.02, 0.06); hand.add(cuff);
     const lk = new THREE.TorusGeometry(0.02, 0.006, 4, 8);
     for (let k = 0; k < 5; k++) { const l = new THREE.Mesh(lk, iron); l.position.set(side * 0.02 * Math.sin(k), -0.01, 0.11 + k * 0.035); l.rotation.set(Math.PI / 2, k % 2 ? Math.PI / 2 : 0, 0); hand.add(l); }
+    if (side > 0) {   // build 122: the red trident, pointing ahead out of its right fist
+      const tri = makeTrident();
+      tri.scale.setScalar(1 / 2.0); tri.rotation.x = -Math.PI / 2; tri.position.set(0, 0.01, 0.12);
+      hand.add(tri);
+    }
     mergeStatic(hand);
     root.add(upper, fore, elbow, shoulder, hand);
     return { side, upper, fore, elbow, shoulder, hand };
@@ -1714,7 +1720,7 @@ export function makeHollow(size = 1) {
   };
   return {
     root,
-    slots: { head, hc: V(0, 0.05, 0), hr: 0.14, body, neck: V(0, 0.84, 0.36), sw: 0.24 }, radius: 0.6 * size, size, head: HEAD,
+    slots: { head, hc: V(0, 0.05, 0), hr: 0.14, body, neck: V(0, 0.84, 0.36), sw: 0.24 }, radius: 0.6 * size, size, head: HEAD, trident: true,
     // Throw the head back and scream (the scream-stun ability).
     scream() { scream = 1.2; },
     update(dt, pos, heading, speed) {

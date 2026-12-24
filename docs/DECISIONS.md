@@ -525,3 +525,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 121
 - creatures.js makeHollow rewritten (same id, name, scream()): devilSkinTex (bruises, whip scars, stitches), leaning lathe torso ending in rag wraps, tail stub, spine ridges placed along the torso back, collar + chain, head with one broken horn and a swollen eye, jaw with gaps, muscular arms with shackles. Legs removed.
+
+## Build 122
+- New src/trident.js (makeTrident, TRI_LEN, TRI_PRONGS). makeHollow puts one in its right hand (model.trident = true).
+- main.js: myTrident replaces the chainsaw for the hollow skin; tridentStab (hand speed > 1.3, prong segment near chest/head/hips) calls killSurvivor("impale"). impale is handled like beaten for bodies, with impaleFx (blood both ways, body flung up). Remote hollow monsters and the AI devil get no chainsaw; the AI kills with "impale". tridentStab and myTrident are on window.__hush for tests.

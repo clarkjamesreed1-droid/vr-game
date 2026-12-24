@@ -379,3 +379,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 - THE HOLLOW (level 4) has a new look, from the player's idea: a beaten, abused devil with no legs, only arms. It drags itself along on two big arms, its body ending in a bandaged stump and a chopped-off tail.
 - Dull red skin covered in bruises, whip scars, stitched cuts and open wounds; one horn snapped off, one eye swollen shut (the other a yellow slit), a split lip and knocked-out teeth.
 - An iron collar and shackles on both wrists with broken chains. It still screams (Y) to freeze survivors.
+
+### Build 122: The devil's red trident
+- THE HOLLOW (level 4) now carries a red, barbed trident instead of a chainsaw. Playing as it, the trident is in your right hand: thrust it into a survivor (a quick stab, prongs first) and they're impaled and killed. Blood sprays out of both sides and the body is flung off the prongs.
+- Everyone else sees the trident in the devil's right fist, and the AI devil impales you when it catches you. The scream (Y) still works.
