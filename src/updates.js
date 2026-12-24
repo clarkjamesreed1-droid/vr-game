@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [123, 'More lifelike monsters', 'Every monster has skin pores and wrinkles, light glowing red through thin edges, and a damp sheen in your headlamp.'],
   [122, 'The devil has a trident', 'Playing THE HOLLOW? You hold a red trident instead of a chainsaw. Stab a survivor with it to impale them.'],
   [121, 'Level 4 is a beaten devil', 'THE HOLLOW is now a bruised, chained devil with a broken horn and no legs. It drags itself on its arms.'],
   [120, 'Level 3 redrawn: guitar smash', 'THE WATCHER now has two heads and a hole in its belly. Y swings a smashed guitar that pancakes survivors.'],

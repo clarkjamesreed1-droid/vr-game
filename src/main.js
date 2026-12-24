@@ -82,7 +82,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Red trident - build 122';
+export const BUILD = 'Lifelike skin - build 123';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1299,7 +1299,7 @@ const arms = new Arms({
 // strobing light and a loud, high-pitched scream, then cut to black.
 // Built up front (hidden) so it doesn't stutter when it happens.
 const SCARE_TIME = 1.8;
-const scare = { t: -1, done: false, after: null, model: TEST_ROOM ? null : makePaleMonster(1), models: {} };
+const scare = { t: -1, done: false, after: null, model: TEST_ROOM ? null : makeMonsterModel('pale', 1), models: {} };
 const scareLight = new THREE.PointLight(0xffffff, 0, 3);
 scareLight.visible = false; // only during a jump scare (every light costs on every surface)
 scareLight.position.set(0, 0.25, 0.1);
@@ -2268,7 +2268,7 @@ function startRound(setup, mp = null, local = false) {
     const count = setup.mode.id === 'two' ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const start = world.monsterSpawn.clone().add(new THREE.Vector3(i ? 0.8 : 0, 0, 0));
-      const model = world.def.monsterLook ? makeMonsterModel(world.def.monsterLook, monsterSize()) : makePaleMonster(SIZE.monster);
+      const model = world.def.monsterLook ? makeMonsterModel(world.def.monsterLook, monsterSize()) : makeMonsterModel('pale', SIZE.monster);
       if (world.def.monsterLook) scareSkin = world.def.monsterLook;
       model.addTo(scene);
       monsters.push({ ai: new MonsterAI(grid, start), model, skitter: sound.attachSkitter(model.root) });

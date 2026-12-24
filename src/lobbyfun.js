@@ -8,7 +8,7 @@
 // Notes and the button are heard/seen by everyone in the lobby (net events).
 import { LOBBY_GROW as E, LOBBY_HEIGHT, LOBBY_GLASS, DIVIDER_Z, DIVIDER_T } from './lobby.js';
 import * as THREE from '../lib/three/three.module.js';
-import { makePaleMonster } from './creatures.js';
+import { makeMonsterModel } from './creatures.js';
 
 const BALL_R = 0.12;
 const RIM_R = 0.24, RIM_TUBE = 0.015;
@@ -128,7 +128,7 @@ export function buildLobbyFun(group, O, colliders, { sound, pulse, scene, send =
   const redLight = new THREE.PointLight(0xff1a00, 0, 34, 1);
   redLight.position.set(0, 3.8, 0);
   group.add(redLight);
-  const peek = makePaleMonster(1.8);
+  const peek = makeMonsterModel('pale', 1.8);
   peek.root.visible = false;
   group.add(peek.root);
   const peekHome = new THREE.Vector3(-7.4 - E, -1.6, 0); // hidden behind the couch

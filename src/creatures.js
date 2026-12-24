@@ -5,6 +5,7 @@
 //    upper body, lower body) so the monster can tear it apart.
 //  - Claw hand: what your own hands look like when you are the monster.
 import { makeTrident } from './trident.js';
+import { lifelike } from './lifelike.js';
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil, crossSectionMat } from './organs.js';
@@ -1526,6 +1527,11 @@ export function makeWatcher(size = 1) {
 
 // Build a monster by skin id ('pale' | 'hag' | 'watcher' | 'hollow').
 export function makeMonsterModel(id, size = 1) {
+  const m = makeMonsterModelRaw(id, size);
+  lifelike(m.root);   // build 123: skin detail, subsurface edge glow, wet sheen
+  return m;
+}
+function makeMonsterModelRaw(id, size = 1) {
   if (id === 'hag') return makeBogHag(size);
   if (id === 'watcher') return makeWatcher(size);
   if (id === 'hollow') return makeHollow(size);

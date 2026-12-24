@@ -383,3 +383,7 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
 ### Build 122: The devil's red trident
 - THE HOLLOW (level 4) now carries a red, barbed trident instead of a chainsaw. Playing as it, the trident is in your right hand: thrust it into a survivor (a quick stab, prongs first) and they're impaled and killed. Blood sprays out of both sides and the body is flung off the prongs.
 - Everyone else sees the trident in the devil's right fist, and the AI devil impales you when it catches you. The scream (Y) still works.
+
+### Build 123: More lifelike skin on every monster
+- Every monster (all levels, the AI monster, the jump scare and the peeking monster in the lobby) gets a lifelike skin pass: fine pores and wrinkles, light glowing red through thin edges like real skin, a damp sheen where your headlamp hits it, and darker edges so their bodies look solid and heavy.
+- Glowing eyes, fur, smoke and see-through parts are left as they were.
