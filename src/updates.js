@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [130, 'The atrium is one huge room', 'Backrooms: no more half-floors in the atrium. One giant room 3 floors tall, a walkway round the top and a long ramp down.'],
   [129, 'Sunken atrium + ramp rooms', 'Backrooms: the maze is level 3 now. The atrium drops 2 floors below it, and 6 ramps sink down to rooms. Circus: less clutter.'],
   [128, 'Forts, ramps and lifts', 'Be the Monster maps get forts to hide in, ramps to run up, moving lifts, pyramids, stepping stones and themed blocks.'],
   [127, 'Map gadgets + Mimic transforms', 'Monster maps: bounce pads, vents, belts and towers to climb. The Mimic hides as a player, then B/Y TRANSFORMS.'],

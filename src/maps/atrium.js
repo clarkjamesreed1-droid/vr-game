@@ -175,27 +175,28 @@ export function sunkenAtrium(rows, { x0, y0, x1, y1 }) {
   const L = [rows.map((r) => [...r].fill('@')), rows.map((r) => [...r].fill('@')), rows.map((r) => [...r])];
   const set = (l, x, y, c) => { L[l][y][x] = c; };
   const mx = Math.floor((x0 + x1) / 2), my = Math.floor((y0 + y1) / 2);
+  // Build 130: ONE huge room, three floors tall. No half-floors: just a narrow walkway round
+  // the top (where you come in from the maze), four giant pillars, and one long ramp down
+  // the right-hand wall with a small landing halfway.
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const wall = x === x0 || x === x1 || y === y0 || y === y1;
-    const ring1 = x <= x0 + 2 || x >= x1 - 2 || y <= y0 + 2 || y >= y1 - 2;
-    const ring2 = x === x0 + 1 || x === x1 - 1 || y === y0 + 1 || y === y1 - 1;
-    set(0, x, y, wall ? '#' : '.');                                   // the pit floor, two floors down
-    set(1, x, y, wall ? '#' : ring1 || y === my ? '.' : '~');         // wide balcony + bridge, one floor down
-    set(2, x, y, wall ? '#' : ring2 || x === mx ? '.' : '~');         // the top: narrow balcony + bridge (maze level)
+    const ledge = x === x0 + 1 || x === x1 - 1 || y === y0 + 1 || y === y1 - 1;
+    set(0, x, y, wall ? '#' : '.');                 // the floor of the huge room
+    set(1, x, y, wall ? '#' : '~');                 // open air
+    set(2, x, y, wall ? '#' : ledge ? '.' : '~');   // the walkway round the top (maze level)
   }
   for (const [px, py] of [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4]]) for (let l = 0; l < 3; l++) set(l, px, py, '#');
-  // Ramps (stairs drawn as ramps: def.rampStairs): pit -> wide balcony along the bottom wall,
-  // wide balcony -> top along the right wall.
-  for (let x = x0 + 3; x <= x0 + 7; x++) { set(0, x, y1 - 1, '>'); set(1, x, y1 - 1, '~'); }
-  set(1, x0 + 8, y1 - 1, '.');
-  const sy = my + 2;
-  for (let y = sy; y < sy + 5; y++) { set(1, x1 - 1, y, '^'); set(2, x1 - 1, y, '~'); }
-  set(2, x1 - 1, sy - 1, '.');
+  // The ramp (def.rampStairs), down the right wall from the top walkway: top half, landing, bottom half.
+  const rx = x1 - 1, land = Math.floor((y0 + y1) / 2) + 1;
+  for (let y = y0 + 2; y < land; y++) { set(1, rx, y, '^'); set(2, rx, y, '~'); }
+  set(1, rx, land, '.'); set(2, rx, land, '~');
+  for (let y = land + 1; y <= y1 - 2; y++) { set(0, rx, y, '^'); set(2, rx, y, '~'); }   // (floor at its foot: the AI walks on at the end)
+  // On the floor: crate piles and high ledges to hide behind and climb, scrolls; one up top.
   for (const [l, x, y, c] of [
-    [0, x0 + 6, y0 + 6, 'b'], [0, x1 - 6, my + 2, 'b'], [0, mx, y0 + 3, 'h'], [0, x1 - 3, y1 - 4, 'h'],
-    [0, mx + 1, my, 's'], [0, x0 + 2, y1 - 3, 's'], [0, x1 - 2, y0 + 2, 's'],
-    [1, x0 + 1, y0 + 1, 's'], [1, mx, my, 's'], [1, x1 - 2, y0 + 1, 's'],
-    [2, x0 + 1, y1 - 1, 's'],
+    [0, x0 + 6, y0 + 6, 'b'], [0, x0 + 7, y0 + 6, 'b'], [0, x1 - 6, my + 2, 'b'], [0, mx - 2, y1 - 3, 'b'],
+    [0, mx, y0 + 3, 'h'], [0, x1 - 3, y1 - 4, 'h'], [0, x0 + 2, my, 'h'],
+    [0, mx + 1, my, 's'], [0, x0 + 2, y1 - 3, 's'], [0, x1 - 3, y0 + 2, 's'], [0, mx - 3, my - 3, 's'],
+    [1, rx, land, 's'], [2, x0 + 1, y1 - 1, 's'],
   ]) if (L[l][y][x] === '.') set(l, x, y, c);
   // Doorways from the maze onto the top balcony.
   const open = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1 && '.sP'.includes(L[2][y][x]);

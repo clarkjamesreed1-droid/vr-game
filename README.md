@@ -432,3 +432,8 @@ The AI monster walks round all of them, nothing ever cuts a room off, and collis
 - **Backrooms 1: the maze is now level 3.** The atrium sinks two floors BELOW it: you walk onto a narrow top balcony and look down into a pit, with a wide balcony and a bridge one floor down and the pit floor at the bottom. Smooth ramps link the floors.
 - **Ramp rooms:** 6 ramps sink through the maze floor (in a slot with walls each side) and lead down to rooms under the maze, with scrolls, a crate and a high ledge in each. The old ramps that led nowhere are gone from this map.
 - **The Circus is less cramped:** fewer prop crates, sofas, arcades, plants and low walls; 2 trampolines instead of 6, no belt, and just a lift and a small step instead of forts, pyramids, ramps and towers.
+
+### Build 130 - One huge atrium
+- **The Backrooms atrium is ONE huge room** now, three floors tall, instead of stacked half-floors. You come in on a narrow walkway round the top, look down into the whole room, and walk down a long ramp along the right-hand wall (with a small landing halfway). Four giant pillars run from the floor to the roof.
+- More to find on the room's floor: crate piles, three high ledges and four scroll spots.
+- Tall walls and pillars have no seams where the floors used to be. Multi-floor maps also lose the dark bands that the floor slabs inside walls used to cause.

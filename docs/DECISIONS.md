@@ -572,3 +572,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - creative.js, designs.js and gadgets.js work on the main floor (`floors[base]`).
 - `def.rampStairs` draws stairs as smooth ramps (a bent box, with collision in 10 thin slices per cell).
 - Ramp rooms are only placed where the maze above loses nothing: a flood fill from a spawn must still reach every cell it reached before.
+
+## Build 130
+- The sunken atrium: level 1 is all open air except the ramp and its landing, and level 2 is a 1-cell walkway round the edge. The lower ramp stops one cell short of the wall, because the AI only walks onto a ramp from its ends.
+- On maps with floors below the main one, a wall stacked through several floors is drawn as one tall block (the backrooms wall texture is vertical streaks, so stretching it doesn't show).
+- No floor slab inside a wall that stands on a wall: its faces sat exactly on the wall's faces and showed through as dark bands (on every multi-floor map).
+- Creative props never go next to the end of a ramp or stairs (a plant blocked the top of the atrium ramp).

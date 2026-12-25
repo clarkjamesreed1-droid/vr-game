@@ -46,6 +46,7 @@ export function addCreative(def, opts = {}) {
   // Place a solid piece on floor 0 only if nothing else gets cut off.
   const trySolid = (x, y, ch) => {
     if (g[y][x] !== '.' || nearGate(x, y) || above.some((G) => '~v^<>'.includes(at(G, x, y)))) return false;
+    if (floors.some((G) => N4.some(([dx, dy]) => '^v<>'.includes(at(G, x + dx, y + dy) || '#')))) return false;   // never block the end of a ramp or stairs
     g[y][x] = ch;
     const n = reach(g, start);
     if (n === base - 1) { base = n; return true; }

@@ -539,7 +539,14 @@ export function buildMap(scene, def, lighting) {
           while (x2 + 1 < w && lrows[y][x2 + 1] === '#') x2++;
           colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x2 + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
           // def.wallMesh(x, y): draw this wall cell? (the Junkyard draws its own wrecks and trees: build 91)
-          for (let k = x; k <= x2; k++) if (!def.wallMesh || def.wallMesh(k, y)) boxes.wall.push([ox + k * cs, y0, oz + y * cs, ox + (k + 1) * cs, y0 + FH, oz + (y + 1) * cs]);
+          for (let k = x; k <= x2; k++) {
+            if (def.wallMesh && !def.wallMesh(k, y)) continue;
+            // Build 130: on maps with floors below (the sunken atrium), a wall stacked through several
+            // floors is drawn as ONE tall block, so a tall room has no seams where the floors would be.
+            if (BASE && levels[l - 1]?.[y][k] === '#') continue;
+            let n = 1; while (BASE && levels[l + n]?.[y][k] === '#') n++;
+            boxes.wall.push([ox + k * cs, y0, oz + y * cs, ox + (k + 1) * cs, y0 + FH * n, oz + (y + 1) * cs]);
+          }
           x = x2 + 1;
           continue;
         }
@@ -593,9 +600,11 @@ export function buildMap(scene, def, lighting) {
       for (let y = 0; y < h; y++) {
         let x = 0;
         while (x < w) {
-          if (NO_SLAB.includes(lrows[y][x])) { x++; continue; }
+          // (build 130: and none inside a wall standing on a wall: it showed through as dark bands)
+          const noSlab = (k) => NO_SLAB.includes(lrows[y][k]) || (lrows[y][k] === '#' && levels[l - 1][y][k] === '#');
+          if (noSlab(x)) { x++; continue; }
           let x2 = x;
-          while (x2 + 1 < w && !NO_SLAB.includes(lrows[y][x2 + 1])) x2++;
+          while (x2 + 1 < w && !noSlab(x2 + 1)) x2++;
           addBox('slab', ox + x * cs, y0 - 0.2, oz + y * cs, ox + (x2 + 1) * cs, y0, oz + (y + 1) * cs);
           x = x2 + 1;
         }
