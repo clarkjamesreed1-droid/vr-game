@@ -417,3 +417,13 @@ Build 83: **THE PLAYPLACE**, a new SMALL map for Be the Monster (vote for it on 
   - MOVING FLOORS: conveyor belts (Workshop, Backrooms, Circus, Playplace) and slippery wet floors (hospital, theater) that carry you along.
 - Climbing DESIGNS to run around and parkour on: 2x2 spiral TOWERS (climb round and up), HOP pillars (three pillars with gaps, each higher: jump across) and STEPS up to the high scroll ledges. In each map's colours. (The Labyrinth is too tight for them; it has the gadgets.)
 - MIMIC: the Mimic now starts hidden with the survivors, looking just like itself. Nobody knows who it is. Once the monster is released, press B/Y to TRANSFORM: you freeze, shudder and swell up inside a red glow for about a second and a half (everyone near you sees and hears it), then burst into the monster in a spray of blood and can grab. A/X still copies someone else or a prop. Survivors can still touch someone they suspect to stun it, even mid-transformation.
+
+### Build 128 - Forts, ramps and lifts
+The climbing designs on the Be the Monster maps get much more creative:
+- **Forts**: a 3x3 ring of walls with battlements, a door gap and an open middle to hide in and peek over, with a waving flag on one corner.
+- **Pyramids**: king of the hill: corners 1 step, sides 2, top 3.
+- **Ramps**: a slope two cells long that you can run straight up onto a 3-step platform.
+- **Lifts**: hazard-striped pillars that rise to 4 steps, wait, and sink again. Stand on one to ride it up. Every headset uses the same clock, so everyone sees the same height.
+- **Stepping stones**: low corners and a taller middle stone, with gaps to hop.
+- **Themed blocks**: cardboard boxes (Backrooms), gift boxes (Workshop), supply crates (Hospital), stone (Labyrinth), circus drums (Circus), toy blocks (Playplace), velvet cases (Theater).
+The AI monster walks round all of them, nothing ever cuts a room off, and collision matches what is drawn.

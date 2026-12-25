@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [128, 'Forts, ramps and lifts', 'Be the Monster maps get forts to hide in, ramps to run up, moving lifts, pyramids, stepping stones and themed blocks.'],
   [127, 'Map gadgets + Mimic transforms', 'Monster maps: bounce pads, vents, belts and towers to climb. The Mimic hides as a player, then B/Y TRANSFORMS.'],
   [126, 'The hub is way bigger', 'The main hall is 60 m by 48 m now (it was 32 by 28) and taller, with more crates, belts, lamps and junk to climb.'],
   [125, 'Flooded Caves and an eel', 'The caves are 3x bigger. At level 20 dive into the water hole: swim, mine new ores and hide from THE EEL.'],

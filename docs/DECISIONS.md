@@ -559,3 +559,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - maps/designs.js (new): addDesigns(def) runs at the end of addCreative. Blocks '1'..'4' (added to ai.js BLOCKED) with a flood-fill check after each design (undone if anything is cut off). stepHeight = min(0.6, (FH - 1.3) / 4). Drawn by gadgets.js, merged into 3 meshes per map, with colliders exactly the drawn boxes.
 - Vent grates merged (slats + frame) to keep draw calls down.
 - Mimic: mp round, role monster: spawns at a survivor spawn, mimicOf = own id (remotes already render a copy of the player it names; the self copy resolves to the remote itself), playerLook 'survivor' (so its size, pose 'k' and head offset match a real survivor). B/Y before release: "YOU CAN TRANSFORM IN Ns". Transform MIMIC_TF = 1.4 s: frozen, rig scale eased survivor -> monster size with a shudder, random haptics, 'mimtf' sent; remotes shake/swell the model root (from its own base scale) inside a red glow sphere; at the end mimicTurnBack(true) ('mimback': remotes splash blood + screech), playerLook 'monster', a 0.6 s smear. Unmasking mid-transform cancels it (stun as before). Player-copy disguises use the survivor look, prop disguises the monster look.
+
+## Build 128
+- Ramps are drawn as a wedge, but collide as 16 thin steps under the slope (within 4 cm of the surface). The body's sphere push-out makes small steps feel like a smooth slope, and box colliders stay the only collision shape.
+- Lifts are whole pillars that grow and shrink (never a floating platform), so there is no gap to get stuck under. Their height comes from the wall clock (Date.now), so every headset agrees without sending anything over the network.
+- Standing on a lift carries you and your gripping hands up and down by the same amount each frame.
+- Forts keep their middle and door open, and the reachability check undoes any design that would cut part of the map off.
+- The hospital doesn't put designs under the holes of the floor above: Extreme Survival needs those holes to sit over open floor.

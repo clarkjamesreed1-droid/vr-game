@@ -21,17 +21,17 @@
 import * as THREE from '../lib/three/three.module.js';
 import { BLOCKED } from './ai.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
-import { stepHeight, isBlock } from './maps/designs.js';
+import { stepHeight, isBlock, liftSteps } from './maps/designs.js';
 
 // Per map (by name). pads / vents (pairs) / strips: how many. look: colours and names.
 export const GADGETS = {
-  'Backrooms 1': { pads: 3, vents: 2, strips: 1, look: { pad: 0xe0c040, ring: 0xfff080, vent: 0x8a8460, strip: 'belt', blocks: [0xb8a050, 0x8a7838], trim: 0xe0d080, padName: 'SPRING', ventName: 'VENT' } },
-  "Santa's Workshop": { pads: 2, vents: 1, strips: 3, look: { pad: 0xd02020, ring: 0x40ff60, vent: 0x5a3a20, strip: 'belt', blocks: [0xc02828, 0x208040], trim: 0xf0e0a0, padName: 'TOY SPRING', ventName: 'CHIMNEY' } },
-  'St. Ash Hospital': { pads: 1, vents: 2, strips: 3, look: { pad: 0x80b0a0, ring: 0xd0fff0, vent: 0x9aa8a0, strip: 'wet', blocks: [0x7a8a84, 0x5a6a66], trim: 0xd0e8e0, padName: 'BED SPRINGS', ventName: 'LAUNDRY CHUTE' } },
-  'The Labyrinth': { pads: 2, vents: 3, strips: 0, look: { pad: 0x6a5a40, ring: 0xffa040, vent: 0x4a4038, strip: 'belt', blocks: [0x6a6258, 0x50483e], trim: 0x8a8070, padName: 'TRAP SPRING', ventName: 'SECRET TUNNEL' } },
-  'The Circus': { pads: 6, vents: 1, strips: 1, look: { pad: 0x2050d0, ring: 0xff3030, vent: 0x6a2020, strip: 'belt', blocks: [0xd02020, 0x2050d0], trim: 0xffd040, padName: 'TRAMPOLINE', ventName: 'CLOWN HATCH' } },
-  'The Playplace': { pads: 4, vents: 3, strips: 1, look: { pad: 0x20c040, ring: 0xffe020, vent: 0x2060e0, strip: 'belt', blocks: [0xf0c020, 0x2080e0], trim: 0xff4040, padName: 'BOUNCE PAD', ventName: 'TUBE SLIDE' } },
-  'The Theater': { pads: 2, vents: 2, strips: 1, look: { pad: 0x8a1020, ring: 0xffd060, vent: 0x3a2a20, strip: 'wet', blocks: [0x701820, 0x3a1810], trim: 0xd0a040, padName: 'STAGE SPRING', ventName: 'AIR DUCT' } },
+  'Backrooms 1': { pads: 3, vents: 2, strips: 1, look: { pad: 0xe0c040, ring: 0xfff080, vent: 0x8a8460, strip: 'belt', blockStyle: 'box', blocks: [0xb8a050, 0x8a7838], trim: 0xe0d080, padName: 'SPRING', ventName: 'VENT' } },
+  "Santa's Workshop": { pads: 2, vents: 1, strips: 3, look: { pad: 0xd02020, ring: 0x40ff60, vent: 0x5a3a20, strip: 'belt', blockStyle: 'gift', blocks: [0xc02828, 0x208040], trim: 0xf0e0a0, padName: 'TOY SPRING', ventName: 'CHIMNEY' } },
+  'St. Ash Hospital': { pads: 1, vents: 2, strips: 3, look: { pad: 0x80b0a0, ring: 0xd0fff0, vent: 0x9aa8a0, strip: 'wet', blockStyle: 'crate', blocks: [0x7a8a84, 0x5a6a66], trim: 0xd0e8e0, padName: 'BED SPRINGS', ventName: 'LAUNDRY CHUTE' } },
+  'The Labyrinth': { pads: 2, vents: 3, strips: 0, look: { pad: 0x6a5a40, ring: 0xffa040, vent: 0x4a4038, strip: 'belt', blockStyle: 'stone', blocks: [0x6a6258, 0x50483e], trim: 0x8a8070, padName: 'TRAP SPRING', ventName: 'SECRET TUNNEL' } },
+  'The Circus': { pads: 6, vents: 1, strips: 1, look: { pad: 0x2050d0, ring: 0xff3030, vent: 0x6a2020, strip: 'belt', blockStyle: 'drum', blocks: [0xd02020, 0x2050d0], trim: 0xffd040, padName: 'TRAMPOLINE', ventName: 'CLOWN HATCH' } },
+  'The Playplace': { pads: 4, vents: 3, strips: 1, look: { pad: 0x20c040, ring: 0xffe020, vent: 0x2060e0, strip: 'belt', blockStyle: 'toy', blocks: [0xf0c020, 0x2080e0], trim: 0xff4040, padName: 'BOUNCE PAD', ventName: 'TUBE SLIDE' } },
+  'The Theater': { pads: 2, vents: 2, strips: 1, look: { pad: 0x8a1020, ring: 0xffd060, vent: 0x3a2a20, strip: 'wet', blockStyle: 'velvet', blocks: [0x701820, 0x3a1810], trim: 0xd0a040, padName: 'STAGE SPRING', ventName: 'AIR DUCT' } },
 };
 
 // Tuning.
@@ -91,7 +91,7 @@ export function planGadgets(def, levels, cfg = GADGETS[def.name]) {
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const cells = (f) => { const o = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (f(x, y)) o.push([x, y]); return shuffle(o); };
   const open8 = (x, y) => { let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && walk(at(x + i, y + j))) n++; return n; };
-  const highNear = (x, y) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if ('hb1234'.includes(at(x + i, y + j) || '#')) return true; return false; };
+  const highNear = (x, y) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if ('hb1234RU'.includes(at(x + i, y + j) || '#')) return true; return false; };
   const spread = (list, x, y, r) => list.every((p) => Math.abs(p.x - x) + Math.abs(p.y - y) >= r);
 
   // Moving floors first (they need long straight runs): 4-6 cells of plain floor in a row.
@@ -177,6 +177,63 @@ function labelTex(text, fg, bg) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// A wedge: low end at x 0, high end (height H) at x L, W wide (centred on z 0).
+function rampGeometry(L, W, H) {
+  const w = W / 2, P = [[0, 0, -w], [L, 0, -w], [L, H, -w], [0, 0, w], [L, 0, w], [L, H, w]];
+  const tris = [[0, 2, 1], [3, 4, 5], [0, 3, 5], [0, 5, 2], [1, 2, 5], [1, 5, 4], [0, 1, 4], [0, 4, 3]];
+  const pos = [], uv = [];
+  for (const t of tris) for (const i of t) { pos.push(...P[i]); uv.push(P[i][0] / L, (P[i][2] + w) / W + P[i][1] / Math.max(H, 0.01) * 0); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+let _hazard = null;
+function hazardTexture() {
+  if (_hazard) return _hazard;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#e8c020'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#111';
+  for (let i = -64; i < 128; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 8, 0); x.lineTo(i + 8 - 64, 64); x.lineTo(i - 64, 64); x.fill(); }
+  _hazard = new THREE.CanvasTexture(c); _hazard.colorSpace = THREE.SRGBColorSpace;
+  return _hazard;
+}
+
+// The look of the climbing blocks, per map: style, main colour, accent colour.
+function blockTexture(style, base, accent) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+  x.fillStyle = hex(base); x.fillRect(0, 0, 128, 128);
+  const shade = (a) => { x.fillStyle = `rgba(0,0,0,${a})`; };
+  if (style === 'box') {          // cardboard: tape down the middle, a darker edge, a scribbled label
+    shade(0.18); x.fillRect(0, 0, 128, 6); x.fillRect(0, 122, 128, 6);
+    x.fillStyle = 'rgba(230,210,150,0.8)'; x.fillRect(54, 0, 20, 128);
+    x.strokeStyle = 'rgba(40,30,10,0.6)'; x.lineWidth = 3; x.beginPath(); x.moveTo(14, 96); x.lineTo(40, 92); x.moveTo(14, 104); x.lineTo(34, 102); x.stroke();
+  } else if (style === 'gift') {  // wrapping paper with dots and a ribbon cross
+    x.fillStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 16; i++) { x.beginPath(); x.arc((i * 37) % 128, (i * 53) % 128, 5, 0, 7); x.fill(); }
+    x.fillStyle = hex(accent); x.fillRect(54, 0, 20, 128); x.fillRect(0, 54, 128, 20);
+  } else if (style === 'crate') { // supply crate: a frame and a red cross
+    shade(0.3); x.lineWidth = 10; x.strokeStyle = 'rgba(0,0,0,0.3)'; x.strokeRect(5, 5, 118, 118);
+    x.fillStyle = '#c02020'; x.fillRect(52, 30, 24, 68); x.fillRect(30, 52, 68, 24);
+  } else if (style === 'stone') { // big old stone bricks
+    x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 4;
+    for (let r = 0; r < 4; r++) { x.beginPath(); x.moveTo(0, r * 32); x.lineTo(128, r * 32); x.stroke(); for (let k = 0; k < 3; k++) { const bx = (k * 48 + (r % 2) * 24) % 128; x.beginPath(); x.moveTo(bx, r * 32); x.lineTo(bx, r * 32 + 32); x.stroke(); } }
+    x.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < 40; i++) x.fillRect((i * 29) % 128, (i * 41) % 128, 3, 3);
+  } else if (style === 'drum') {  // circus drum: white stripes and a gold star
+    x.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 128; i += 32) x.fillRect(i, 0, 14, 128);
+    x.fillStyle = hex(accent); x.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 12 : 28, a = k * Math.PI / 5 - Math.PI / 2; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.fill();
+    x.fillRect(0, 0, 128, 8); x.fillRect(0, 120, 128, 8);
+  } else if (style === 'toy') {   // toy building block: four studs and a letter
+    x.fillStyle = 'rgba(255,255,255,0.3)'; for (const [a, b] of [[32, 32], [96, 32], [32, 96], [96, 96]]) { x.beginPath(); x.arc(a, b, 16, 0, 7); x.fill(); }
+    x.fillStyle = hex(accent); x.font = 'bold 54px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ABCDEFG'[(base >> 4) % 7], 64, 66);
+  } else if (style === 'velvet') { // velvet case with gold trim
+    shade(0.25); for (let i = 0; i < 128; i += 8) x.fillRect(i, 0, 3, 128);
+    x.strokeStyle = hex(accent); x.lineWidth = 5; x.strokeRect(10, 10, 108, 108);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 const PAIR_COLORS = [0xffd020, 0x30e0ff, 0xff50c0, 0x80ff40];
 
 // root: the map's group. cellX/cellZ: cell centre in world space. cs: cell size.
@@ -187,20 +244,82 @@ export function buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders = 
   const group = new THREE.Group(); group.name = 'gadgets'; root.add(group);
   const pads = [], vents = [], strips = [];
 
-  // Climbing designs (maps/designs.js): blocks '1'..'4' in the layout, each a step taller,
-  // in the map's two colours with a bright cap. Collision is exactly the drawn block.
+  // Climbing designs (maps/designs.js): blocks '1'..'4' (each a step taller), ramps ('R'),
+  // lifts ('U'), forts with battlements and a flag. Textured in the map's own style
+  // (cardboard boxes, gift boxes, supply crates, stone, circus drums, toy blocks, velvet cases).
+  // Collision is always exactly what is drawn (ramps: thin steps under the slope, within 4 cm).
+  const lifts = [], flags = [];
   {
     const step = stepHeight(def), m = 0.04, cap = 0.07;
+    const cols = [...(look.blocks || [0x8a7a5a, 0x6a5a40]), look.trim ?? 0xe0d080];
+    const texs = [0, 1].map((i) => blockTexture(look.blockStyle || 'box', cols[i], cols[2]));
+    const mats = [new THREE.MeshLambertMaterial({ map: texs[0] }), new THREE.MeshLambertMaterial({ map: texs[1] }), new THREE.MeshLambertMaterial({ color: cols[2] })];
     const geos = [[], [], []];
+    const addBox = (k, x0, y0, z0, x1, y1, z1, solid = true) => {
+      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); geos[k].push(g);
+      if (solid) colliders?.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+    };
+    const cellBox = (x, y) => [cellX(x) - cs / 2 + m, cellZ(y) - cs / 2 + m, cellX(x) + cs / 2 - m, cellZ(y) + cs / 2 - m];
     levels[0].forEach((row, y) => [...row].forEach((c, x) => {
       if (!isBlock(c)) return;
-      const n = +c, top = n * step, x0 = cellX(x) - cs / 2 + m, x1 = cellX(x) + cs / 2 - m, z0 = cellZ(y) - cs / 2 + m, z1 = cellZ(y) + cs / 2 - m;
-      const body = new THREE.BoxGeometry(x1 - x0, top - cap, z1 - z0); body.translate((x0 + x1) / 2, (top - cap) / 2, (z0 + z1) / 2); geos[n % 2].push(body);
-      const lid = new THREE.BoxGeometry(x1 - x0, cap, z1 - z0); lid.translate((x0 + x1) / 2, top - cap / 2, (z0 + z1) / 2); geos[2].push(lid);
+      const n = +c, top = n * step, [x0, z0, x1, z1] = cellBox(x, y);
+      addBox(n % 2, x0, 0, z0, x1, top - cap, z1, false); addBox(2, x0, top - cap, z0, x1, top, z1, false);
       colliders?.push({ min: new THREE.Vector3(x0, 0, z0), max: new THREE.Vector3(x1, top, z1) });
     }));
-    const cols = [...(look.blocks || [0x8a7a5a, 0x6a5a40]), look.trim ?? 0xe0d080];
-    geos.forEach((list, i) => { if (list.length) group.add(new THREE.Mesh(mergeGeometries(list), new THREE.MeshLambertMaterial({ color: cols[i] }))); });
+    for (const p of def.designParts || []) {
+      if (p.kind === 'fort') {
+        // Battlements along the outside edges of the wall blocks, and a flag on one corner.
+        const top = 2 * step, mh = 0.28, mw = cs * 0.28;
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+          if ((i === 1 && j === 1) || (i === p.door[0] && j === p.door[1])) continue;
+          const [x0, z0, x1, z1] = cellBox(p.x + i, p.y + j);
+          for (const [ex, ez] of [[i === 0 ? -1 : i === 2 ? 1 : 0, 0], [0, j === 0 ? -1 : j === 2 ? 1 : 0]]) {
+            if (!ex && !ez) continue;
+            for (const k of [0.25, 0.75]) {
+              const cx = ex ? (ex < 0 ? x0 + mw / 2 : x1 - mw / 2) : x0 + (x1 - x0) * k, cz = ez ? (ez < 0 ? z0 + mw / 2 : z1 - mw / 2) : z0 + (z1 - z0) * k;
+              addBox(2, cx - mw / 2, top, cz - mw / 2, cx + mw / 2, top + mh, cz + mw / 2);
+            }
+          }
+        }
+        const corner = [[0, 0], [2, 0], [2, 2], [0, 2]][p.flag], [x0, z0, x1, z1] = cellBox(p.x + corner[0], p.y + corner[1]);
+        const fx = corner[0] ? x1 - 0.12 : x0 + 0.12, fz = corner[1] ? z1 - 0.12 : z0 + 0.12;
+        addBox(2, fx - 0.03, top, fz - 0.03, fx + 0.03, top + 1.5, fz + 0.03);
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.38, 6, 1).translate(0.3, 0, 0), new THREE.MeshLambertMaterial({ color: look.ring ?? 0xff3030, side: THREE.DoubleSide }));
+        cloth.position.set(fx, top + 1.3, fz); group.add(cloth); flags.push(cloth);
+      } else if (p.kind === 'ramp') {
+        // A slope from the floor up to the platform block: drawn as a wedge, collision as 16 thin steps.
+        const H = p.top * step, L = p.len * cs, W = cs - 2 * m, K = 16;
+        const sx = cellX(p.x) - p.dx * cs / 2, sz = cellZ(p.y) - p.dy * cs / 2;   // the low end
+        const wedge = rampGeometry(L, W, H); wedge.rotateY(Math.atan2(-p.dy, p.dx)); wedge.translate(sx, 0, sz);
+        geos[0].push(wedge);
+        for (let k = 0; k < K; k++) {
+          const a0 = (k / K) * L, a1 = ((k + 1) / K) * L, hk = H * (k + 0.5) / K;
+          const ax0 = sx + p.dx * a0, ax1 = sx + p.dx * a1, az0 = sz + p.dy * a0, az1 = sz + p.dy * a1;
+          const min = new THREE.Vector3(p.dx ? Math.min(ax0, ax1) : sx - W / 2, 0, p.dy ? Math.min(az0, az1) : sz - W / 2);
+          const max = new THREE.Vector3(p.dx ? Math.max(ax0, ax1) : sx + W / 2, hk, p.dy ? Math.max(az0, az1) : sz + W / 2);
+          colliders?.push({ min, max });
+        }
+      } else if (p.kind === 'lift') {
+        // A pillar that rises and sinks (the whole pillar is solid: no gap under a platform).
+        const [x0, z0, x1, z1] = cellBox(p.x, p.y);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1, z1 - z0).translate(0, 0.5, 0), mats[0]);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.02, 0.08, z1 - z0 + 0.02), new THREE.MeshLambertMaterial({ map: hazardTexture() }));
+        body.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); top.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+        group.add(body, top);
+        const col = { min: new THREE.Vector3(x0, 0, z0), max: new THREE.Vector3(x1, 0.1, z1) };
+        colliders?.push(col);
+        lifts.push({ x0, x1, z0, z1, phase: p.phase, body, top, col, h: 0.1, step });
+      }
+    }
+    geos.forEach((list, i) => { if (list.length) group.add(new THREE.Mesh(mergeGeometries(list.map((g) => g.index ? g.toNonIndexed() : g)), mats[i])); });
+    setLifts(Date.now() / 1000);
+  }
+  function setLifts(now) {
+    for (const L of lifts) {
+      const h = Math.max(0.1, liftSteps(now, L.phase) * L.step);
+      L.dh = h - L.h; L.h = h;
+      L.col.max.y = h; L.body.scale.y = h - 0.08; L.top.position.y = h - 0.04;
+    }
   }
 
   // Bounce pads: a dark base ring, a coloured springy top with a bright ring and an arrow.
@@ -275,9 +394,19 @@ export function buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders = 
   let ventT = 0, ventCool = 0, ventOn = null, tooBigT = 0;
   const _move = new THREE.Vector3();
   return {
-    plan, pads, vents, strips, group,
+    plan, pads, vents, strips, group, lifts,
     // ctx: { head (world), floorY, loco, survivor: bool, alive: bool, onPad(pad), onVent(from, to), tooBig() }
     update(dt, t, ctx = null) {
+      setLifts(Date.now() / 1000);   // the same clock on every headset
+      for (const f of flags) { f.rotation.y = Math.sin(t * 2.3 + f.position.x) * 0.5; f.scale.y = 1 + Math.sin(t * 5 + f.position.z) * 0.06; }
+      if (ctx?.alive && ctx.head) for (const L of lifts) {
+        // Standing on a lift: ride it (you and your gripping hands move with it).
+        const { head, loco } = ctx;
+        if (head.x < L.x0 - 0.15 || head.x > L.x1 + 0.15 || head.z < L.z0 - 0.15 || head.z > L.z1 + 0.15) continue;
+        if (head.y - ctx.floorY - (L.h - L.dh) > (loco.cfg.bodyLength ?? 0.75) + 0.4 || !L.dh) continue;
+        loco.rig.y += L.dh;
+        for (const h of loco.hands) if (h.contact && !h.slippery) { h.anchor.y += L.dh; h.visual.y += L.dh; h.last.y += L.dh; }
+      }
       for (const p of pads) {
         p.cool = Math.max(0, p.cool - dt);
         p.squash = Math.max(0, p.squash - dt * 4);
