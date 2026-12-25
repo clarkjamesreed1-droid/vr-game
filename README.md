@@ -449,3 +449,4 @@ The AI monster walks round all of them, nothing ever cuts a room off, and collis
 - The ramps down to the rooms under the floor have a **railing** round their opening instead of solid walls, so they don't cut the halls up.
 - **Atrium ledges: fewer and bigger.** About one wall cell in four gets a wide, thick ledge (nearly a cell wide, about a metre deep) on two sturdy brackets, spaced about 2.4 m apart up the wall. They're platforms to stand on, not little shelves.
 - The top half of each atrium's ramp (and its landing) no longer floats: it's solid all the way down to the floor.
+- The solid part under the ramp is the ramp's own colour, so it looks like one piece.

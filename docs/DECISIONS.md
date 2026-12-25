@@ -591,3 +591,4 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - The ramp slots' side walls on the main floor are '=' rails (still solid and blocked for the AI); down below they stay full walls.
 - Ledges: one wall cell in four, at least 1.5 m up, every 2.4 m, 30 cm thick.
 - Under the top half of an atrium ramp and its landing, the pit floor cells are '#', so the ramp is solid to the ground and the AI walks round it.
+- 'Q' = solid ramp support (blocked for the AI): a full-height collider drawn with the ramp's material, instead of a wall with the wall texture.

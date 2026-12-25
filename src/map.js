@@ -530,6 +530,7 @@ export function buildMap(scene, def, lighting) {
   const stairCells = [];
   const feats = [];   // build 101: windows, sofas, arcades, pillars, plants, low walls, skylights
 
+  const rampGeos = [];   // smooth ramps and what holds them up (def.rampStairs), one mesh
   levels.forEach((lrows, l) => {
     const y0 = l * FH;
     for (let y = 0; y < h; y++) {
@@ -555,6 +556,11 @@ export function buildMap(scene, def, lighting) {
         }
         const ch = lrows[y][x];
         const px = cellX(x), pz = cellZ(y);
+        if (ch === 'Q') {
+          // Build 132: under a ramp (or its landing): solid to the floor above, the ramp's own colour.
+          colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
+          const q = new THREE.BoxGeometry(cs, FH - 0.2, cs); q.translate(px, y0 + (FH - 0.2) / 2, pz); rampGeos.push(q);
+        }
         if (ch === 'w' || ch === 'W') {
           // A window: solid like a wall, drawn as wall below the sill and above the top, glass between (buildFeatures).
           colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
@@ -617,7 +623,6 @@ export function buildMap(scene, def, lighting) {
 
   // Staircases: solid steps, two per cell, rising one floor over the run.
   const runs = new Map();
-  const rampGeos = [];
   for (const c of stairCells) {
     // Find the bottom of this cell's run and its index.
     const rows = levels[c.l];

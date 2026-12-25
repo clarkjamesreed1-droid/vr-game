@@ -188,8 +188,8 @@ export function sunkenAtrium(rows, { x0, y0, x1, y1 }) {
   for (const [px, py] of [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4]]) for (let l = 0; l < 3; l++) set(l, px, py, '#');
   // The ramp (def.rampStairs), down the right wall from the top walkway: top half, landing, bottom half.
   const rx = x1 - 1, land = Math.floor((y0 + y1) / 2) + 1;
-  for (let y = y0 + 2; y < land; y++) { set(1, rx, y, '^'); set(2, rx, y, '~'); set(0, rx, y, '#'); }
-  set(1, rx, land, '.'); set(2, rx, land, '~'); set(0, rx, land, '#');   // build 132: solid under the top half and the landing (no floating ramp)
+  for (let y = y0 + 2; y < land; y++) { set(1, rx, y, '^'); set(2, rx, y, '~'); set(0, rx, y, 'Q'); }
+  set(1, rx, land, '.'); set(2, rx, land, '~'); set(0, rx, land, 'Q');   // build 132: solid under the top half and the landing (no floating ramp)
   for (let y = land + 1; y <= y1 - 2; y++) { set(0, rx, y, '^'); set(2, rx, y, '~'); }   // (floor at its foot: the AI walks on at the end)
   // On the floor: crate piles and high ledges to hide behind and climb, scrolls; one up top.
   for (const [l, x, y, c] of [
@@ -343,8 +343,8 @@ export function withAtriumWing(def, opts = {}) {
   const rc = Di;
   if (B === 2) {
     const land = Math.floor((Lw + 2) / 2);
-    for (let r = 2; r < land; r++) { put(1, rc, r, '^'); put(2, rc, r, '~'); put(0, rc, r, '#'); }
-    put(1, rc, land, '.'); put(2, rc, land, '~'); put(0, rc, land, '#');   // solid underneath (build 132)
+    for (let r = 2; r < land; r++) { put(1, rc, r, '^'); put(2, rc, r, '~'); put(0, rc, r, 'Q'); }
+    put(1, rc, land, '.'); put(2, rc, land, '~'); put(0, rc, land, 'Q');   // solid underneath (build 132)
     for (let r = land + 1; r <= Lw - 1; r++) { put(0, rc, r, '^'); put(2, rc, r, '~'); put(1, rc, r, '~'); }
   } else {
     for (let r = 2; r <= Lw - 1; r++) { put(0, rc, r, '^'); put(1, rc, r, '~'); }
