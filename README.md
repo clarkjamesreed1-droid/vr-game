@@ -437,3 +437,9 @@ The AI monster walks round all of them, nothing ever cuts a room off, and collis
 - **The Backrooms atrium is ONE huge room** now, three floors tall, instead of stacked half-floors. You come in on a narrow walkway round the top, look down into the whole room, and walk down a long ramp along the right-hand wall (with a small landing halfway). Four giant pillars run from the floor to the roof.
 - More to find on the room's floor: crate piles, three high ledges and four scroll spots.
 - Tall walls and pillars have no seams where the floors used to be. Multi-floor maps also lose the dark bands that the floor slabs inside walls used to cause.
+
+### Build 131 - Atriums everywhere, ledges, and THE PIT
+- **Little ledges** stick out of the walls and the giant pillars in every atrium, staggered up the walls so you can climb them (they're solid, brackets included).
+- **An atrium on every Be the Monster map.** Santa's Workshop, the Labyrinth, the Playplace and the Theater each get a huge sunken room built onto one outside wall (never the gate's), joined by doorways. It has a walkway round the top, a pit one or two floors deep (one where the map's floors are already tall), four giant pillars, a long ramp down the far wall, and crates, ledges and scrolls at the bottom. On maps with an upstairs, the room goes right up to the roof. The rest of each map stays exactly where it was.
+- **THE PIT (the Circus).** The middle of the ring is now a huge round hole one floor deep. Down in it, a scarred old lion and a huge bear fight, over and over: they circle, charge, rear up and slash, then back off. They pay no attention to anyone. Everyone sees the same fight. They're solid, you hear the growl and the crash if you're near, and a ramp leads back out if you fall in. Survivors now start round the edge of the pit.
+- St. Ash Hospital keeps its 8 floors as they are (Extreme Survival is built on them).

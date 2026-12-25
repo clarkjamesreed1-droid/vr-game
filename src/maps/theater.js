@@ -40,8 +40,10 @@ export function theaterLayout() {
   return g.map((r) => r.join('')).join('\n');
 }
 
+import { withAtriumWing } from './atrium.js';
 import { addCreative } from './creative.js';
-export default addCreative({
+// Build 131: an atrium wing (a huge sunken room) built onto one outside wall, see atrium.js.
+export default addCreative(withAtriumWing({
   name: 'The Theater',
   style: 'theater',
   origin: { x: -1200, z: 1200 },   // built away from everything else
@@ -50,4 +52,4 @@ export default addCreative({
   ledgeHeight: 0.8,                // seat rows
   crateHeight: 1.0,                // the concession counter
   layout: theaterLayout(),
-}, { windows: 0, outer: 0, sky: 0, lounges: 2, arcades: 2, pillars: 0, plants: 2, low: 0 });
+}), { windows: 0, outer: 0, sky: 0, lounges: 2, arcades: 2, pillars: 0, plants: 2, low: 0 });

@@ -578,3 +578,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - On maps with floors below the main one, a wall stacked through several floors is drawn as one tall block (the backrooms wall texture is vertical streaks, so stretching it doesn't show).
 - No floor slab inside a wall that stands on a wall: its faces sat exactly on the wall's faces and showed through as dark bands (on every multi-floor map).
 - Creative props never go next to the end of a ramp or stairs (a plant blocked the top of the atrium ramp).
+
+## Build 131
+- Atrium wings are built onto the outside of a map, not dug into it: no map had open floor big enough. `def.pad` keeps the map's own cells at their old place in the world (map.js and the AI grid both use it). The themed decorations (circus tent, theater, labyrinth, playplace) only get the map's own cells, because some of them work out the centre from the grid size.
+- Wings go on the side with the most room for doorways, never the gate's side. The pit is 1 floor deep if the floors are taller than 3.6 m, else 2.
+- Ledges are generated automatically: any floor cell under open air, next to a wall or pillar that stands through every floor up to the main one, gets ledges every 1.5 m up to 1.4 m under whatever is above.
+- Gadgets and designs stay off cells next to an atrium's drop.
+- The pit beasts run on the wall clock (fightAt(t)), like the lifts, so everyone sees the same fight without any network messages. Each one has a moving box collider.

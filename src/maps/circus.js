@@ -7,7 +7,8 @@
 // survivor cuts them apart).
 // Same characters as the other maps (see backrooms1.js).
 
-export const SIZE = 21;   // build 85: was 39, now about the Playplace's size
+export const SIZE = 21;
+export const PIT_R = 3.7;   // build 131: the ring's pit (withRingPit)   // build 85: was 39, now about the Playplace's size
 
 export function circusLayout() {
   const W = SIZE, c = (W - 1) / 2;
@@ -50,7 +51,9 @@ export function circusLayout() {
 }
 
 import { addCreative } from './creative.js';
-export default addCreative({
+// Build 131: the Circus's atrium is THE PIT: a huge round hole in the middle of the ring, one
+// floor deep, where wild animals fight each other (and pay no attention to you). See withRingPit.
+export default addCreative(withRingPit({
   name: 'The Circus',
   style: 'circus',
   origin: { x: 1200, z: -1200 },   // built away from everything else
@@ -60,4 +63,31 @@ export default addCreative({
   crateHeight: 0.9,               // pedestals and prop crates
   knife: true,                    // monsters hold a knife (main.js)
   layout: circusLayout(),
-}, { windows: 6, outer: 10, sky: 3, lounges: 1, arcades: 1, pillars: 0, plants: 0, low: 0 });   // build 129: less clutter   // build 101: windows, dressing-room sofas, carnival arcade games, skylights
+}), { windows: 6, outer: 10, sky: 3, lounges: 1, arcades: 1, pillars: 0, plants: 0, low: 0 });   // build 129: less clutter   // build 101: windows, dressing-room sofas, carnival arcade games, skylights
+
+// Build 131: THE PIT. The middle of the ring becomes a round hole one floor deep (cells within
+// PIT_R of the centre), walled all round down below, with a ramp along one side so anyone who
+// falls in can walk back out. The survivors start round its edge instead of in the middle.
+export function withRingPit(def) {
+  const g = def.layout.trim().split('\n').map((r) => [...r]);
+  const W = g.length, c = (W - 1) / 2;
+  const inPit = (x, y) => Math.hypot(x - c, y - c) < PIT_R;
+  const low = g.map((r) => r.map(() => '@'));
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    if (inPit(x, y)) { low[y][x] = '.'; g[y][x] = '~'; continue; }
+    // the pit's walls: cells next to the pit, down below
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (inPit(x + i, y + j)) low[y][x] = '#';
+  }
+  // The ramp: up the column 2 east of the middle, going north, out onto the ring floor.
+  const rx = c + 2;
+  for (let y = c - 3; y <= c + 1; y++) low[y][rx] = '^';
+  g[c - 4][rx] = '.';
+  // Survivors start round the edge of the pit; a couple of scrolls down in it (dare you).
+  const edge = [];
+  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) { const r = Math.hypot(x - c, y - c); if (r >= PIT_R && r < 4.7 && g[y][x] === '.' && !(x === rx && y === c - 4)) edge.push([x, y]); }
+  edge.sort((a, b) => Math.atan2(a[1] - c, a[0] - c) - Math.atan2(b[1] - c, b[0] - c));
+  for (let i = 0; i < 10; i++) { const [x, y] = edge[Math.floor(i * edge.length / 10)]; g[y][x] = 'P'; }
+  for (const [x, y] of [[c - 2, c + 1], [c - 1, c - 2]]) if (low[y][x] === '.') low[y][x] = 's';
+  const { layout, ...rest } = def;
+  return { ...rest, base: 1, rampStairs: true, pit: { x: c, y: c, r: PIT_R }, floors: [low, g].map((G) => '\n' + G.map((r) => r.join('')).join('\n') + '\n') };
+}

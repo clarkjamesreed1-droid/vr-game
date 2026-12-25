@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { Grid, gridFromDef } from '../src/ai.js';
 import backrooms from '../src/maps/backrooms1.js';
 import circus from '../src/maps/circus.js';
+import workshop from '../src/maps/workshop.js';
+import labyrinth from '../src/maps/labyrinth.js';
+import playplace from '../src/maps/playplace.js';
+import theater from '../src/maps/theater.js';
 
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('  ok -', name); }
@@ -43,8 +47,33 @@ test('the AI knows where the floors are: the maze at y 0, the pit 2 floors down'
 });
 
 test('the circus is less cramped', () => {
-  const n = (ch) => [...circus.layout].filter((c) => ch.includes(c)).length;
+  const n = (ch) => [...circus.floors[circus.base]].filter((c) => ch.includes(c)).length;
   assert.ok(n('b') <= 10, `crates ${n('b')}`);
   assert.ok(n('1234RU') <= 6, 'only a couple of climbing designs');
 });
-console.log(`${passed} tests passed`);
+test('every other Be the Monster map has an atrium wing: a sunken room the AI can get all round', () => {
+  for (const d of [workshop, labyrinth, circus, playplace, theater]) {
+    assert.ok(d.wing || d.pit, `${d.name} has a wing (the Circus: its ring pit)`);
+    const g = new Grid(gridFromDef(d));
+    let s; g.rows.forEach((r, y) => [...r].forEach((c, x) => { if (!s && c === 'S') s = [x, y, g.base]; }));
+    const f = g.field(s);
+    const Lv = d.floors.map((t) => t.trim().split('\n'));
+    let pit = 0, bad = 0;
+    Lv[0].forEach((r, y) => [...r].forEach((c, x) => { if (g.walkable(x, y, 0) && !g.stairOf(x, y, 0)) { pit++; if (!Number.isFinite(f[g.idx(x, y, 0)])) bad++; } }));
+    assert.ok(pit > (d.pit ? 25 : 40), `${d.name}: a big pit floor (${pit})`);
+    assert.equal(bad, 0, `${d.name}: every pit cell can be reached`);
+    assert.ok(Lv[d.base].join('').split('~').length > 30, `${d.name}: open air at floor level (the drop)`);
+  }
+});
+import('../src/beasts.js').then(({ fightAt, FIGHT }) => {
+  const g = circus.floors[1].trim().split('\n'), c = circus.pit.x;
+  assert.equal(g[c][c], '~', 'a hole in the middle');
+  let ps = 0; g.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === 'P') { ps++; assert.ok(Math.hypot(x - c, y - c) >= circus.pit.r, 'spawns not over the hole'); } }));
+  assert.equal(ps, 10);
+  const phases = new Set(); let minHalf = 9;
+  for (let t = 0; t < FIGHT.period; t += 0.05) { const f = fightAt(t); phases.add(f.phase); minHalf = Math.min(minHalf, f.half); assert.ok(f.half * 2 >= 1.6, 'they never walk into each other'); assert.ok(f.half + 0.8 < (circus.pit.r - 0.5) * circus.cellSize, 'they stay in the pit'); }
+  assert.deepEqual([...phases].sort(), ['back', 'charge', 'circle', 'clash']);
+  assert.deepEqual(fightAt(1234.5), fightAt(1234.5));
+  console.log('  ok - the Circus pit: in the middle of the ring, survivors round its edge, the beasts fight on the same clock for everyone');
+  console.log(`${passed + 1} tests passed`);
+});

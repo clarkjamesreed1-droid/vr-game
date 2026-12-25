@@ -35,8 +35,9 @@ test('every stair has a hole above it and open floor past its top step', () => {
 
 test('the AI can reach every scroll, spawn, the gate and the tower top from the monster spawn', () => {
   const [mx, my] = FEATURES.monster;
-  const field = grid.field([mx, my, 0]);
-  const reach = (x, y, l) => field[grid.idx(x, y, l)] < 1e8;
+  const P = def.pad || { x0: 0, y0: 0 }, B = def.base || 0;   // build 131: the map's own cells inside the bigger grid (atrium wing)
+  const field = grid.field([mx + P.x0, my + P.y0, B]);
+  const reach = (x, y, l) => field[grid.idx(x + P.x0, y + P.y0, l + B)] < 1e8;
   for (const [x, y] of [...FEATURES.scrolls, ...FEATURES.spawns]) assert.ok(reach(x, y, 0), `ground ${x},${y}`);
   for (const [x, y] of FEATURES.upScrolls) assert.ok(reach(x, y, 1), `upstairs ${x},${y}`);
   assert.ok(reach(FEATURES.gate[0], FEATURES.gate[1] - 1, 0), 'in front of the gate');

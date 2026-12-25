@@ -84,7 +84,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'One huge atrium - build 130';
+export const BUILD = 'Atriums everywhere - build 131';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -3829,6 +3829,7 @@ function frame(time) {
     world.gadgets?.update(dt, t, {
       head: headWorld, floorY: world.root.position.y, loco, alive: !myDead && !myOut && !frozenAt,
       survivor: role === 'survivor',
+      onBeast: (ev, at, dist) => { if (dist > 26) return; if (ev === 'charge') sound.growl(); else sound.bang(new THREE.Vector3(at.x, at.floorY + 1, at.z), 0.6); },   // build 131: the pit beasts
       onPad: () => { sound.beep(220, 0.08, 0.2, 'triangle'); setTimeout(() => sound.beep(520, 0.18, 0.16, 'triangle'), 40); pulseBoth(0.7, 90); },
       onVent: () => { sound.whoosh(); pulseBoth(0.4, 200); },
       tooBig: () => hud.announce(['TOO BIG FOR THE VENT', 'Only survivors fit. Wait for them at the other end!'], 2.5, '#ff5040'),

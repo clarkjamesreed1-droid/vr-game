@@ -497,8 +497,11 @@ export function buildMap(scene, def, lighting) {
   const TOP = FH * levels.length;               // roof
   const style = STYLES[def.style || 'backrooms'];
   const origin = def.origin || { x: 0, z: 0 };
-  const ox = origin.x - (w * cs) / 2; // centre the map on its origin
-  const oz = origin.z - (h * cs) / 2;
+  // Centre the map on its origin. def.pad (build 131: an atrium wing was added round the map):
+  // the map's own cells keep exactly their old place, the wing sticks out beside them.
+  const pad = def.pad || { x0: 0, y0: 0, w0: w, h0: h };
+  const ox = origin.x - (pad.w0 / 2 + pad.x0) * cs;
+  const oz = origin.z - (pad.h0 / 2 + pad.y0) * cs;
   const cellX = (x) => ox + (x + 0.5) * cs;
   const cellZ = (y) => oz + (y + 0.5) * cs;
   // Build 129: def.base = how many floors are BELOW the main floor (the Backrooms' sunken atrium).
@@ -748,10 +751,14 @@ export function buildMap(scene, def, lighting) {
   }
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
-  const deco = def.style === 'labyrinth' ? decorateLabyrinth(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
-  if (def.style === 'circus') decorateCircus(root, levels[0], { cellX, cellZ, cs, WH: FH });
-  const theaterDeco = def.style === 'theater' ? decorateTheater(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
-  if (def.style === 'playplace') decoratePlayplace(root, levels[0], { cellX, cellZ, cs });
+  // The map's own decorations see only the map's own cells on its main floor (not a wing).
+  const mainG = BASE ? new THREE.Group() : root; if (BASE) outer.add(mainG);
+  const own = levels[BASE].slice(pad.y0, pad.y0 + pad.h0).map((r) => r.slice(pad.x0, pad.x0 + pad.w0));
+  const ownX = (x) => cellX(x + pad.x0), ownZ = (y) => cellZ(y + pad.y0);
+  const deco = def.style === 'labyrinth' ? decorateLabyrinth(mainG, own, { cellX: ownX, cellZ: ownZ, cs, WH: FH }) : null;
+  if (def.style === 'circus') decorateCircus(mainG, own, { cellX: ownX, cellZ: ownZ, cs, WH: FH });
+  const theaterDeco = def.style === 'theater' ? decorateTheater(mainG, own, { cellX: ownX, cellZ: ownZ, cs, WH: FH }) : null;
+  if (def.style === 'playplace') decoratePlayplace(mainG, own, { cellX: ownX, cellZ: ownZ, cs });
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
   buildFeatures(root, feats, levels, { cellX, cellZ, cs, FH, TOP, colliders, style, styleName: def.style || 'backrooms', ox, oz, w, h });
 
@@ -837,6 +844,11 @@ export function buildMap(scene, def, lighting) {
     for (const v of vs) v.y += YB;
   }
 
+  // Build 131: LITTLE LEDGES in the tall sunken rooms (atriums): little shelves sticking out of
+  // the walls and the giant pillars, staggered up the wall so you can climb them. Each is a
+  // plank on a dark bracket; collision is exactly the plank.
+  const ledgeCount = BASE ? buildWallLedges(outer, levels, { BASE, FH, cs, cellX, cellZ, colliders, color: style.ledge }) : 0;
+
   // Build 127: bounce pads, vents and moving floors (gadgets.js), on the main floor.
   const gadgets = buildGadgets(outer, def, levels, { cellX, cellZ, cs, colliders });
 
@@ -853,6 +865,7 @@ export function buildMap(scene, def, lighting) {
     pickupSpots,
     gate,
     floorHeight: FH,
+    ledgeCount,
     tick,
     setMode(m) {
       mode = m;
@@ -1237,6 +1250,8 @@ function decorateCircus(root, rows, { cellX, cellZ, cs, WH }) {
   ring.rotation.x = Math.PI / 2; ring.position.set(X, 0.2, Z); root.add(ring);
   const sand = new THREE.Mesh(new THREE.CircleGeometry(ringR, 40), new THREE.MeshLambertMaterial({ color: 0x6a4a28 }));
   sand.rotation.x = -Math.PI / 2; sand.position.set(X, 0.01, Z); root.add(sand);
+  // Build 131: the middle of the ring is a pit now (no ring or sand over the hole).
+  if (rows[Math.round(cy)]?.[Math.round(cx)] === '~') { root.remove(ring); root.remove(sand); }
   const ballCols = [0xd02020, 0x2050d0, 0xe0c020, 0x20a040];
   let k = 0;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
@@ -1661,4 +1676,46 @@ export function mergeByMaterial(from, to) {
     const e = groups.get(key) || { mat, list: [] }; e.list.push(g.index ? g.toNonIndexed() : g); groups.set(key, e);
   }
   for (const { mat, list } of groups.values()) to.add(new THREE.Mesh(mergeGeometries(list.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; })), mat));
+}
+
+// Build 131: ledges on walls and pillars round tall open rooms (see buildMap).
+function buildWallLedges(group, levels, { BASE, FH, cs, cellX, cellZ, colliders, color }) {
+  const L0 = levels[0], h = L0.length, w = L0[0].length;
+  const floorCh = '.sbh';
+  const stacked = (x, y) => { for (let l = 0; l <= BASE; l++) if (levels[l]?.[y]?.[x] !== '#') return false; return true; };
+  const plank = [], bracket = [];
+  const box = (list, x0, y0, z0, x1, y1, z1) => {
+    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(g);
+    if (list === bracket) colliders.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+  };
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    if (!floorCh.includes(L0[y][x]) || levels[1][y][x] !== '~') continue;
+    let top = levels.length;
+    for (let l = 1; l < levels.length; l++) if (levels[l][y][x] !== '~') { top = l; break; }
+    const floorY = -BASE * FH, ceilY = (top - BASE) * FH;
+    DIRS.forEach(([dx, dy], di) => {
+      if (!stacked(x + dx, y + dy)) return;
+      const along = (((x * 7 + y * 3) % 3) - 1) * cs * 0.22;
+      // Wall face position and the ledge's footprint.
+      const cxw = cellX(x) + dx * cs / 2, czw = cellZ(y) + dy * cs / 2;
+      const D = 0.42, Wd = 0.9, T = 0.1;
+      for (let hy = floorY + 1.1 + 0.6 * ((x * 3 + y * 5 + di) % 3); hy < ceilY - 1.4; hy += 1.5) {
+        let x0, x1, z0, z1;
+        if (dx) { x0 = dx > 0 ? cxw - D : cxw; x1 = x0 + D; z0 = czw + along - Wd / 2; z1 = z0 + Wd; }
+        else { z0 = dy > 0 ? czw - D : czw; z1 = z0 + D; x0 = cxw + along - Wd / 2; x1 = x0 + Wd; }
+        box(plank, x0, hy - T, z0, x1, hy, z1);
+        colliders.push({ min: new THREE.Vector3(x0, hy - T, z0), max: new THREE.Vector3(x1, hy, z1) });
+        // A small bracket under it, against the wall (solid too).
+        const bx = (x0 + x1) / 2, bz = (z0 + z1) / 2;
+        if (dx) box(bracket, dx > 0 ? cxw - 0.16 : cxw, hy - T - 0.14, bz - 0.025, dx > 0 ? cxw : cxw + 0.16, hy - T, bz + 0.025);
+        else box(bracket, bx - 0.025, hy - T - 0.14, dy > 0 ? czw - 0.16 : czw, bx + 0.025, hy - T, dy > 0 ? czw : czw + 0.16);
+        n++;
+      }
+    });
+  }
+  if (plank.length) group.add(new THREE.Mesh(mergeGeometries(plank), new THREE.MeshLambertMaterial({ color: color ?? 0x8a7a5a })));
+  if (bracket.length) group.add(new THREE.Mesh(mergeGeometries(bracket), new THREE.MeshLambertMaterial({ color: new THREE.Color(color ?? 0x8a7a5a).multiplyScalar(0.6) })));
+  return n;
 }

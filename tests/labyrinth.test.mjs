@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import lab from '../src/maps/labyrinth.js';
 
-const rows = lab.layout.trim().split('\n');
+const rows = (lab.floors ? lab.floors[lab.base || 0] : lab.layout).trim().split('\n');   // (build 131: the main floor, with its atrium wing)
 const H = rows.length, W = rows[0].length;
 assert.ok(rows.every((r) => r.length === W), 'rows all the same width');
 const at = (x, z) => rows[z]?.[x] ?? '#';

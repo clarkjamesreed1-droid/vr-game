@@ -63,11 +63,11 @@ export function addDesigns(def, cfg = DESIGNS[def.name]) {
   let start = null; g.forEach((r, y) => r.forEach((c, x) => { if (!start && c === 'P') start = [x, y]; }));
   if (!start) return def;
   let base = reach(g, start);
-  const special = []; g.forEach((r, y) => r.forEach((c, x) => { if ('GPS'.includes(c)) special.push([x, y, c]); }));
+  const special = []; g.forEach((r, y) => r.forEach((c, x) => { if ('GPS~'.includes(c)) special.push([x, y, c]); }));
   const near = (x, y, r, chars) => special.some(([a, b, c]) => chars.includes(c) && Math.abs(a - x) <= r && Math.abs(b - y) <= r);
   // Stairs on any floor stay clear, and so does anything under a hole in the floor above (holes are over open floor).
   const overhead = (x, y) => floors.some((G) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ('v^<>'.includes(G[y + j]?.[x + i] || '#')) return true; return false; }) || (cfg.underHoles === false && floors.some((G) => G[y]?.[x] === '~')) || at(x, y) === '~';
-  const ok = (x, y) => at(x, y) === '.' && !near(x, y, 3, 'G') && !near(x, y, 1, 'PS') && !overhead(x, y);
+  const ok = (x, y) => at(x, y) === '.' && !near(x, y, 3, 'G') && !near(x, y, 1, 'PS') && !near(x, y, 1, '~') && !overhead(x, y);   // (not on an atrium's walkway)
   const placed = [];
   const spaced = (x, y, r) => placed.every(([a, b]) => Math.abs(a - x) + Math.abs(b - y) >= r);
   // Put a design down (cells: [x, y, n]); undo all of it if anything gets cut off.

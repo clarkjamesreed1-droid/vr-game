@@ -150,7 +150,7 @@ export function gridFromDef(def) {
   const w = levels[0][0].length, h = levels[0].length, cs = def.cellSize;
   const o = def.origin || { x: 0, z: 0 };
   const fh = def.floorHeight || def.wallHeight, base = def.base || 0;
-  return { levels, rows: levels[base], w, h, cs, ox: o.x - (w * cs) / 2, oz: o.z - (h * cs) / 2, fh, yb: -base * fh };
+  return { levels, rows: levels[base], w, h, cs, ox: o.x - ((def.pad?.w0 ?? w) / 2 + (def.pad?.x0 ?? 0)) * cs, oz: o.z - ((def.pad?.h0 ?? h) / 2 + (def.pad?.y0 ?? 0)) * cs, fh, yb: -base * fh };   // def.pad: the map's own cells stay put when a wing is added
 }
 
 // Something that walks around the grid on the floor.

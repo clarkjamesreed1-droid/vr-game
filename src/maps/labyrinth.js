@@ -123,8 +123,10 @@ export function labyrinthLayout(seed = 7) {
   return g.map((r) => r.join('')).join('\n');
 }
 
+import { withAtriumWing } from './atrium.js';
 import { addCreative } from './creative.js';
-export default addCreative({
+// Build 131: an atrium wing (a huge sunken room) built onto one outside wall, see atrium.js.
+export default addCreative(withAtriumWing({
   name: 'The Labyrinth',
   style: 'labyrinth',
   origin: { x: -600, z: 600 },   // built away from everything else
@@ -136,4 +138,4 @@ export default addCreative({
   monsterSize: 2,                // the monster is a giant
   monsterLook: 'minotaur',
   layout: labyrinthLayout(),
-}, { windows: 8, outer: 10, sky: 5, lounges: 0, arcades: 0, pillars: 4, plants: 6, low: 3 });   // build 101: windows in the stone, moonlit skylights, pillars, overgrown plants
+}), { windows: 8, outer: 10, sky: 5, lounges: 0, arcades: 0, pillars: 4, plants: 6, low: 3 });   // build 101: windows in the stone, moonlit skylights, pillars, overgrown plants

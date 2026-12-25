@@ -205,14 +205,16 @@ export function sunkenAtrium(rows, { x0, y0, x1, y1 }) {
   if (x1 < W - 1) sides.push([...Array(y1 - y0 - 1)].map((_, i) => [x1, y0 + 1 + i, x1 + 1, y0 + 1 + i]));
   if (y0 > 0) sides.push([...Array(x1 - x0 - 1)].map((_, i) => [x0 + 1 + i, y0, x0 + 1 + i, y0 - 1]));
   if (y1 < H - 1) sides.push([...Array(x1 - x0 - 1)].map((_, i) => [x0 + 1 + i, y1, x0 + 1 + i, y1 + 1]));
+  let total = 0;
   for (const side of sides) {
     let last = -99, made = 0;
     side.forEach(([wx, wy, ox, oy], i) => {
       const inner = [wx + Math.sign(wx - ox), wy + Math.sign(wy - oy)];
       if (i - last >= 4 && open(ox, oy) && L[2][inner[1]][inner[0]] === '.') { set(2, wx, wy, '.'); last = i; made++; }
     });
-    if (!made) throw new Error('sunkenAtrium: no doorway possible on a side');
+    total += made;
   }
+  if (!total) throw new Error('sunkenAtrium: no doorway possible');
   return L;
 }
 
@@ -284,4 +286,104 @@ export function withSunkenAtrium(def) {
   const L = sunkenAtrium(rows, box || { x0: 18, y0: 0, x1: 32, y1: 16 });
   const ramps = addRampRooms(L, 2, rampRooms, def.name || 'ramps');
   return { ...rest, base: 2, rampStairs: true, rampRooms: ramps, floors: L.map((lv) => '\n' + lv.map((r) => r.join('')).join('\n') + '\n') };
+}
+
+// Build 131: an ATRIUM WING for any map. A huge sunken room is built onto one outside wall
+// of the map (not the gate's), joined to it by doorways: a walkway round the top at floor
+// level, a pit one or two floors deep (one if the map's floors are already tall), giant
+// pillars, a long ramp down the far wall, and things to find at the bottom. Floors above
+// the main one (if any) stay open over it, so the room goes right up to the roof.
+// The map's own cells keep their place in the world: def.pad says where they are in the
+// bigger grid (map.js and the AI use it, and the map's decorations only see that part).
+const STAIR_CH = { '0,-1': '^', '0,1': 'v', '-1,0': '<', '1,0': '>' };
+const STAIR_DIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
+export function withAtriumWing(def, opts = {}) {
+  const levels = (def.floors || [def.layout]).map((t) => t.trim().split('\n').map((r) => [...r.trimEnd()]));
+  const core = levels[0], h = core.length, w = core[0].length, cs = def.cellSize;
+  const FH = def.floorHeight || def.wallHeight;
+  const depth = opts.depth ?? (FH > 3.6 ? 1 : 2);          // pit floors under the main one
+  const Di = opts.across ?? Math.max(7, Math.min(10, Math.round(19 / cs)));   // interior cells away from the map
+  const walkIn = (c) => '.sPrc'.includes(c);
+  // The four sides: cells of the outside wall with the map's inside next to them.
+  const sideCells = {
+    left: [...Array(h)].map((_, y) => [0, y, 1, y]), right: [...Array(h)].map((_, y) => [w - 1, y, w - 2, y]),
+    top: [...Array(w)].map((_, x) => [x, 0, x, 1]), bottom: [...Array(w)].map((_, x) => [x, h - 1, x, h - 2]),
+  };
+  const gateSide = Object.keys(sideCells).filter((k) => sideCells[k].some(([x, y]) => levels.some((G) => G[y][x] === 'G')));
+  let best = null;
+  for (const side of opts.side ? [opts.side] : Object.keys(sideCells)) {
+    if (gateSide.includes(side)) continue;
+    const cells = sideCells[side], n = cells.length;
+    const Lw = Math.min(opts.along ?? 11, n - 4);
+    for (let off = 1; off + Lw + 1 <= n - 2; off++) {
+      // Doorway candidates: wall cells along the walkway (not its corners) with the map open inside.
+      let k = 0;
+      for (let i = off + 2; i <= off + Lw - 1; i++) { const [x, y, ix, iy] = cells[i]; if (core[y][x] === '#' && walkIn(core[iy][ix])) k++; }
+      const score = k * 10 - Math.abs(off + Lw / 2 - n / 2);
+      if (k && (!best || score > best.score)) best = { side, off, Lw, score };
+    }
+  }
+  if (!best) return def;
+  const { side, off, Lw } = best;
+  // The wing in its own frame: column 0 is the map's outside wall, rows 0..Lw+1.
+  const WW = Di + 2, WH = Lw + 2, nl = levels.length + depth, B = depth;
+  const wing = [...Array(nl)].map(() => [...Array(WH)].map(() => Array(WW).fill(null)));
+  const put = (l, c, r, ch) => { wing[l][r][c] = ch; };
+  for (let r = 0; r < WH; r++) for (let c = 1; c < WW; c++) {
+    const wall = c === WW - 1 || r === 0 || r === WH - 1;
+    const ring = c === 1 || c === Di || r === 1 || r === Lw;
+    for (let l = 0; l < nl; l++) {
+      if (wall) { put(l, c, r, '#'); continue; }
+      put(l, c, r, l === 0 ? '.' : l < B ? '~' : l === B ? (ring ? '.' : '~') : '~');
+    }
+  }
+  const pillars = Di >= 8 && Lw >= 8 ? [[3, 3], [Di - 2, 3], [3, Lw - 2], [Di - 2, Lw - 2]] : [];
+  for (const [c, r] of pillars) for (let l = 0; l < nl; l++) put(l, c, r, '#');
+  // The ramp down the far wall (column Di), going down as r grows: canonical '^' (up = -r).
+  const rc = Di;
+  if (B === 2) {
+    const land = Math.floor((Lw + 2) / 2);
+    for (let r = 2; r < land; r++) { put(1, rc, r, '^'); put(2, rc, r, '~'); }
+    put(1, rc, land, '.'); put(2, rc, land, '~');
+    for (let r = land + 1; r <= Lw - 1; r++) { put(0, rc, r, '^'); put(2, rc, r, '~'); put(1, rc, r, '~'); }
+  } else {
+    for (let r = 2; r <= Lw - 1; r++) { put(0, rc, r, '^'); put(1, rc, r, '~'); }
+  }
+  // Things at the bottom: crates, high ledges, scrolls; a scroll up on the walkway.
+  const mid = Math.floor((Lw + 1) / 2), cm = Math.floor((Di + 1) / 2);
+  for (const [l, c, r, ch] of [
+    [0, cm, mid, 'h'], [0, 2, 2, 'b'], [0, 2, Lw - 1, 'h'], [0, cm - 1, Lw - 2, 'b'], [0, Di - 2, mid - 1, 'b'],
+    [0, cm + 1, 2, 's'], [0, 2, mid + 1, 's'], [0, cm, Lw - 1, 's'], [0, Di - 3, Lw - 3, 's'], [B, 1, Lw, 's'],
+  ]) if (wing[l][r][c] === '.') put(l, c, r, ch);
+  // Place the wing beside the map.
+  const grow = Di + 1;
+  const W2 = side === 'left' || side === 'right' ? w + grow : w, H2 = side === 'top' || side === 'bottom' ? h + grow : h;
+  const cx0 = side === 'left' ? grow : 0, cy0 = side === 'top' ? grow : 0;
+  const toG = (c, r) => side === 'right' ? [w - 1 + c, off + r] : side === 'left' ? [grow - c, off + r]
+    : side === 'bottom' ? [off + r, h - 1 + c] : [off + r, grow - c];
+  const dirMap = ([dc, dr]) => side === 'right' ? [dc, dr] : side === 'left' ? [-dc, dr] : side === 'bottom' ? [dr, dc] : [dr, -dc];
+  const out = [...Array(nl)].map((_, l) => {
+    const G = [...Array(H2)].map(() => Array(W2).fill('@'));
+    const src = levels[l - B];
+    if (src) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) G[cy0 + y][cx0 + x] = src[y][x];
+    for (let r = 0; r < WH; r++) for (let c = 1; c < WW; c++) {
+      let ch = wing[l][r][c]; if (ch == null) continue;
+      if (STAIR_DIR[ch]) ch = STAIR_CH[dirMap(STAIR_DIR[ch]).join(',')];
+      const [x, y] = toG(c, r); G[y][x] = ch;
+    }
+    return G;
+  });
+  // The map's outside wall where the wing joins it: a wall on every floor (pit floors too),
+  // with doorways on the main floor onto the walkway.
+  for (let r = 0; r < WH; r++) { const [x, y] = toG(0, r); for (let l = 0; l < B; l++) out[l][y][x] = '#'; }
+  let last = -99, doors = 0;
+  for (let r = 2; r <= Lw - 1; r++) {
+    const [x, y] = toG(0, r), [ix, iy] = [x - (toG(1, r)[0] - x), y - (toG(1, r)[1] - y)], [wx, wy] = toG(1, r);
+    if (r - last >= 3 && doors < 3 && out[B][y][x] === '#' && walkIn(out[B][iy][ix]) && out[B][wy][wx] === '.') { out[B][y][x] = '.'; last = r; doors++; }
+  }
+  if (!doors) return def;
+  const res = { ...def, base: B, rampStairs: true, pad: { x0: cx0, y0: cy0, w0: w, h0: h }, wing: { side, depth: B, cells: [toG(1, 1), toG(Di, Lw)] } };
+  delete res.layout;
+  res.floors = out.map((G) => '\n' + G.map((r) => r.join('')).join('\n') + '\n');
+  return res;
 }

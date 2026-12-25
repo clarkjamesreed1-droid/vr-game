@@ -22,6 +22,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { BLOCKED } from './ai.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 import { stepHeight, isBlock, liftSteps } from './maps/designs.js';
+import { buildPitBeasts } from './beasts.js';
 
 // Per map (by name). pads / vents (pairs) / strips: how many. look: colours and names.
 export const GADGETS = {
@@ -81,7 +82,7 @@ export function planGadgets(def, levels, cfg = GADGETS[def.name]) {
   const free = (x, y) => at(x, y) === '.' && !used[y * w + x];
   const take = (x, y, m = 1) => { for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < w && Y < h) used[Y * w + X] = 1; } };
   // Stairs or holes on any floor at or next to a cell: keep clear.
-  const stairy = (x, y) => levels.some((L, l) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = L[y + j]?.[x + i]; if (c && ('v^<>'.includes(c) || (l === 0 && c === '~'))) return true; } return false; });
+  const stairy = (x, y) => levels.some((L, l) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = L[y + j]?.[x + i]; if (c && ('v^<>'.includes(c) || ((l === 0 || l === B) && c === '~'))) return true; /* l === B: an atrium's drop (build 131) */ } return false; });
   // Ceiling over a ground-floor cell: one floor up if the floor above has a floor there.
   const ceilAt = (x, y) => {
     let top = FH;   // under the floor above, or a hole in it ('~') all the way up
@@ -250,6 +251,15 @@ export function buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders = 
   // (cardboard boxes, gift boxes, supply crates, stone, circus drums, toy blocks, velvet cases).
   // Collision is always exactly what is drawn (ramps: thin steps under the slope, within 4 cm).
   const lifts = [], flags = [];
+  // Build 131: the Circus's ring pit: sand on its floor and the fighting beasts (beasts.js).
+  let pitBeasts = null, pitAt = null;
+  if (def.pit) {
+    const FHp = def.floorHeight || def.wallHeight;
+    pitAt = { x: cellX(def.pit.x), z: cellZ(def.pit.y), floorY: -(def.base || 0) * FHp };
+    const sand = new THREE.Mesh(new THREE.CircleGeometry((def.pit.r - 0.6) * cs, 40), new THREE.MeshLambertMaterial({ color: 0x7a5630 }));
+    sand.rotation.x = -Math.PI / 2; sand.position.set(pitAt.x, pitAt.floorY + 0.012, pitAt.z); group.add(sand);
+    pitBeasts = buildPitBeasts(group, pitAt, colliders);
+  }
   {
     const step = stepHeight(def), m = 0.04, cap = 0.07;
     const cols = [...(look.blocks || [0x8a7a5a, 0x6a5a40]), look.trim ?? 0xe0d080];
@@ -395,10 +405,14 @@ export function buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders = 
   let ventT = 0, ventCool = 0, ventOn = null, tooBigT = 0;
   const _move = new THREE.Vector3();
   return {
-    plan, pads, vents, strips, group, lifts,
+    plan, pads, vents, strips, group, lifts, pitBeasts,
     // ctx: { head (world), floorY, loco, survivor: bool, alive: bool, onPad(pad), onVent(from, to), tooBig() }
     update(dt, t, ctx = null) {
       setLifts(Date.now() / 1000);   // the same clock on every headset
+      if (pitBeasts) {
+        const ev = pitBeasts.update(dt, Date.now() / 1000);
+        if (ev && ctx?.head && ctx.onBeast) ctx.onBeast(ev, pitAt, Math.hypot(ctx.head.x - pitAt.x, ctx.head.z - pitAt.z));
+      }
       for (const f of flags) { f.rotation.y = Math.sin(t * 2.3 + f.position.x) * 0.5; f.scale.y = 1 + Math.sin(t * 5 + f.position.z) * 0.06; }
       if (ctx?.alive && ctx.head) for (const L of lifts) {
         // Standing on a lift: ride it (you and your gripping hands move with it).
