@@ -252,7 +252,7 @@ export function addRampRooms(L, base, want, seed = 'ramps') {
       if (x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1 || u !== '@') { ok = false; break; }
       const run = o === 0 && i <= RAMP_LEN;
       if (run) { if (m !== '.') ok = false; else { mSet.push([x, y, '~']); uSet.push([x, y, UP[`${-dx},${-dy}`]]); } }
-      else { if (m !== '#' && m !== '.') ok = false; else { mSet.push([x, y, '#']); uSet.push([x, y, '#']); } }
+      else { if (m !== '#' && m !== '.') ok = false; else { mSet.push([x, y, m === '#' ? '#' : '=']); uSet.push([x, y, '#']); } }   // (build 132: a rail round the slot, not a wall: the halls stay open)
     }
     // The room: past the end of the ramp, one floor down.
     for (let i = RAMP_LEN; i <= RAMP_LEN + ROOM.len + 1 && ok; i++) for (let o = -ROOM.half - 1; o <= ROOM.half + 1 && ok; o++) {

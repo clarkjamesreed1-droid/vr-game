@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [132, 'Open Backrooms, big ledges', 'Backrooms rebuilt way more open: pillar halls, wide doorways, railings. Atrium ledges: fewer, bigger, to stand on.'],
   [131, 'Atriums everywhere + THE PIT', 'Every monster map gets a huge sunken atrium with climbing ledges. Circus: a pit in the ring where a lion and bear fight.'],
   [130, 'The atrium is one huge room', 'Backrooms: no more half-floors in the atrium. One giant room 3 floors tall, a walkway round the top and a long ramp down.'],
   [129, 'Sunken atrium + ramp rooms', 'Backrooms: the maze is level 3 now. The atrium drops 2 floors below it, and 6 ramps sink down to rooms. Circus: less clutter.'],

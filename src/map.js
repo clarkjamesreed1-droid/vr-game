@@ -844,8 +844,8 @@ export function buildMap(scene, def, lighting) {
     for (const v of vs) v.y += YB;
   }
 
-  // Build 131: LITTLE LEDGES in the tall sunken rooms (atriums): little shelves sticking out of
-  // the walls and the giant pillars, staggered up the wall so you can climb them. Each is a
+  // Build 131: LEDGES in the tall sunken rooms (atriums), sticking out of the walls and the giant
+  // pillars (build 132: fewer and bigger, platforms to stand on). Each is a
   // plank on a dark bracket; collision is exactly the plank.
   const ledgeCount = BASE ? buildWallLedges(outer, levels, { BASE, FH, cs, cellX, cellZ, colliders, color: style.ledge }) : 0;
 
@@ -1697,20 +1697,22 @@ function buildWallLedges(group, levels, { BASE, FH, cs, cellX, cellZ, colliders,
     const floorY = -BASE * FH, ceilY = (top - BASE) * FH;
     DIRS.forEach(([dx, dy], di) => {
       if (!stacked(x + dx, y + dy)) return;
-      const along = (((x * 7 + y * 3) % 3) - 1) * cs * 0.22;
-      // Wall face position and the ledge's footprint.
+      // Build 132: FEWER, BIGGER ledges: a wide platform you can stand on, on about one wall
+      // cell in four, two or three of them up the wall at most.
+      if ((x * 5 + y * 7 + di * 3) % 4 !== 0) return;
       const cxw = cellX(x) + dx * cs / 2, czw = cellZ(y) + dy * cs / 2;
-      const D = 0.42, Wd = 0.9, T = 0.1;
-      for (let hy = floorY + 1.1 + 0.6 * ((x * 3 + y * 5 + di) % 3); hy < ceilY - 1.4; hy += 1.5) {
+      const D = Math.min(1.1, cs * 0.62), Wd = cs - 0.15, T = 0.3;
+      for (let hy = floorY + 1.5 + 0.8 * ((x + y) % 2); hy < ceilY - 1.6; hy += 2.4) {
         let x0, x1, z0, z1;
-        if (dx) { x0 = dx > 0 ? cxw - D : cxw; x1 = x0 + D; z0 = czw + along - Wd / 2; z1 = z0 + Wd; }
-        else { z0 = dy > 0 ? czw - D : czw; z1 = z0 + D; x0 = cxw + along - Wd / 2; x1 = x0 + Wd; }
+        if (dx) { x0 = dx > 0 ? cxw - D : cxw; x1 = x0 + D; z0 = czw - Wd / 2; z1 = z0 + Wd; }
+        else { z0 = dy > 0 ? czw - D : czw; z1 = z0 + D; x0 = cxw - Wd / 2; x1 = x0 + Wd; }
         box(plank, x0, hy - T, z0, x1, hy, z1);
         colliders.push({ min: new THREE.Vector3(x0, hy - T, z0), max: new THREE.Vector3(x1, hy, z1) });
-        // A small bracket under it, against the wall (solid too).
-        const bx = (x0 + x1) / 2, bz = (z0 + z1) / 2;
-        if (dx) box(bracket, dx > 0 ? cxw - 0.16 : cxw, hy - T - 0.14, bz - 0.025, dx > 0 ? cxw : cxw + 0.16, hy - T, bz + 0.025);
-        else box(bracket, bx - 0.025, hy - T - 0.14, dy > 0 ? czw - 0.16 : czw, bx + 0.025, hy - T, dy > 0 ? czw : czw + 0.16);
+        // Two sturdy brackets under it, against the wall (solid too).
+        for (const k of [0.2, 0.8]) {
+          if (dx) { const bz = z0 + (z1 - z0) * k; box(bracket, dx > 0 ? cxw - D * 0.6 : cxw, hy - T - 0.35, bz - 0.04, dx > 0 ? cxw : cxw + D * 0.6, hy - T, bz + 0.04); }
+          else { const bx = x0 + (x1 - x0) * k; box(bracket, bx - 0.04, hy - T - 0.35, dy > 0 ? czw - D * 0.6 : czw, bx + 0.04, hy - T, dy > 0 ? czw : czw + D * 0.6); }
+        }
         n++;
       }
     });
