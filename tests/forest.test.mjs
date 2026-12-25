@@ -109,8 +109,8 @@ test('the monster finds you only by sound', () => {
 
 test('Backrooms: everything is connected', () => {
   const gb = new Grid(gridFromDef(backrooms1));
-  const L = gb.levels[0];
-  let s; L.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'S') s = [x, y, 0]; }));
+  const L = gb.rows;
+  let s; L.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'S') s = [x, y, gb.base]; }));
   const f = gb.field(s);
   let bad = 0;
   gb.levels.forEach((rows, l) => rows.forEach((r, y) => [...r].forEach((c, x) => { if (gb.walkable(x, y, l) && !gb.stairOf(x, y, l) && !Number.isFinite(f[gb.idx(x, y, l)])) bad++; })));

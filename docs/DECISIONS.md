@@ -566,3 +566,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Standing on a lift carries you and your gripping hands up and down by the same amount each frame.
 - Forts keep their middle and door open, and the reachability check undoes any design that would cut part of the map off.
 - The hospital doesn't put designs under the holes of the floor above: Extreme Survival needs those holes to sit over open floor.
+
+## Build 129
+- Maps can now have floors BELOW the main floor: `def.base` is the main floor's index. map.js builds the map as usual inside a group lowered by base floors, then lowers the colliders and spots too, so the main floor is still at y 0 and nothing else in the game had to change. The AI grid gets `yb` (the height of level 0) and uses the main floor wherever no level is given.
+- creative.js, designs.js and gadgets.js work on the main floor (`floors[base]`).
+- `def.rampStairs` draws stairs as smooth ramps (a bent box, with collision in 10 thin slices per cell).
+- Ramp rooms are only placed where the maze above loses nothing: a flood fill from a spawn must still reach every cell it reached before.

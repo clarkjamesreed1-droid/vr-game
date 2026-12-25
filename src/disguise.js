@@ -115,11 +115,11 @@ export function placeDecoys(scene, grid, seed, count = DECOYS) {
   for (let tries = 0; tries < count * 40 && props.length < count; tries++) {
     const x = Math.floor(rnd() * grid.w), y = Math.floor(rnd() * grid.h);
     const key = x + ',' + y;
-    if (used.has(key) || !grid.walkable(x, y, 0) || grid.stairOf(x, y, 0)) continue;
+    if (used.has(key) || !grid.walkable(x, y) || grid.stairOf(x, y)) continue;
     used.add(key);
     const kind = Math.floor(rnd() * PROPS.length), yaw = rnd() * Math.PI * 2;
     const ox = (rnd() - 0.5) * grid.cs * 0.5, oz = (rnd() - 0.5) * grid.cs * 0.5;
-    grid.center(x, y, 0, c);
+    grid.center(x, y, undefined, c);
     const p = makeProp(kind);
     p.update(0, new THREE.Vector3(c.x + ox, c.y, c.z + oz), new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)));
     p.addTo(scene);

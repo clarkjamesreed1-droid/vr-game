@@ -34,7 +34,8 @@ export function addCreative(def, opts = {}) {
   const o = { windows: 6, outer: 8, sky: 4, lounges: 2, arcades: 3, pillars: 3, plants: 4, low: 2, ...opts };
   const R = rng(def.name || 'map');
   const floors = (def.floors || [def.layout]).map((t) => t.trim().split('\n').map((r) => [...r.trimEnd()]));
-  const g = floors[0], h = g.length, w = g[0].length;
+  const B = def.base || 0;   // build 129: the main floor can have floors below it (the Backrooms' sunken atrium)
+  const g = floors[B], h = g.length, w = g[0].length, above = floors.slice(B + 1);
   const at = (G, x, y) => G[y]?.[x];
   const gate = []; floors.forEach((G) => G.forEach((r, y) => r.forEach((c, x) => { if (c === 'G') gate.push([x, y]); })));
   const nearGate = (x, y, r = 2) => gate.some(([gx, gy]) => Math.abs(gx - x) <= r && Math.abs(gy - y) <= r);
@@ -44,7 +45,7 @@ export function addCreative(def, opts = {}) {
   let base = start ? reach(g, start) : 0;
   // Place a solid piece on floor 0 only if nothing else gets cut off.
   const trySolid = (x, y, ch) => {
-    if (g[y][x] !== '.' || nearGate(x, y) || floors.slice(1).some((G) => '~v^<>'.includes(at(G, x, y)))) return false;
+    if (g[y][x] !== '.' || nearGate(x, y) || above.some((G) => '~v^<>'.includes(at(G, x, y)))) return false;
     g[y][x] = ch;
     const n = reach(g, start);
     if (n === base - 1) { base = n; return true; }
@@ -77,7 +78,7 @@ export function addCreative(def, opts = {}) {
       if (n >= o.low) break;
       const ew = walk(at(g, x - 1, y)) && walk(at(g, x + 1, y)) && wallish(at(g, x, y - 1)) && wallish(at(g, x, y + 1));
       const ns = walk(at(g, x, y - 1)) && walk(at(g, x, y + 1)) && wallish(at(g, x - 1, y)) && wallish(at(g, x + 1, y));
-      if (!(ew || ns) || nearGate(x, y) || floors.slice(1).some((G) => at(G, x, y) !== '#' && at(G, x, y) !== '%' && at(G, x, y) !== '@')) continue;
+      if (!(ew || ns) || nearGate(x, y) || above.some((G) => at(G, x, y) !== '#' && at(G, x, y) !== '%' && at(G, x, y) !== '@')) continue;
       g[y][x] = '='; n++;
     } }
   // Outer windows, every few metres along the outside wall, where there's floor inside.

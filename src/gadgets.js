@@ -29,7 +29,7 @@ export const GADGETS = {
   "Santa's Workshop": { pads: 2, vents: 1, strips: 3, look: { pad: 0xd02020, ring: 0x40ff60, vent: 0x5a3a20, strip: 'belt', blockStyle: 'gift', blocks: [0xc02828, 0x208040], trim: 0xf0e0a0, padName: 'TOY SPRING', ventName: 'CHIMNEY' } },
   'St. Ash Hospital': { pads: 1, vents: 2, strips: 3, look: { pad: 0x80b0a0, ring: 0xd0fff0, vent: 0x9aa8a0, strip: 'wet', blockStyle: 'crate', blocks: [0x7a8a84, 0x5a6a66], trim: 0xd0e8e0, padName: 'BED SPRINGS', ventName: 'LAUNDRY CHUTE' } },
   'The Labyrinth': { pads: 2, vents: 3, strips: 0, look: { pad: 0x6a5a40, ring: 0xffa040, vent: 0x4a4038, strip: 'belt', blockStyle: 'stone', blocks: [0x6a6258, 0x50483e], trim: 0x8a8070, padName: 'TRAP SPRING', ventName: 'SECRET TUNNEL' } },
-  'The Circus': { pads: 6, vents: 1, strips: 1, look: { pad: 0x2050d0, ring: 0xff3030, vent: 0x6a2020, strip: 'belt', blockStyle: 'drum', blocks: [0xd02020, 0x2050d0], trim: 0xffd040, padName: 'TRAMPOLINE', ventName: 'CLOWN HATCH' } },
+  'The Circus': { pads: 2, vents: 1, strips: 0, look: { pad: 0x2050d0, ring: 0xff3030, vent: 0x6a2020, strip: 'belt', blockStyle: 'drum', blocks: [0xd02020, 0x2050d0], trim: 0xffd040, padName: 'TRAMPOLINE', ventName: 'CLOWN HATCH' } },
   'The Playplace': { pads: 4, vents: 3, strips: 1, look: { pad: 0x20c040, ring: 0xffe020, vent: 0x2060e0, strip: 'belt', blockStyle: 'toy', blocks: [0xf0c020, 0x2080e0], trim: 0xff4040, padName: 'BOUNCE PAD', ventName: 'TUBE SLIDE' } },
   'The Theater': { pads: 2, vents: 2, strips: 1, look: { pad: 0x8a1020, ring: 0xffd060, vent: 0x3a2a20, strip: 'wet', blockStyle: 'velvet', blocks: [0x701820, 0x3a1810], trim: 0xd0a040, padName: 'STAGE SPRING', ventName: 'AIR DUCT' } },
 };
@@ -71,7 +71,8 @@ export function planGadgets(def, levels, cfg = GADGETS[def.name]) {
   const out = { pads: [], vents: [], strips: [] };
   if (!cfg) return out;
   const R = rng((def.name || 'map') + ':gadgets');
-  const g = levels[0].map((r) => [...r]), h = g.length, w = g[0].length;
+  const B = def.base || 0;   // the main floor (maps with floors below it: build 129)
+  const g = levels[B].map((r) => [...r]), h = g.length, w = g[0].length;
   const FH = def.floorHeight || def.wallHeight;
   const at = (x, y) => g[y]?.[x];
   const special = []; g.forEach((r, y) => r.forEach((c, x) => { if ('GPS'.includes(c)) special.push([x, y, c]); }));
@@ -84,7 +85,7 @@ export function planGadgets(def, levels, cfg = GADGETS[def.name]) {
   // Ceiling over a ground-floor cell: one floor up if the floor above has a floor there.
   const ceilAt = (x, y) => {
     let top = FH;   // under the floor above, or a hole in it ('~') all the way up
-    for (let l = 1; l < levels.length; l++) { if (levels[l][y]?.[x] === '~') top = FH * (l + 1); else break; }
+    for (let l = B + 1; l < levels.length; l++) { if (levels[l][y]?.[x] === '~') top = FH * (l - B + 1); else break; }
     return top;
   };
   const ok = (x, y) => free(x, y) && !near(x, y, 3, 'G') && !near(x, y, 1, 'PS') && !stairy(x, y);
@@ -260,7 +261,7 @@ export function buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders = 
       if (solid) colliders?.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
     };
     const cellBox = (x, y) => [cellX(x) - cs / 2 + m, cellZ(y) - cs / 2 + m, cellX(x) + cs / 2 - m, cellZ(y) + cs / 2 - m];
-    levels[0].forEach((row, y) => [...row].forEach((c, x) => {
+    levels[def.base || 0].forEach((row, y) => [...row].forEach((c, x) => {
       if (!isBlock(c)) return;
       const n = +c, top = n * step, [x0, z0, x1, z1] = cellBox(x, y);
       addBox(n % 2, x0, 0, z0, x1, top - cap, z1, false); addBox(2, x0, top - cap, z0, x1, top, z1, false);

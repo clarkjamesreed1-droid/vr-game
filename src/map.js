@@ -16,7 +16,7 @@ const C = {
 
 // Parse the text layout into rows of characters.
 export function parseLayout(def) {
-  const rows = (def.floors ? def.floors[0] : def.layout).trim().split('\n').map((r) => r.trimEnd());
+  const rows = (def.floors ? def.floors[def.base || 0] : def.layout).trim().split('\n').map((r) => r.trimEnd());
   return { rows, w: rows[0].length, h: rows.length };
 }
 
@@ -501,8 +501,15 @@ export function buildMap(scene, def, lighting) {
   const oz = origin.z - (h * cs) / 2;
   const cellX = (x) => ox + (x + 0.5) * cs;
   const cellZ = (y) => oz + (y + 0.5) * cs;
+  // Build 129: def.base = how many floors are BELOW the main floor (the Backrooms' sunken atrium).
+  // Everything is built as if level 0 were at y 0, inside a group lowered by YB, then the
+  // colliders and spots are lowered too, so the main floor ends up at y 0 like every other map.
+  const BASE = def.base || 0, YB = -BASE * FH;
+  const outer = new THREE.Group();
+  scene.add(outer);
   const root = new THREE.Group();
-  scene.add(root);
+  root.position.y = YB;
+  outer.add(root);
 
   const colliders = [];
   const boxes = { wall: [], crate: [], ledge: [], slab: [], tree: [], cover: [] };
@@ -598,6 +605,7 @@ export function buildMap(scene, def, lighting) {
 
   // Staircases: solid steps, two per cell, rising one floor over the run.
   const runs = new Map();
+  const rampGeos = [];
   for (const c of stairCells) {
     // Find the bottom of this cell's run and its index.
     const rows = levels[c.l];
@@ -605,6 +613,28 @@ export function buildMap(scene, def, lighting) {
     while (rows[c.y - c.dir[1] * (k + 1)]?.[c.x - c.dir[0] * (k + 1)] === c.ch) k++;
     let n = k + 1;
     while (rows[c.y + c.dir[1] * (n - k)]?.[c.x + c.dir[0] * (n - k)] === c.ch) n++;
+    if (def.rampStairs) {
+      // Build 129: a smooth ramp (drawn as a slope, collision as thin slices just under it).
+      const x0 = ox + c.x * cs, z0 = oz + c.y * cs, K = 10, base = c.l * FH;
+      for (let j = 0; j < K; j++) {
+        const a0 = j / K, a1 = (j + 1) / K, top = base + FH * (k + (a0 + a1) / 2) / n;
+        const sx0 = c.dir[0] ? x0 + cs * (c.dir[0] > 0 ? a0 : 1 - a1) : x0, sx1 = c.dir[0] ? x0 + cs * (c.dir[0] > 0 ? a1 : 1 - a0) : x0 + cs;
+        const sz0 = c.dir[1] ? z0 + cs * (c.dir[1] > 0 ? a0 : 1 - a1) : z0, sz1 = c.dir[1] ? z0 + cs * (c.dir[1] > 0 ? a1 : 1 - a0) : z0 + cs;
+        colliders.push({ min: new THREE.Vector3(sx0, base, sz0), max: new THREE.Vector3(sx1, top, sz1) });
+      }
+      const g = new THREE.BoxGeometry(cs, 1, cs), P = g.attributes.position;
+      const h0 = FH * k / n, h1 = FH * (k + 1) / n;
+      for (let i = 0; i < P.count; i++) {
+        if (P.getY(i) < 0) { P.setY(i, 0); continue; }
+        const u = c.dir[0] ? (c.dir[0] > 0 ? P.getX(i) + 0.5 * cs : 0.5 * cs - P.getX(i)) / cs : (c.dir[1] > 0 ? P.getZ(i) + 0.5 * cs : 0.5 * cs - P.getZ(i)) / cs;
+        P.setY(i, h0 + (h1 - h0) * u);
+      }
+      g.computeVertexNormals();
+      g.translate(x0 + cs / 2, base, z0 + cs / 2);
+      rampGeos.push(g);
+      runs.set(`${c.x},${c.y},${c.l}`, n);
+      continue;
+    }
     for (let half = 0; half < 2; half++) {
       const step = k * 2 + half + 1, steps = n * 2;
       const top = (FH * step) / steps;
@@ -703,6 +733,10 @@ export function buildMap(scene, def, lighting) {
     });
     root.add(inst);
   }
+  if (rampGeos.length) {
+    const rt = style.floor(); rt.repeat.set(1, 1);
+    root.add(new THREE.Mesh(mergeGeometries(rampGeos), new THREE.MeshLambertMaterial({ map: rt })));
+  }
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
   const deco = def.style === 'labyrinth' ? decorateLabyrinth(root, levels[0], { cellX, cellZ, cs, WH: FH }) : null;
@@ -760,7 +794,7 @@ export function buildMap(scene, def, lighting) {
     }
     const lit = bright || (style.lit && !dim);
     if (t < flickerUntil && !bright) k = Math.random() > 0.5 ? 1 : FL.dip;
-    if (def.flicker?.fogFar && root.visible) {
+    if (def.flicker?.fogFar && outer.visible) {
       if (k < 1) { if (!fogFar) fogFar = scene.fog.far; scene.fog.far = def.flicker.fogFar; }
       else if (fogFar) { scene.fog.far = fogFar; fogFar = 0; }
     }
@@ -788,13 +822,19 @@ export function buildMap(scene, def, lighting) {
     theaterDeco?.tick(t, blackout ? 0.25 : 1);   // the films keep playing (dimly) even in a blackout
   }
 
-  // Build 127: bounce pads, vents and moving floors (gadgets.js).
-  const gadgets = buildGadgets(root, def, levels, { cellX, cellZ, cs, colliders });
+  if (YB) {
+    for (const c of colliders) { c.min.y += YB; c.max.y += YB; }
+    const vs = new Set([...spawns, ...monsterSpawns, exit, gateCell?.pos, gate.pos, ...scrollSpots.map((s) => s.pos), ...pickupSpots.map((s) => s.pos)].filter(Boolean));
+    for (const v of vs) v.y += YB;
+  }
+
+  // Build 127: bounce pads, vents and moving floors (gadgets.js), on the main floor.
+  const gadgets = buildGadgets(outer, def, levels, { cellX, cellZ, cs, colliders });
 
   return {
     def,
     gadgets,
-    root,
+    root: outer,
     colliders,
     spawns,
     scrollSpots,

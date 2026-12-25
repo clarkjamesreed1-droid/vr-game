@@ -164,3 +164,123 @@ export function withAtrium(def) {
   const rows = layout.trim().split('\n').map((r) => r.trimEnd());
   return { ...rest, floors: smallAtrium(rows, box || { x0: 18, y0: 0, x1: 32, y1: 16 }) };
 }
+
+// Build 129: the SUNKEN atrium. The maze is the TOP floor (level 3): you walk in onto a
+// narrow balcony and look DOWN into a pit two floors deep, with a wide balcony and a
+// bridge one floor down and the pit floor at the bottom. Floors 0 and 1 are '@' (solid
+// ground) everywhere else, except the rooms ramps lead down to (addRampRooms).
+// Returns { floors, base: 2 } (base: the main floor's index; map.js puts it at y 0).
+export function sunkenAtrium(rows, { x0, y0, x1, y1 }) {
+  const H = rows.length, W = rows[0].length;
+  const L = [rows.map((r) => [...r].fill('@')), rows.map((r) => [...r].fill('@')), rows.map((r) => [...r])];
+  const set = (l, x, y, c) => { L[l][y][x] = c; };
+  const mx = Math.floor((x0 + x1) / 2), my = Math.floor((y0 + y1) / 2);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const wall = x === x0 || x === x1 || y === y0 || y === y1;
+    const ring1 = x <= x0 + 2 || x >= x1 - 2 || y <= y0 + 2 || y >= y1 - 2;
+    const ring2 = x === x0 + 1 || x === x1 - 1 || y === y0 + 1 || y === y1 - 1;
+    set(0, x, y, wall ? '#' : '.');                                   // the pit floor, two floors down
+    set(1, x, y, wall ? '#' : ring1 || y === my ? '.' : '~');         // wide balcony + bridge, one floor down
+    set(2, x, y, wall ? '#' : ring2 || x === mx ? '.' : '~');         // the top: narrow balcony + bridge (maze level)
+  }
+  for (const [px, py] of [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4]]) for (let l = 0; l < 3; l++) set(l, px, py, '#');
+  // Ramps (stairs drawn as ramps: def.rampStairs): pit -> wide balcony along the bottom wall,
+  // wide balcony -> top along the right wall.
+  for (let x = x0 + 3; x <= x0 + 7; x++) { set(0, x, y1 - 1, '>'); set(1, x, y1 - 1, '~'); }
+  set(1, x0 + 8, y1 - 1, '.');
+  const sy = my + 2;
+  for (let y = sy; y < sy + 5; y++) { set(1, x1 - 1, y, '^'); set(2, x1 - 1, y, '~'); }
+  set(2, x1 - 1, sy - 1, '.');
+  for (const [l, x, y, c] of [
+    [0, x0 + 6, y0 + 6, 'b'], [0, x1 - 6, my + 2, 'b'], [0, mx, y0 + 3, 'h'], [0, x1 - 3, y1 - 4, 'h'],
+    [0, mx + 1, my, 's'], [0, x0 + 2, y1 - 3, 's'], [0, x1 - 2, y0 + 2, 's'],
+    [1, x0 + 1, y0 + 1, 's'], [1, mx, my, 's'], [1, x1 - 2, y0 + 1, 's'],
+    [2, x0 + 1, y1 - 1, 's'],
+  ]) if (L[l][y][x] === '.') set(l, x, y, c);
+  // Doorways from the maze onto the top balcony.
+  const open = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1 && '.sP'.includes(L[2][y][x]);
+  const sides = [];
+  if (x0 > 0) sides.push([...Array(y1 - y0 - 1)].map((_, i) => [x0, y0 + 1 + i, x0 - 1, y0 + 1 + i]));
+  if (x1 < W - 1) sides.push([...Array(y1 - y0 - 1)].map((_, i) => [x1, y0 + 1 + i, x1 + 1, y0 + 1 + i]));
+  if (y0 > 0) sides.push([...Array(x1 - x0 - 1)].map((_, i) => [x0 + 1 + i, y0, x0 + 1 + i, y0 - 1]));
+  if (y1 < H - 1) sides.push([...Array(x1 - x0 - 1)].map((_, i) => [x0 + 1 + i, y1, x0 + 1 + i, y1 + 1]));
+  for (const side of sides) {
+    let last = -99, made = 0;
+    side.forEach(([wx, wy, ox, oy], i) => {
+      const inner = [wx + Math.sign(wx - ox), wy + Math.sign(wy - oy)];
+      if (i - last >= 4 && open(ox, oy) && L[2][inner[1]][inner[0]] === '.') { set(2, wx, wy, '.'); last = i; made++; }
+    });
+    if (!made) throw new Error('sunkenAtrium: no doorway possible on a side');
+  }
+  return L;
+}
+
+// Build 129: RAMP ROOMS. A ramp sinks through the maze floor (a 1-wide slot with walls each
+// side) and leads down to a room under the maze, one floor down. L: levels as arrays of
+// chars, base: the maze's level. Only where nothing in the maze gets cut off.
+const RAMP_LEN = 5, ROOM = { len: 5, half: 2 };
+const UP = { '0,-1': '^', '0,1': 'v', '-1,0': '<', '1,0': '>' };
+export function addRampRooms(L, base, want, seed = 'ramps') {
+  let s = 0; for (const c of seed) s = (s * 31 + c.charCodeAt(0)) >>> 0;
+  const R = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const M = L[base], U = L[base - 1], H = M.length, W = M[0].length;
+  const at = (G, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? undefined : G[y][x]);
+  const walkM = (c) => c !== undefined && !'#@%~wWbhGlopak=dmT1234RU'.includes(c);
+  const reach = () => {
+    let st = null; for (let y = 0; y < H && !st; y++) for (let x = 0; x < W; x++) if (M[y][x] === 'P') { st = [x, y]; break; }
+    const seen = new Set([st.join()]), q = [st];
+    while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${x + dx},${y + dy}`; if (!seen.has(k) && walkM(at(M, x + dx, y + dy))) { seen.add(k); q.push([x + dx, y + dy]); } } }
+    return seen;
+  };
+  const made = [];
+  const spots = [];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) spots.push([x, y, d]);
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+  for (const [ex, ey, [dx, dy]] of spots) {
+    if (made.length >= want) break;
+    if (!'.sP'.includes(M[ey][ex]) || made.some(([a, b]) => Math.abs(a - ex) + Math.abs(b - ey) < 9)) continue;
+    const px = -dy, py = dx;   // sideways
+    const P = (i, o) => [ex + dx * i + px * o, ey + dy * i + py * o];
+    let ok = true;
+    const mSet = [], uSet = [];
+    // The slot: run cells 1..RAMP_LEN, walls beside them and one past the end (on the maze level).
+    for (let i = 1; i <= RAMP_LEN + 1 && ok; i++) for (let o = -1; o <= 1 && ok; o++) {
+      const [x, y] = P(i, o), m = at(M, x, y), u = at(U, x, y);
+      if (x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1 || u !== '@') { ok = false; break; }
+      const run = o === 0 && i <= RAMP_LEN;
+      if (run) { if (m !== '.') ok = false; else { mSet.push([x, y, '~']); uSet.push([x, y, UP[`${-dx},${-dy}`]]); } }
+      else { if (m !== '#' && m !== '.') ok = false; else { mSet.push([x, y, '#']); uSet.push([x, y, '#']); } }
+    }
+    // The room: past the end of the ramp, one floor down.
+    for (let i = RAMP_LEN; i <= RAMP_LEN + ROOM.len + 1 && ok; i++) for (let o = -ROOM.half - 1; o <= ROOM.half + 1 && ok; o++) {
+      const [x, y] = P(i, o);
+      if (x < 0 || y < 0 || x >= W || y >= H) { ok = false; break; }
+      if (i === RAMP_LEN && Math.abs(o) <= 1) continue;   // the ramp's own cells
+      const wall = i === RAMP_LEN || i === RAMP_LEN + ROOM.len + 1 || Math.abs(o) === ROOM.half + 1;
+      if (at(U, x, y) !== '@' || at(M, x, y) === '~' || (!wall && (x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1))) { ok = false; break; }
+      uSet.push([x, y, wall ? '#' : '.']);
+    }
+    if (!ok) continue;
+    const before = reach(), old = mSet.map(([x, y]) => M[y][x]), oldU = uSet.map(([x, y]) => U[y][x]);
+    for (const [x, y, c] of mSet) M[y][x] = c;
+    const after = reach();
+    const lost = [...before].some((k) => !after.has(k) && !mSet.some(([x, y]) => `${x},${y}` === k));
+    if (lost || !after.has(`${ex},${ey}`)) { mSet.forEach(([x, y], i) => { M[y][x] = old[i]; }); continue; }
+    for (const [x, y, c] of uSet) U[y][x] = c;
+    // Things in the room: scrolls, a crate to hide behind, a high ledge.
+    const room = (i, o) => P(RAMP_LEN + i, o);
+    for (const [i, o, c] of [[ROOM.len, 0, 's'], [2, -ROOM.half, 'b'], [ROOM.len, ROOM.half, 'h'], [3, ROOM.half, 's'], [1, -ROOM.half, 's']]) { const [x, y] = room(i, o); if (U[y][x] === '.') U[y][x] = c; }
+    made.push([ex, ey, dx, dy]);
+    void oldU;
+  }
+  return made;
+}
+
+// def.layout + def.atrium {x0, y0, x1, y1} + def.sunken + def.rampRooms -> the 3-floor sunken version.
+export function withSunkenAtrium(def) {
+  const { layout, atrium: box, rampRooms = 0, ...rest } = def;
+  const rows = layout.trim().split('\n').map((r) => r.trimEnd());
+  const L = sunkenAtrium(rows, box || { x0: 18, y0: 0, x1: 32, y1: 16 });
+  const ramps = addRampRooms(L, 2, rampRooms, def.name || 'ramps');
+  return { ...rest, base: 2, rampStairs: true, rampRooms: ramps, floors: L.map((lv) => '\n' + lv.map((r) => r.join('')).join('\n') + '\n') };
+}

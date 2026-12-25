@@ -427,3 +427,8 @@ The climbing designs on the Be the Monster maps get much more creative:
 - **Stepping stones**: low corners and a taller middle stone, with gaps to hop.
 - **Themed blocks**: cardboard boxes (Backrooms), gift boxes (Workshop), supply crates (Hospital), stone (Labyrinth), circus drums (Circus), toy blocks (Playplace), velvet cases (Theater).
 The AI monster walks round all of them, nothing ever cuts a room off, and collision matches what is drawn.
+
+### Build 129 - Sunken atrium and ramp rooms
+- **Backrooms 1: the maze is now level 3.** The atrium sinks two floors BELOW it: you walk onto a narrow top balcony and look down into a pit, with a wide balcony and a bridge one floor down and the pit floor at the bottom. Smooth ramps link the floors.
+- **Ramp rooms:** 6 ramps sink through the maze floor (in a slot with walls each side) and lead down to rooms under the maze, with scrolls, a crate and a high ledge in each. The old ramps that led nowhere are gone from this map.
+- **The Circus is less cramped:** fewer prop crates, sofas, arcades, plants and low walls; 2 trampolines instead of 6, no belt, and just a lift and a small step instead of forts, pyramids, ramps and towers.

@@ -13,10 +13,11 @@ export const STAIR_DIRS = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] }
 // apart, joined by staircases.
 export class Grid {
   // grid: { levels: [rows...], w, h, cs, ox, oz, fh } (see gridFromDef).
-  constructor({ levels, rows, w, h, cs, ox, oz, fh = 3 }) {
+  constructor({ levels, rows, w, h, cs, ox, oz, fh = 3, yb = 0 }) {
     this.levels = levels || [rows];
-    Object.assign(this, { w, h, cs, ox, oz, fh });
-    this.rows = this.levels[0];
+    Object.assign(this, { w, h, cs, ox, oz, fh, yb });   // yb: world height of level 0 (below 0 when the main floor has floors under it)
+    this.base = Math.round(-yb / fh);   // the main floor (where a level isn't given)
+    this.rows = this.levels[this.base];
     // Each stair cell: its direction, index from the bottom and run length.
     // Stairs can be on any floor but the top one; they lead to the floor above.
     this.stairs = new Map();
@@ -32,37 +33,37 @@ export class Grid {
     });
   }
 
-  stairOf(x, y, l = 0) {
+  stairOf(x, y, l = this.base) {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return undefined;
     return this.stairs?.get(this.idx(x, y, l));
   }
-  idx(x, y, l = 0) { return (l * this.h + y) * this.w + x; }
+  idx(x, y, l = this.base) { return (l * this.h + y) * this.w + x; }
 
-  walkable(x, y, l = 0) {
+  walkable(x, y, l = this.base) {
     const rows = this.levels[l];
     return !!rows && x >= 0 && y >= 0 && x < this.w && y < this.h && !BLOCKED.has(rows[y][x]);
   }
 
   // Floor height under a point on level l (stairs ramp up smoothly).
-  heightAt(x, z, l = 0) {
+  heightAt(x, z, l = this.base) {
     const cx = Math.floor((x - this.ox) / this.cs), cy = Math.floor((z - this.oz) / this.cs);
     const st = this.stairOf(cx, cy, l);
-    if (!st) return l * this.fh;
+    if (!st) return l * this.fh + this.yb;
     // Position along the run, 0 at the bottom edge .. 1 at the top edge.
     const fx = (x - this.ox) / this.cs - cx, fz = (z - this.oz) / this.cs - cy;
     const along = st.dir[0] ? (st.dir[0] > 0 ? fx : 1 - fx) : (st.dir[1] > 0 ? fz : 1 - fz);
-    return l * this.fh + this.fh * (st.k + along) / st.n;
+    return l * this.fh + this.yb + this.fh * (st.k + along) / st.n;
   }
 
   cellOf(p) {
     const x = Math.floor((p.x - this.ox) / this.cs), y = Math.floor((p.z - this.oz) / this.cs);
-    let l = Math.max(0, Math.min(this.levels.length - 1, Math.floor(((p.y || 0) + 0.6) / this.fh)));
+    let l = Math.max(0, Math.min(this.levels.length - 1, Math.floor(((p.y || 0) - this.yb + 0.6) / this.fh)));
     // Halfway up a staircase you still belong to the floor below.
     while (l > 0 && !this.walkable(x, y, l) && (this.stairOf(x, y, l - 1) || this.walkable(x, y, l - 1))) l--;
     return [x, y, l];
   }
 
-  center(x, y, l = 0, out = new Vector3()) {
+  center(x, y, l = this.base, out = new Vector3()) {
     out.set(this.ox + (x + 0.5) * this.cs, 0, this.oz + (y + 0.5) * this.cs);
     out.y = this.heightAt(out.x, out.z, l);
     return out;
@@ -81,7 +82,7 @@ export class Grid {
   }
 
   // Cells you can step to from (x, y, l): [nx, ny, nl, cost].
-  links(x, y, l = 0) {
+  links(x, y, l = this.base) {
     const out = [];
     const st = this.stairOf(x, y, l);
     if (st) { // on stairs: only up or down the run
@@ -114,7 +115,7 @@ export class Grid {
 
   // Breadth-first distance (in steps) from a target cell to every cell.
   // Diagonals only where both side cells are open (no corner cutting).
-  field([tx, ty, tl = 0]) {
+  field([tx, ty, tl = this.base]) {
     const d = new Float32Array(this.w * this.h * this.levels.length).fill(Infinity);
     if (!this.walkable(tx, ty, tl)) return d;
     const q = [[tx, ty, tl]];
@@ -131,7 +132,7 @@ export class Grid {
   }
 
   // Next cell to step to from (x, y, l): lowest (or highest, to flee) distance.
-  step(field, [x, y, l = 0], flee = false) {
+  step(field, [x, y, l = this.base], flee = false) {
     let best = null;
     let bestV = field[this.idx(x, y, l)];
     for (const [nx, ny, nl] of this.links(x, y, l)) {
@@ -148,7 +149,8 @@ export function gridFromDef(def) {
   const levels = (def.floors || [def.layout]).map(parseRows);
   const w = levels[0][0].length, h = levels[0].length, cs = def.cellSize;
   const o = def.origin || { x: 0, z: 0 };
-  return { levels, rows: levels[0], w, h, cs, ox: o.x - (w * cs) / 2, oz: o.z - (h * cs) / 2, fh: def.floorHeight || def.wallHeight };
+  const fh = def.floorHeight || def.wallHeight, base = def.base || 0;
+  return { levels, rows: levels[base], w, h, cs, ox: o.x - (w * cs) / 2, oz: o.z - (h * cs) / 2, fh, yb: -base * fh };
 }
 
 // Something that walks around the grid on the floor.

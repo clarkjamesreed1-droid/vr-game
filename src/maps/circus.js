@@ -41,7 +41,8 @@ export function circusLayout() {
   // Gate in the bottom wall, below the bottom-middle corridor.
   g[W - 1][c] = 'G'; g[W - 2][c] = '.';
   // Prop crates backstage, and scroll spots all round the backstage ring.
-  for (const [x, y] of [[5, 1], [W - 6, 2], [1, 5], [W - 2, 9], [2, W - 6], [9, W - 2], [W - 6, W - 2], [5, 5], [W - 6, 5], [5, W - 6]]) if (g[y][x] === '.') g[y][x] = 'b';
+  // (build 129: fewer, it was too cramped)
+  for (const [x, y] of [[5, 5], [W - 6, 5], [5, W - 6], [W - 6, W - 6]]) if (g[y][x] === '.') g[y][x] = 'b';
   const scrolls = [[1, 3], [4, 1], [8, 2], [12, 1], [16, 2], [W - 2, 4], [W - 2, 8], [W - 3, 12], [W - 2, 16], [16, W - 2], [12, W - 3], [7, W - 2], [3, W - 2], [1, 15], [2, 11], [1, 8],
     [4, 4], [W - 5, 4], [4, W - 5], [W - 5, W - 5], [c, c - 4], [c - 4, c + 1], [c + 4, c - 1], [c + 1, c + 4]];
   for (const [x, y] of scrolls) if (g[y]?.[x] === '.') g[y][x] = 's';
@@ -59,4 +60,4 @@ export default addCreative({
   crateHeight: 0.9,               // pedestals and prop crates
   knife: true,                    // monsters hold a knife (main.js)
   layout: circusLayout(),
-}, { windows: 6, outer: 10, sky: 3, lounges: 3, arcades: 2, pillars: 0, plants: 2, low: 2 });   // build 101: windows, dressing-room sofas, carnival arcade games, skylights
+}, { windows: 6, outer: 10, sky: 3, lounges: 1, arcades: 1, pillars: 0, plants: 0, low: 0 });   // build 129: less clutter   // build 101: windows, dressing-room sofas, carnival arcade games, skylights

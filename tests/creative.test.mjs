@@ -24,7 +24,7 @@ test('every map got new pieces', () => {
 });
 test('spawns, scrolls, the monster and the gate can all still be reached (ground floor)', () => {
   for (const [k, d] of Object.entries(maps)) {
-    const g = grid(d)[0];
+    const g = grid(d)[d.base || 0];
     const find = (chs) => { const out = []; g.forEach((r, y) => r.forEach((c, x) => { if (chs.includes(c)) out.push([x, y]); })); return out; };
     const start = find('P')[0];
     // Flood from the start; every target must be in it.

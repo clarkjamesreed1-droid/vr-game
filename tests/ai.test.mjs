@@ -19,8 +19,8 @@ const spawns = find('P');
 test('every survivor spawn is reachable from the monster spawn', () => {
   const f = grid.field(grid.cellOf(exit));
   for (const p of spawns) {
-    const [x, y] = grid.cellOf(p);
-    assert.ok(Number.isFinite(f[y * grid.w + x]), `spawn ${x},${y}`);
+    const [x, y, l] = grid.cellOf(p);
+    assert.ok(Number.isFinite(f[grid.idx(x, y, l)]), `spawn ${x},${y}`);
   }
 });
 

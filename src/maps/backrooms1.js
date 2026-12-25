@@ -15,17 +15,20 @@
 // a storage room); the gate moved to its far wall.
 // Build 87: the top-right quarter of the maze is now a small Atrium (see
 // withAtrium below): a 3-floor room with balconies, bridges and stairs.
-import { withAtrium } from './atrium.js';
+import { withSunkenAtrium } from './atrium.js';
 import { addCreative } from './creative.js';
 // Build 101: addCreative adds windows (inside and out), sofa corners, an arcade corner, pillars, plants and skylights.
 
-export default addCreative(withAtrium({
+// Build 129: the atrium is SUNKEN: the maze is level 3, the atrium drops two floors below it,
+// and ramps sink through the maze floor down to rooms underneath.
+export default addCreative(withSunkenAtrium({
   name: 'Backrooms 1',
   cellSize: 1.65,   // 10% bigger than the first version (1.5)
   wallHeight: 3.3,
   floorHeight: 3.3,
   ledgeHeight: 1.7,
   crateHeight: 0.8,
+  rampRooms: 6,
   layout: `
 #################################
 #..s......#........h#.....#.....#

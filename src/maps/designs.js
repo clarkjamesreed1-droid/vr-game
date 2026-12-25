@@ -26,11 +26,11 @@ import { BLOCKED } from '../ai.js';
 import { reach } from './creative.js';
 
 export const DESIGNS = {
-  'Backrooms 1': { forts: 1, pyramids: 1, ramps: 2, lifts: 2, stones: 1, towers: 1, hops: 1, steps: 2 },
+  'Backrooms 1': { forts: 1, pyramids: 1, ramps: 0, lifts: 2, stones: 1, towers: 1, hops: 1, steps: 2 },
   "Santa's Workshop": { forts: 1, pyramids: 1, ramps: 1, lifts: 1, stones: 1, towers: 1, hops: 1, steps: 1 },
   'St. Ash Hospital': { underHoles: false, forts: 1, pyramids: 0, ramps: 1, lifts: 2, stones: 1, towers: 1, hops: 1, steps: 2 },
   'The Labyrinth': { forts: 0, pyramids: 0, ramps: 1, lifts: 2, stones: 0, towers: 1, hops: 1, steps: 2 },
-  'The Circus': { forts: 1, pyramids: 1, ramps: 2, lifts: 2, stones: 1, towers: 1, hops: 1, steps: 2 },
+  'The Circus': { forts: 0, pyramids: 0, ramps: 0, lifts: 1, stones: 0, towers: 0, hops: 0, steps: 1 },   // build 129: it was too cramped
   'The Playplace': { forts: 1, pyramids: 1, ramps: 2, lifts: 2, stones: 1, towers: 2, hops: 1, steps: 2 },
   'The Theater': { forts: 1, pyramids: 1, ramps: 2, lifts: 2, stones: 1, towers: 1, hops: 1, steps: 1 },
 };
@@ -58,7 +58,7 @@ export function addDesigns(def, cfg = DESIGNS[def.name]) {
   if (!cfg) return def;
   const R = rng((def.name || 'map') + ':designs');
   const floors = (def.floors || [def.layout]).map((t) => t.trim().split('\n').map((r) => [...r.trimEnd()]));
-  const g = floors[0], h = g.length, w = g[0].length;
+  const g = floors[def.base || 0], h = g.length, w = g[0].length;
   const at = (x, y) => g[y]?.[x];
   let start = null; g.forEach((r, y) => r.forEach((c, x) => { if (!start && c === 'P') start = [x, y]; }));
   if (!start) return def;
