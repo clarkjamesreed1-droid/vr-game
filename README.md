@@ -448,3 +448,4 @@ The AI monster walks round all of them, nothing ever cuts a room off, and collis
 - **Backrooms 1 is much more open.** It's rebuilt as big halls instead of a maze: a huge office hall beside the atrium, a full-width pillar hall in the middle, and a south wing with the mannequin showroom, bedrooms and an open hall to the gate. Rooms join through wide openings, and half-height walls with a wooden rail break things up. There are hardly any narrow corridors.
 - The ramps down to the rooms under the floor have a **railing** round their opening instead of solid walls, so they don't cut the halls up.
 - **Atrium ledges: fewer and bigger.** About one wall cell in four gets a wide, thick ledge (nearly a cell wide, about a metre deep) on two sturdy brackets, spaced about 2.4 m apart up the wall. They're platforms to stand on, not little shelves.
+- The top half of each atrium's ramp (and its landing) no longer floats: it's solid all the way down to the floor.
