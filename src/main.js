@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Daily shop, lifelike - build 135';
+export const BUILD = 'Baked light, bloody monsters - build 136';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -94,7 +94,7 @@ const FORCE_ROLE = params.get('role'); // 'monster' | 'survivor' | null (50/50)
 
 // Body size: survivors are a bit small, the monster is big (you too, when you
 // play it). Scales your view height, reach and body.
-const SIZE = { survivor: 0.95, monster: 1.25 };
+const SIZE = { survivor: 0.95, monster: 1.5 };   // build 136: monsters bigger (was 1.25)
 // Your profile (set at the computers): name tag + monkey colour.
 let myName = (localStorage.getItem('hush.name') || '').slice(0, 10);
 let myColor = colorIndex(localStorage.getItem('hush.color') || 0);

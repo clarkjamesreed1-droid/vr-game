@@ -608,3 +608,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - nudge(def, 'build135') runs on the map defs in main.js before they're built. Change the seed string to reshuffle. It's deterministic, so multiplayer stays in sync with no network messages. It moves only 'b' and 's', opens only '=', and flood-fills to make sure a crate move cuts nothing off. Hospital is skipped.
 - dailyShop(day) hashes the UTC date, so the stock is the same worldwide. buy() charges priceOf(id) (the deal price when it applies). The shop picks its stock when it's built (at game start).
 - Corner shading (buildCornerShade in map.js): one merged mesh of gradient strips with alphaMap (alphaMap reads the GREEN channel). End caps fade out round outside corners. Bump maps reuse each surface's colour texture, so they need no extra memory.
+
+## Build 136
+- bakeLight() in map.js samples 4 texels per cell. Each texel sums exp(-(d/sigma)^2) over the lamps it can see (grid line of sight, reach 7 m). Three transparent layers per floor: darkness over the floor plus wall faces (walls sample the floor texel just in front of them), darkness on the ceiling, and an additive warm glow. Tune with BAKE {sigma, dark, ceilDark, glow}. def.noBake turns it off for a map.
+- lifelike.js: untextured parts get the blood mask as their map (the shader mixes in blood red); textured parts sample it through a second uniform. Fur: strands drawn over the pore bump texture, plus an edge sheen (faint on textured parts).
+- SIZE.monster 1.25 -> 1.5. Maps with their own monsterSize (the Minotaur) are unchanged.
