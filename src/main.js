@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Baked light, bloody monsters - build 136';
+export const BUILD = 'Lobby looks, round results - build 137';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1547,6 +1547,8 @@ const fistCurl = [0, 0];
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
   chaseLevel = 0; chaseWas = false; sound.setChase?.(0);   // (build 134) stop the chase music
+  if (rs.board) { rs.board.parent?.remove(rs.board); rs.board = null; }   // (build 137) results board
+  chaseFx.visible = false;
   stunT = 0; screamCooldown = 0; shadowT = 0;
   clearWebs();
   endBlur();
@@ -2292,6 +2294,7 @@ function goSurvival() {
 // mp: { roles: {id: role}, spots } for a multiplayer round. local: play solo
 // even though you're connected (nobody else in the lobby).
 function startRound(setup, mp = null, local = false) {
+  resetRoundStats();   // build 137
   setup = mapRules(setup);
   if (!mp && !local && mpOn() && net.isHost) return hostStartRound(setup);
   clearAI();
@@ -2410,7 +2413,7 @@ function killSurvivor(how = 'touch', victim = null) {
   dropDamage(victim || bot);   // its health bar and bruises go with it (build 105)
   const ev = round.killed();
   if (!ev.length) return;
-  earnCoins(COINS.kill, 'KILL');
+  earnCoins(COINS.kill, 'KILL'); rs.kills++;
   challenge('kill');
   killHow = how;
   sound.screech();
@@ -2719,9 +2722,73 @@ function updateChase(dt, headWorld, loose) {
   if (roar) { sound.growl(); pulseBoth(1, 400); if (!chaseWas) hud.announce(['RUN!', "It's seen you"], 1.6, '#ff2020'); }
   if (role === 'survivor') loco.cfg.moveBoost = chased ? CHASE.adrenaline : 1;
   if (chased) { chaseBeat -= dt; if (chaseBeat <= 0) { pulseBoth(0.25 + 0.5 * chaseLevel, 60); chaseBeat = 0.75 - 0.35 * chaseLevel; } }
-  if (chaseWas && !chased && lvl > 0) hud.announce(['YOU LOST IT', 'Keep moving. It\'s searching'], 2, '#ffb040');
+  // Build 137: count chases, track the closest call, reward escaping one.
+  if (!myDead && !myOut && !['won', 'lost', 'countdown'].includes(round.state)) rs.alive += dt;
+  if (chased) {
+    if (!chaseWas) rs.chases++;
+    for (const m of monsters) if (m.ch?.mode === 'chase') rs.chaseMin = Math.min(rs.chaseMin, Math.hypot(headWorld.x - m.ai.pos.x, headWorld.z - m.ai.pos.z));
+  }
+  if (chaseWas && !chased && lvl > 0 && !myDead) {
+    rs.escaped++; rs.closest = Math.min(rs.closest, rs.chaseMin);
+    if (rs.chaseMin < 3) { earnCoins(2, 'CLOSE CALL'); hud.announce(['CLOSE CALL!', `It was ${rs.chaseMin.toFixed(1)} m away. You lost it`], 2.2, '#ffd040'); sound.chime(); }
+    else hud.announce(['YOU LOST IT', 'Keep moving. It\'s searching'], 2, '#ffb040');
+    rs.chaseMin = Infinity;
+  }
   chaseWas = chased;
+  // red pulse round the edges of your view, beating with the heartbeat (no shaking: VR sickness)
+  const beat = Math.pow(Math.max(0, Math.sin(performance.now() / 1000 * Math.PI * (1.6 + chaseLevel * 1.4))), 6);
+  chaseFx.material.opacity = chaseLevel > 0.3 ? Math.min(0.75, (chaseLevel - 0.3) * (0.7 + 0.6 * beat)) : 0;
+  chaseFx.visible = chaseFx.material.opacity > 0.01;
 }
+
+// ---- Build 137: ROUND STATS and the RESULTS BOARD (Be The Monster) -------------------------
+const rs = { alive: 0, t0: 0, scrolls: 0, chases: 0, escaped: 0, closest: Infinity, chaseMin: Infinity, kills: 0, coins0: 0, board: null };
+function resetRoundStats() {
+  if (rs.board) { rs.board.parent?.remove(rs.board); rs.board = null; }
+  Object.assign(rs, { alive: 0, t0: performance.now() / 1000, scrolls: 0, chases: 0, escaped: 0, closest: Infinity, chaseMin: Infinity, kills: 0, coins0: coins() });
+}
+const chaseFx = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 40, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(160,0,0,0)'); gr.addColorStop(0.55, 'rgba(160,0,0,0.25)'); gr.addColorStop(1, 'rgba(120,0,0,1)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+  m.position.z = -0.3; m.renderOrder = 18; m.visible = false; camera.add(m);
+  return m;
+})();
+function showResults(headWorld) {
+  if (rs.board || !['won', 'lost'].includes(round.state) || hideMode) return;
+  const won = round.state === 'won', mon = role === 'monster';
+  const title = mon ? (won ? 'THEY GOT AWAY' : 'YOU WIN!') : won ? (myOut ? 'YOU ESCAPED!' : myDead ? 'YOUR TEAM WON' : 'YOU SURVIVED!') : 'THE MONSTER WINS';
+  const good = mon ? !won : won;
+  const secs = Math.round(rs.alive), time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const rows = mon
+    ? [['ROUND TIME', time], ['SURVIVORS CAUGHT', String(rs.kills)], ['COINS EARNED', `+${Math.max(0, coins() - rs.coins0)}`]]
+    : [['TIME ALIVE', time], [`${ITEM().many.toUpperCase()} FOUND`, String(rs.scrolls)], ['CHASES', `${rs.chases}  (escaped ${rs.escaped})`],
+      ['CLOSEST CALL', Number.isFinite(rs.closest) ? `${rs.closest.toFixed(1)} m` : '-'], ['COINS EARNED', `+${Math.max(0, coins() - rs.coins0)}`]];
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 680;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(12,6,14,0.92)'; g.fillRect(0, 0, 1024, 680);
+  g.strokeStyle = good ? '#60ff80' : '#ff4040'; g.lineWidth = 10; g.strokeRect(5, 5, 1014, 670);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = good ? '#60ff80' : '#ff5050'; g.font = 'bold 92px sans-serif'; g.fillText(title, 512, 95);
+  g.font = '34px sans-serif'; g.fillStyle = '#c8b8d8'; g.fillText(MAP_NAME(), 512, 165);
+  rows.forEach(([k, v], i) => {
+    const y = 250 + i * 80;
+    g.textAlign = 'left'; g.fillStyle = '#e8dcc8'; g.font = 'bold 44px sans-serif'; g.fillText(k, 90, y);
+    g.textAlign = 'right'; g.fillStyle = '#ffd040'; g.fillText(v, 934, y);
+  });
+  g.textAlign = 'center'; g.font = '28px sans-serif'; g.fillStyle = '#a090b0'; g.fillText('Back to the lobby in a moment', 512, 645);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
+  board.renderOrder = 17;
+  const fwd = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  board.position.copy(headWorld).addScaledVector(fwd, 1.8); board.position.y = headWorld.y;
+  board.lookAt(headWorld.x, headWorld.y, headWorld.z);
+  scene.add(board); rs.board = board;
+  if (good) sound.chime(); else sound.sting?.(true);
+}
+const MAP_NAME = () => (world?.def?.name || '').toUpperCase();
 
 function aiTarget(m, headWorld, dt) {
   // IT SEES YOU: it goes where it last saw you move, then wanders until you move again.
@@ -3947,6 +4014,7 @@ function frame(time) {
     const loose = live && releaseIn <= 0;
     updateBlackout(t, live);
     updateChase(dt, headWorld, loose);
+    showResults(headWorld);
     if (live && !infection) updatePunch(dt, headWorld);
 
     // AI monsters chase you; touching them (body or hands) kills you.
@@ -4015,7 +4083,7 @@ function frame(time) {
     if (hideMode) updateDisguise(dt, live);
     scrolls.update(dt, playing ? hands : [null, null], {
       canCollect: round.state === 'collect',
-      onCollect: (it) => { if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, ITEM().one); challenge('scroll'); handleEvents(round.collectScroll()); },
+      onCollect: (it) => { rs.scrolls++; if (mpOn()) net.send({ t: 'scroll', i: scrolls.items.indexOf(it) }); earnCoins(COINS.scroll, ITEM().one); challenge('scroll'); handleEvents(round.collectScroll()); },
       haptic: pulse,
     });
     if (round.state === 'escape' && playing && world.gate.isPast(headWorld)) iEscaped();

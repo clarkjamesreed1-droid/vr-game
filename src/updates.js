@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [137, 'Lobby looks + round results', 'Free glow colour and fur pattern at the lobby computer. Red pulse in chases, close-call coins, and a results board.'],
   [136, 'Real lighting, bloody monsters', 'Lamps cast pools of light with dark gaps and shadows behind walls. Monsters are bigger, blood-splattered and furry.'],
   [135, 'Daily shop, more lifelike', 'Shop stock changes every day with a daily deal. Softer corner shadows and bumpy walls and floors. Maps tweaked slightly.'],
   [134, 'Chase and run', 'The monster stalks till it spots you, then roars and CHASES: chase music, adrenaline speed. Break sight to lose it.'],

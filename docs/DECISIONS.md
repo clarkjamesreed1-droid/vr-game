@@ -613,3 +613,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - bakeLight() in map.js samples 4 texels per cell. Each texel sums exp(-(d/sigma)^2) over the lamps it can see (grid line of sight, reach 7 m). Three transparent layers per floor: darkness over the floor plus wall faces (walls sample the floor texel just in front of them), darkness on the ceiling, and an additive warm glow. Tune with BAKE {sigma, dark, ceilDark, glow}. def.noBake turns it off for a map.
 - lifelike.js: untextured parts get the blood mask as their map (the shader mixes in blood red); textured parts sample it through a second uniform. Fur: strands drawn over the pore bump texture, plus an edge sheen (faint on textured parts).
 - SIZE.monster 1.25 -> 1.5. Maps with their own monsterSize (the Minotaur) are unchanged.
+
+## Build 137
+- Look codes: code = colour + 8*(glow + 9*pattern). colorIndex(code) still gives the plain colour, so all old callers keep working. monkeyMaterials caches per full code. The pose message sends 'lk' (glow + 9*pattern) only when it isn't 0; older clients ignore it.
+- The chase vignette is a camera-attached plane (radial red gradient), opacity from chaseLevel times a heartbeat. No screen shake, on purpose (comfort).
+- Round stats (rs) reset in startRound. Time alive is counted on the game clock (dt), not wall time. The results board is a world-space panel 1.8 m ahead of you, removed on clearAI or the next round.

@@ -476,3 +476,9 @@ The AI monster in normal rounds now plays like a chase instead of always walking
 - **Monsters are bigger:** the standard monster size goes from 1.25 to 1.5.
 - **Blood splattered on every monster:** dark wet splashes, sprays of droplets and drips running down, with a wet glint, on plain and textured skin alike.
 - **Short fur:** fine short hairs in their skin's bump map and a soft fuzzy sheen round their edges.
+
+### Build 137 - Lobby looks, Be The Monster polish
+- **Lobby looks (free):** on the lobby computer's COLOR page, **G** changes your **glow colour** (9 choices, or matching your fur) and **P** changes your **fur pattern**: CRACKS, STRIPES, SPOTS or PATCHES. Everyone in your room sees it. It's saved on your headset.
+- **Chases feel scarier:** a **red pulse** round the edges of your view beats with your heart while the monster is chasing you. No camera shaking, to avoid VR sickness.
+- **Close calls:** shake off a chase when the monster got within 3 m and you get **CLOSE CALL! +2 coins**.
+- **Results board:** when a round ends, a board appears in front of you. Survivors see time alive, scrolls found, chases (and how many you escaped), closest call and coins earned. The monster sees round time, survivors caught and coins.
