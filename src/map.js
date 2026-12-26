@@ -488,6 +488,79 @@ export function makeLighting(scene) {
 const NO_SLAB = '~@%';
 const STAIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 
+// Build 136: BAKED LIGHTING, worked out once when the map loads (like a lightmap in a game
+// engine). For every spot of floor (4 per cell) it adds up the light from each ceiling lamp it
+// can see (walls block it), falling off with distance. Then, per floor: a dark layer over the
+// floor and up the walls where little light reaches, a matching one on the ceiling, and a
+// warm glow pooled under the lamps. 3 draw calls a floor, nothing to work out while you play.
+export const BAKE = { R: 4, sigma: 1.9, reach: 7, dark: 0.68, ceilDark: 0.5, glow: 0.24 };
+export function bakeLight(levels, lamps, { ox, oz, cs, FH, w, h }) {
+  const R = BAKE.R, W = w * R, H = h * R, out = [];
+  const blocks = (G, x, y) => { const c = G[y]?.[x]; return c === undefined || '#wW@%'.includes(c); };
+  levels.forEach((G, l) => {
+    const L = new Float32Array(W * H), mine = lamps.filter((p) => Math.round((p[1] - 0.3) / FH - 0.5) === l);
+    const lc = mine.map(([x, , z]) => [(x - ox) / cs, (z - oz) / cs]);   // lamp position in cells
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const cx = (i + 0.5) / R, cy = (j + 0.5) / R;
+      if (blocks(G, Math.floor(cx), Math.floor(cy))) continue;
+      let sum = 0;
+      for (const [lx, ly] of lc) {
+        const dx = lx - cx, dy = ly - cy, d = Math.hypot(dx, dy) * cs;
+        if (d > BAKE.reach) continue;
+        const n = Math.ceil(Math.hypot(dx, dy) * 3); let ok = true;
+        for (let k = 1; k < n && ok; k++) if (blocks(G, Math.floor(cx + dx * k / n), Math.floor(cy + dy * k / n))) ok = false;
+        if (ok) sum += Math.exp(-((d / BAKE.sigma) ** 2));
+      }
+      L[j * W + i] = sum;
+    }
+    out.push(L);
+  });
+  return { R, W, H, levels: out };
+}
+function bakeLighting(root, levels, lamps, { ox, oz, cs, FH, w, h, warm }) {
+  const B = bakeLight(levels, lamps, { ox, oz, cs, FH, w, h }), { R, W, H } = B;
+  const Wm = w * cs, Dm = h * cs, uvAt = (x, z) => [(x - ox) / Wm, 1 - (z - oz) / Dm];
+  const col = new THREE.Color(warm);
+  const tex = (fill) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'), img = g.createImageData(W, H);
+    for (let k = 0; k < W * H; k++) { const [r, gg, b, a] = fill(k); img.data.set([r, gg, b, a], k * 4); }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const open = (c) => c && !'#wW@%~v^<>'.includes(c);
+  levels.forEach((G, l) => {
+    const L = B.levels[l], up = levels[l + 1], y0 = l * FH, y1 = y0 + FH;
+    const cellOf = (k) => [Math.floor((k % W) / R), Math.floor(Math.floor(k / W) / R)];
+    const darkA = (v) => Math.round(255 * BAKE.dark * Math.max(0, 1 - Math.min(1, v * 1.15)) ** 1.3);
+    const floorT = tex((k) => { const [x, y] = cellOf(k); return open(G[y]?.[x]) ? [0, 0, 0, darkA(L[k])] : [0, 0, 0, 0]; });
+    const ceilT = tex((k) => { const [x, y] = cellOf(k); const roof = !up || !'~v^<>'.includes(up[y]?.[x]); return open(G[y]?.[x]) && roof ? [0, 0, 0, Math.round(darkA(L[k]) * BAKE.ceilDark / BAKE.dark)] : [0, 0, 0, 0]; });
+    const glowT = tex((k) => { const [x, y] = cellOf(k); const e = Math.max(0, Math.min(1, (L[k] - 0.6) / 0.4)); return open(G[y]?.[x]) ? [col.r * 255, col.g * 255, col.b * 255, Math.round(255 * BAKE.glow * e * e)] : [0, 0, 0, 0]; });
+    // floor + every wall face around this floor (the wall takes the light of the floor in front of it)
+    const pos = [], uv = [];
+    const quad = (a, b, c, d, ua, ub) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(...ua, ...ub, ...ub, ...ua, ...ub, ...ua); };
+    const fy = y0 + 0.003;
+    pos.push(ox, fy, oz, ox + Wm, fy, oz, ox + Wm, fy, oz + Dm, ox, fy, oz, ox + Wm, fy, oz + Dm, ox, fy, oz + Dm);
+    for (const [x, z] of [[ox, oz], [ox + Wm, oz], [ox + Wm, oz + Dm], [ox, oz], [ox + Wm, oz + Dm], [ox, oz + Dm]]) uv.push(...uvAt(x, z));
+    const wall = (x, y) => { const c = G[y]?.[x]; return c === undefined || '#wW@'.includes(c); };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!open(G[y][x])) continue;
+      const x0 = ox + x * cs, z0 = oz + y * cs, x1 = x0 + cs, z1 = z0 + cs, e = 0.004, k = 0.08;
+      if (wall(x + 1, y)) quad([x1 - e, y0, z0], [x1 - e, y0, z1], [x1 - e, y1, z1], [x1 - e, y1, z0], uvAt(x1 - k, z0), uvAt(x1 - k, z1));
+      if (wall(x - 1, y)) quad([x0 + e, y0, z0], [x0 + e, y0, z1], [x0 + e, y1, z1], [x0 + e, y1, z0], uvAt(x0 + k, z0), uvAt(x0 + k, z1));
+      if (wall(x, y + 1)) quad([x0, y0, z1 - e], [x1, y0, z1 - e], [x1, y1, z1 - e], [x0, y1, z1 - e], uvAt(x0, z1 - k), uvAt(x1, z1 - k));
+      if (wall(x, y - 1)) quad([x0, y0, z0 + e], [x1, y0, z0 + e], [x1, y1, z0 + e], [x0, y1, z0 + e], uvAt(x0, z0 + k), uvAt(x1, z0 + k));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const layer = (g, t, extra = {}) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...extra })); m.renderOrder = 1; m.name = 'bakedLight'; root.add(m); return m; };
+    layer(geo, floorT);
+    const flat = (yy) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([ox, yy, oz, ox + Wm, yy, oz, ox + Wm, yy, oz + Dm, ox, yy, oz, ox + Wm, yy, oz + Dm, ox, yy, oz + Dm], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0], 2)); return g; };
+    layer(flat(y1 - 0.004), ceilT);
+    layer(flat(y0 + 0.005), glowT, { blending: THREE.AdditiveBlending });
+  });
+}
+
 // Build 135: soft contact shadows (fake ambient occlusion) along every wall's foot and top:
 // a dark-to-clear strip on the floor and up the wall, and on the ceiling and down the wall.
 // All in one mesh with one gradient texture, so it costs a single draw call.
@@ -851,6 +924,8 @@ export function buildMap(scene, def, lighting) {
     panels.setMatrixAt(i, m4);
   });
   root.add(panels);
+  // Build 136: BAKED LIGHTING from those panels (pools of light, darker away from the lamps, shadows behind walls).
+  if (panelSpots.length && !def.noBake) bakeLighting(root, levels, panelSpots, { ox, oz, cs, FH, w, h, warm: style.light });
 
   // The escape gate: a huge barred gate in the outer wall with a corridor
   // to daylight behind it. It rumbles open when all scrolls are found.
