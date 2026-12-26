@@ -598,3 +598,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - openUp(def, {passes, rails}) runs on the main floor before the wing or pit is added. It only ever turns '#' into '.' or '=', so it can't cut anything off. It never touches the outer wall, cells within 2 of a gate, or cells next to stairs or holes on any floor.
 - withAtriumWing and withRingPit call addRampRooms (3 asked for in wings, 2 in the Circus); a slot is kept only if a flood fill shows nothing is cut off.
 - Gadget vents: corner cells first, then wall-side cells; the minimum walking distance between the two ends falls back from 12 to 9 to 7 cells.
+
+## Build 134
+- The chase state machine (stalk / chase / search) lives in main.js chaseTarget(). Spotting uses the existing grid line-of-sight canSee(). m.spdMul scales round.monsterSpeed.
+- The chase music is synthesized in audio.js setChase(level). It's created on demand and stopped 5 s after the level falls to 0. clearAI() resets it.
+- Adrenaline uses loco.cfg.moveBoost (survivors only; reset to 1 when the chase ends).

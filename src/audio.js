@@ -594,4 +594,38 @@ export class Sound {
     const out = this.party.out; setTimeout(() => out.disconnect(), 1500);
     this.party = null;
   }
+
+  // CHASE MUSIC (build 134): a pounding heartbeat, a low pulsing drone and shrieking strings,
+  // all synthesized. setChase(level 0..1) fades it in and out; at 0 for a while it stops.
+  setChase(level) {
+    if (level > 0 && !this.chase) {
+      const ctx = this.ctx, out = ctx.createGain();
+      out.gain.value = 0; out.connect(this.listener.getInput());
+      const c = { out, next: ctx.currentTime + 0.05, n: 0, level: 0 };
+      const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+      const thump = (t, v) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.14); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(g).connect(out); o.start(t); o.stop(t + 0.25); };
+      const tone = (t, f, dur, type, v, cut) => { const o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(fl).connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02); };
+      const bass = [33, 33, 33, 34, 33, 33, 36, 34];   // a menacing low riff, one per beat
+      const shriek = [81, 82, 81, 85];
+      c.timer = setInterval(() => {
+        const beat = 60 / (150 + 30 * c.level), step = beat / 4;   // faster the closer it gets
+        while (c.next < ctx.currentTime + 0.25) {
+          const t = c.next, k = c.n % 16, bar = Math.floor(c.n / 16);
+          if (k === 0 || k === 3 || k === 8 || k === 11) thump(t, k % 8 === 0 ? 1 : 0.6);   // lub-dub heartbeat
+          if (k % 4 === 0) tone(t, hz(bass[(bar * 4 + k / 4) % 8]), beat * 0.95, 'sawtooth', 0.28, 420);
+          if (k % 2 === 1) tone(t, hz(57 + (k % 4 === 1 ? 0 : 1)), step * 0.9, 'square', 0.03, 1600);   // ticking ostinato
+          if (c.level > 0.55 && k % 8 === 4) tone(t, hz(shriek[bar % 4]), beat * 1.8, 'sawtooth', 0.05 * c.level, 5000);   // strings when it's close
+          c.n++; c.next += step;
+        }
+      }, 50);
+      this.chase = c;
+    }
+    const c = this.chase;
+    if (!c || Math.abs(level - c.level) < 0.02 && (level > 0) === (c.level > 0)) return;   // (called every frame)
+    const was = c.level; c.level = level;
+    c.out.gain.setTargetAtTime(level > 0 ? 0.22 + 0.2 * level : 0, this.ctx.currentTime, level > 0 ? 0.15 : 1.2);
+    if (level > 0) clearTimeout(c.stopT);
+    else if (was > 0) c.stopT = setTimeout(() => { if (this.chase !== c || c.level > 0) return; clearInterval(c.timer); c.out.disconnect(); this.chase = null; }, 5000);
+  }
+
 }

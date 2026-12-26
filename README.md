@@ -456,3 +456,12 @@ The AI monster walks round all of them, nothing ever cuts a room off, and collis
 - **The other maps are more like the Backrooms** (Workshop, Labyrinth, Circus, Playplace, Theater). A new opener (src/maps/openup.js) widens every doorway in a thin wall and turns the middle of long thin walls into half-height walls with a rail, so you can see across rooms. The Labyrinth and Workshop are opened more gently so the Labyrinth still feels like a maze. The Playplace was already open.
 - **Ramps down to rooms under the floor** on those maps too (1 to 3 each), with a railing round the opening.
 - Shortcut vents (chimneys, ducts and so on) can now pair up a little closer together on the smaller, more open maps.
+
+### Build 134 - Chase and run
+The AI monster in normal rounds now plays like a chase instead of always walking straight at you.
+- **Stalking:** it creeps round the map a bit slower than normal, drifting towards where you are.
+- **Spotted:** it spots you if it can see you within 18 m, hears you within 6 m, or hears you running within 12 m. Then it **ROARS**, "RUN!" flashes up, your controllers buzz, and the **chase** starts.
+- **The chase:** it charges at 112% speed, rising to 132% over 8 seconds. Pounding **chase music** plays (a heartbeat, a low riff and a ticking beat, with shrieking strings when it's close, all getting faster the closer it is). Your controllers pulse like a heartbeat, and you get **adrenaline**: each arm swing moves you 22% further.
+- **Losing it:** stay out of its sight for 4.5 seconds and it loses you ("YOU LOST IT"). It runs to where it last saw you and searches around there, then goes back to stalking.
+- **No hiding for ever:** after about 28 seconds out of sight it picks up your scent and comes to search near you.
+- Hide-and-seek disguise rounds and the "it only sees you move" rounds keep their own rules.

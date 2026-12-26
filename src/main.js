@@ -84,7 +84,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Open maps - build 133';
+export const BUILD = 'Chase and run - build 134';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1533,6 +1533,7 @@ const fistCurl = [0, 0];
 
 // ---- Round flow --------------------------------------------------------------
 function clearAI() {
+  chaseLevel = 0; chaseWas = false; sound.setChase?.(0);   // (build 134) stop the chase music
   stunT = 0; screamCooldown = 0; shadowT = 0;
   clearWebs();
   endBlur();
@@ -2631,6 +2632,84 @@ net.on('mimback', (m) => {
 });
 // An AI monster can't tell a still prop from a real one: it wanders between
 // the props until you move (or it bumps right into you).
+// CHASE AND RUN (build 134). The monster STALKS the map (creeping, drifting your way) until
+// it SPOTS you (it can see you, or it hears you close by or running near it). Then it ROARS
+// and a CHASE starts: it charges, faster and faster; chase music pounds and you get a burst
+// of adrenaline (bigger arm-swing steps). Break its line of sight for a few seconds and it
+// LOSES you: it runs to where it last saw you and searches around there, then goes back to
+// stalking. It never forgets you for long: after a while out of sight it picks up your scent.
+const CHASE = {
+  see: 18, hear: 6, hearRun: 12, runSpeed: 3.2,   // spotting distances (m); you're 'running' above this speed (m/s)
+  lose: 4.5, search: 7, scent: 28,                 // seconds out of sight before it loses you / searches / smells you
+  stalk: 0.8, charge: 1.12, chargeMax: 1.32, ramp: 8,   // its speed while stalking / when a chase starts / after `ramp` s
+  adrenaline: 1.22,                                // your step size while being chased
+};
+let chaseLevel = 0, chaseWas = false, chaseBeat = 0;
+function nearCell(p, r) {
+  for (let k = 0; k < 30; k++) {
+    const a = Math.random() * Math.PI * 2, d = r * (0.3 + Math.random() * 0.7);
+    const c = grid.cellOf(new THREE.Vector3(p.x + Math.cos(a) * d, p.y - 1.4, p.z + Math.sin(a) * d));
+    if (grid.walkable(...c)) return grid.center(...c);
+  }
+  return randomSpawn();
+}
+function spots(m, headWorld) {
+  const eye = _V(m.ai.pos.x, m.ai.pos.y + 1.6, m.ai.pos.z);
+  const d = Math.hypot(headWorld.x - eye.x, headWorld.z - eye.z) + Math.max(0, Math.abs(headWorld.y - eye.y) - 2) * 3;
+  if (d < CHASE.hear) return true;
+  if (d < CHASE.hearRun && mySpeed > CHASE.runSpeed) return true;
+  return d < CHASE.see && canSee(eye, headWorld);
+}
+function chaseTarget(m, headWorld, dt) {
+  const c = m.ch || (m.ch = { mode: 'stalk', t: 0, unseen: 0, last: null, to: null, toT: 0 });
+  const seen = role !== 'monster' && !myOut && spots(m, headWorld);
+  c.t += dt;
+  if (seen) {
+    if (c.mode !== 'chase') { c.mode = 'chase'; c.t = 0; c.roar = true; }
+    c.unseen = 0; c.last = headWorld.clone();
+  } else c.unseen += dt;
+  if (c.mode === 'chase' && c.unseen > CHASE.lose) { c.mode = 'search'; c.t = 0; c.to = c.last; c.toT = 0; }
+  if (c.mode === 'search' && c.t > CHASE.search + 4) { c.mode = 'stalk'; c.t = 0; c.to = null; }
+  if (c.mode === 'stalk' && c.unseen > CHASE.scent) { c.mode = 'search'; c.t = 0; c.unseen = CHASE.lose; c.to = nearCell(headWorld, 6); c.toT = 6; }   // it smells you
+  const far = (p) => !p || Math.hypot(m.ai.pos.x - p.x, m.ai.pos.z - p.z) < 1;
+  if (c.mode === 'chase') {
+    const u = Math.min(1, c.t / CHASE.ramp);
+    m.spdMul = CHASE.charge + (CHASE.chargeMax - CHASE.charge) * u;
+    // still heading for where you were last seen (or heard) for a moment after you vanish
+    return c.unseen > 0 ? c.last : headWorld;
+  }
+  if (c.mode === 'search') {
+    m.spdMul = 1;
+    c.toT -= dt;
+    if (far(c.to) || c.toT < 0) { c.to = nearCell(c.last || headWorld, 7); c.toT = 5; }   // look around where it lost you
+    return c.to;
+  }
+  // stalk: creep about, drifting towards you
+  m.spdMul = CHASE.stalk;
+  c.toT -= dt;
+  if (far(c.to) || c.toT < 0) { c.to = Math.random() < 0.6 ? nearCell(headWorld, 14) : randomSpawn(); c.toT = 9; }
+  return c.to;
+}
+// Every frame in a round: music, adrenaline, the RUN! warning and the heartbeat in your hands.
+function updateChase(dt, headWorld, loose) {
+  let lvl = 0, roar = false;
+  if (loose && !hideMode && !seesRound() && role === 'survivor' && !myOut) for (const m of monsters) {
+    const c = m.ch; if (!c || m.stun > 0) continue;
+    if (c.roar) { roar = true; c.roar = false; }
+    if (c.mode === 'chase') { const d = Math.hypot(headWorld.x - m.ai.pos.x, headWorld.z - m.ai.pos.z); lvl = Math.max(lvl, 0.35 + 0.65 * Math.max(0, 1 - d / CHASE.see)); }
+    else if (c.mode === 'search') lvl = Math.max(lvl, 0.15);
+  }
+  chaseLevel += (lvl - chaseLevel) * Math.min(1, dt * (lvl > chaseLevel ? 6 : 1.2));
+  if (chaseLevel < 0.03 && lvl === 0) chaseLevel = 0;
+  sound.setChase?.(chaseLevel);
+  const chased = lvl >= 0.35;
+  if (roar) { sound.growl(); pulseBoth(1, 400); if (!chaseWas) hud.announce(['RUN!', "It's seen you"], 1.6, '#ff2020'); }
+  if (role === 'survivor') loco.cfg.moveBoost = chased ? CHASE.adrenaline : 1;
+  if (chased) { chaseBeat -= dt; if (chaseBeat <= 0) { pulseBoth(0.25 + 0.5 * chaseLevel, 60); chaseBeat = 0.75 - 0.35 * chaseLevel; } }
+  if (chaseWas && !chased && lvl > 0) hud.announce(['YOU LOST IT', 'Keep moving. It\'s searching'], 2, '#ffb040');
+  chaseWas = chased;
+}
+
 function aiTarget(m, headWorld, dt) {
   // IT SEES YOU: it goes where it last saw you move, then wanders until you move again.
   if (seesRound()) {
@@ -2641,7 +2720,8 @@ function aiTarget(m, headWorld, dt) {
     if (!m.wanderTo || m.wanderT < 0 || Math.hypot(m.ai.pos.x - m.wanderTo.x, m.ai.pos.z - m.wanderTo.z) < 1) { m.wanderTo = randomSpawn(); m.wanderT = 7; }
     return m.wanderTo;
   }
-  if (!hideMode || disguise < 0 || mySpeed > STILL_SPEED) { m.wanderTo = null; return headWorld; }
+  if (!hideMode) return chaseTarget(m, headWorld, dt);
+  if (disguise < 0 || mySpeed > STILL_SPEED) { m.wanderTo = null; return headWorld; }
   m.wanderT = (m.wanderT || 0) - dt;
   if (!m.wanderTo || m.wanderT < 0 || Math.hypot(m.ai.pos.x - m.wanderTo.x, m.ai.pos.z - m.wanderTo.z) < 1) {
     const ps = decoys?.props;
@@ -3853,12 +3933,13 @@ function frame(time) {
     }
     const loose = live && releaseIn <= 0;
     updateBlackout(t, live);
+    updateChase(dt, headWorld, loose);
     if (live && !infection) updatePunch(dt, headWorld);
 
     // AI monsters chase you; touching them (body or hands) kills you.
     for (const m of monsters) {
       if (m.stun > 0) { m.stun -= dt; m.ai.moving = 0; }   // punched (build 104)
-      else if (loose) m.ai.update(dt, aiTarget(m, headWorld, dt), round.monsterSpeed);
+      else if (loose) { m.spdMul = 1; const tg = aiTarget(m, headWorld, dt); m.ai.update(dt, tg, round.monsterSpeed * m.spdMul); }
       else m.ai.moving = 0;
       m.model.update(dt, m.ai.pos, m.ai.heading, m.ai.moving);
       if (m.ko > 0) m.ko = Math.max(0, m.ko - dt);
