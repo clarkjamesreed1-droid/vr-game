@@ -70,9 +70,11 @@ export function playplaceLayout() {
 }
 
 import { withAtriumWing } from './atrium.js';
+import { openUp } from './openup.js';
 import { addCreative } from './creative.js';
 // Build 131: an atrium wing (a huge sunken room) built onto one outside wall, see atrium.js.
-export default addCreative(withAtriumWing({
+// Build 133: opened up like the Backrooms (wider doorways, rails), see openup.js.
+export default addCreative(withAtriumWing(openUp({
   name: 'The Playplace',
   style: 'playplace',
   origin: { x: -1200, z: 1200 },   // built away from everything else
@@ -85,4 +87,4 @@ export default addCreative(withAtriumWing({
   flicker: { every: [2.5, 6], len: [0.2, 0.9], dip: 0.35, fogFar: 16 },
   noBlackout: true,
   floors: playplaceLayout(),
-}), { windows: 0, outer: 12, sky: 0, lounges: 2, arcades: 4, pillars: 0, plants: 3, low: 0 });   // build 101: an arcade corner, parents' sofas, windows out at the town
+}, {})), { windows: 0, outer: 12, sky: 0, lounges: 2, arcades: 4, pillars: 0, plants: 3, low: 0 });   // build 101: an arcade corner, parents' sofas, windows out at the town

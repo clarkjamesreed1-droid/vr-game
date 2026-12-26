@@ -176,7 +176,7 @@ export function sunkenAtrium(rows, { x0, y0, x1, y1 }) {
   const set = (l, x, y, c) => { L[l][y][x] = c; };
   const mx = Math.floor((x0 + x1) / 2), my = Math.floor((y0 + y1) / 2);
   // Build 130: ONE huge room, three floors tall. No half-floors: just a narrow walkway round
-  // the top (where you come in from the maze), four giant pillars, and one long ramp down
+  // the top (where you come in from the maze), and one long ramp down
   // the right-hand wall with a small landing halfway.
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const wall = x === x0 || x === x1 || y === y0 || y === y1;
@@ -185,7 +185,7 @@ export function sunkenAtrium(rows, { x0, y0, x1, y1 }) {
     set(1, x, y, wall ? '#' : '~');                 // open air
     set(2, x, y, wall ? '#' : ledge ? '.' : '~');   // the walkway round the top (maze level)
   }
-  for (const [px, py] of [[x0 + 4, y0 + 4], [x1 - 4, y0 + 4], [x0 + 4, y1 - 4], [x1 - 4, y1 - 4]]) for (let l = 0; l < 3; l++) set(l, px, py, '#');
+  // (build 133: no pillars: one clear, open room)
   // The ramp (def.rampStairs), down the right wall from the top walkway: top half, landing, bottom half.
   const rx = x1 - 1, land = Math.floor((y0 + y1) / 2) + 1;
   for (let y = y0 + 2; y < land; y++) { set(1, rx, y, '^'); set(2, rx, y, '~'); set(0, rx, y, 'Q'); }
@@ -291,7 +291,7 @@ export function withSunkenAtrium(def) {
 // Build 131: an ATRIUM WING for any map. A huge sunken room is built onto one outside wall
 // of the map (not the gate's), joined to it by doorways: a walkway round the top at floor
 // level, a pit one or two floors deep (one if the map's floors are already tall), giant
-// pillars, a long ramp down the far wall, and things to find at the bottom. Floors above
+// a long ramp down the far wall, and things to find at the bottom (no pillars since build 133). Floors above
 // the main one (if any) stay open over it, so the room goes right up to the roof.
 // The map's own cells keep their place in the world: def.pad says where they are in the
 // bigger grid (map.js and the AI use it, and the map's decorations only see that part).
@@ -337,8 +337,8 @@ export function withAtriumWing(def, opts = {}) {
       put(l, c, r, l === 0 ? '.' : l < B ? '~' : l === B ? (ring ? '.' : '~') : '~');
     }
   }
-  const pillars = Di >= 8 && Lw >= 8 ? [[3, 3], [Di - 2, 3], [3, Lw - 2], [Di - 2, Lw - 2]] : [];
-  for (const [c, r] of pillars) for (let l = 0; l < nl; l++) put(l, c, r, '#');
+  // (build 133: no pillars: one clear, open room)
+
   // The ramp down the far wall (column Di), going down as r grows: canonical '^' (up = -r).
   const rc = Di;
   if (B === 2) {
@@ -382,7 +382,9 @@ export function withAtriumWing(def, opts = {}) {
     if (r - last >= 3 && doors < 3 && out[B][y][x] === '#' && walkIn(out[B][iy][ix]) && out[B][wy][wx] === '.') { out[B][y][x] = '.'; last = r; doors++; }
   }
   if (!doors) return def;
-  const res = { ...def, base: B, rampStairs: true, pad: { x0: cx0, y0: cy0, w0: w, h0: h }, wing: { side, depth: B, cells: [toG(1, 1), toG(Di, Lw)] } };
+  // Build 133: ramps down through the floor to rooms underneath, like the Backrooms.
+  const rampRooms = addRampRooms(out, B, opts.rampRooms ?? 3, (def.name || 'map') + ':ramps');
+  const res = { ...def, base: B, rampStairs: true, rampRooms, pad: { x0: cx0, y0: cy0, w0: w, h0: h }, wing: { side, depth: B, cells: [toG(1, 1), toG(Di, Lw)] } };
   delete res.layout;
   res.floors = out.map((G) => '\n' + G.map((r) => r.join('')).join('\n') + '\n');
   return res;

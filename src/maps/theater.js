@@ -41,9 +41,11 @@ export function theaterLayout() {
 }
 
 import { withAtriumWing } from './atrium.js';
+import { openUp } from './openup.js';
 import { addCreative } from './creative.js';
 // Build 131: an atrium wing (a huge sunken room) built onto one outside wall, see atrium.js.
-export default addCreative(withAtriumWing({
+// Build 133: opened up like the Backrooms (wider doorways, rails), see openup.js.
+export default addCreative(withAtriumWing(openUp({
   name: 'The Theater',
   style: 'theater',
   origin: { x: -1200, z: 1200 },   // built away from everything else
@@ -52,4 +54,4 @@ export default addCreative(withAtriumWing({
   ledgeHeight: 0.8,                // seat rows
   crateHeight: 1.0,                // the concession counter
   layout: theaterLayout(),
-}), { windows: 0, outer: 0, sky: 0, lounges: 2, arcades: 2, pillars: 0, plants: 2, low: 0 });
+}, {})), { windows: 0, outer: 0, sky: 0, lounges: 2, arcades: 2, pillars: 0, plants: 2, low: 0 });

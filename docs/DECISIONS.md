@@ -592,3 +592,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Ledges: one wall cell in four, at least 1.5 m up, every 2.4 m, 30 cm thick.
 - Under the top half of an atrium ramp and its landing, the pit floor cells are '#', so the ramp is solid to the ground and the AI walks round it.
 - 'Q' = solid ramp support (blocked for the AI): a full-height collider drawn with the ramp's material, instead of a wall with the wall texture.
+
+## Build 133
+- The atrium pillars are removed in both sunkenAtrium and withAtriumWing.
+- openUp(def, {passes, rails}) runs on the main floor before the wing or pit is added. It only ever turns '#' into '.' or '=', so it can't cut anything off. It never touches the outer wall, cells within 2 of a gate, or cells next to stairs or holes on any floor.
+- withAtriumWing and withRingPit call addRampRooms (3 asked for in wings, 2 in the Circus); a slot is kept only if a flood fill shows nothing is cut off.
+- Gadget vents: corner cells first, then wall-side cells; the minimum walking distance between the two ends falls back from 12 to 9 to 7 cells.

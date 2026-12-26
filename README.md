@@ -450,3 +450,9 @@ The AI monster walks round all of them, nothing ever cuts a room off, and collis
 - **Atrium ledges: fewer and bigger.** About one wall cell in four gets a wide, thick ledge (nearly a cell wide, about a metre deep) on two sturdy brackets, spaced about 2.4 m apart up the wall. They're platforms to stand on, not little shelves.
 - The top half of each atrium's ramp (and its landing) no longer floats: it's solid all the way down to the floor.
 - The solid part under the ramp is the ramp's own colour, so it looks like one piece.
+
+### Build 133 - No atrium pillars, open maps
+- **The giant pillars in every atrium are gone**: each atrium is one clear, open room.
+- **The other maps are more like the Backrooms** (Workshop, Labyrinth, Circus, Playplace, Theater). A new opener (src/maps/openup.js) widens every doorway in a thin wall and turns the middle of long thin walls into half-height walls with a rail, so you can see across rooms. The Labyrinth and Workshop are opened more gently so the Labyrinth still feels like a maze. The Playplace was already open.
+- **Ramps down to rooms under the floor** on those maps too (1 to 3 each), with a railing round the opening.
+- Shortcut vents (chimneys, ducts and so on) can now pair up a little closer together on the smaller, more open maps.

@@ -50,10 +50,13 @@ export function circusLayout() {
   return g.map((r) => r.join('')).join('\n');
 }
 
+import { openUp } from './openup.js';
+import { addRampRooms } from './atrium.js';
 import { addCreative } from './creative.js';
 // Build 131: the Circus's atrium is THE PIT: a huge round hole in the middle of the ring, one
 // floor deep, where wild animals fight each other (and pay no attention to you). See withRingPit.
-export default addCreative(withRingPit({
+// Build 133: opened up like the Backrooms (wider doorways, rails), see openup.js.
+export default addCreative(withRingPit(openUp({
   name: 'The Circus',
   style: 'circus',
   origin: { x: 1200, z: -1200 },   // built away from everything else
@@ -63,7 +66,7 @@ export default addCreative(withRingPit({
   crateHeight: 0.9,               // pedestals and prop crates
   knife: true,                    // monsters hold a knife (main.js)
   layout: circusLayout(),
-}), { windows: 6, outer: 10, sky: 3, lounges: 1, arcades: 1, pillars: 0, plants: 0, low: 0 });   // build 129: less clutter   // build 101: windows, dressing-room sofas, carnival arcade games, skylights
+}, {})), { windows: 6, outer: 10, sky: 3, lounges: 1, arcades: 1, pillars: 0, plants: 0, low: 0 });   // build 129: less clutter   // build 101: windows, dressing-room sofas, carnival arcade games, skylights
 
 // Build 131: THE PIT. The middle of the ring becomes a round hole one floor deep (cells within
 // PIT_R of the centre), walled all round down below, with a ramp along one side so anyone who
@@ -88,6 +91,8 @@ export function withRingPit(def) {
   edge.sort((a, b) => Math.atan2(a[1] - c, a[0] - c) - Math.atan2(b[1] - c, b[0] - c));
   for (let i = 0; i < 10; i++) { const [x, y] = edge[Math.floor(i * edge.length / 10)]; g[y][x] = 'P'; }
   for (const [x, y] of [[c - 2, c + 1], [c - 1, c - 2]]) if (low[y][x] === '.') low[y][x] = 's';
+  // Build 133: and ramps down through the floor to rooms underneath, like the Backrooms.
+  const rampRooms = addRampRooms([low, g], 1, 2, 'circus:ramps');
   const { layout, ...rest } = def;
-  return { ...rest, base: 1, rampStairs: true, pit: { x: c, y: c, r: PIT_R }, floors: [low, g].map((G) => '\n' + G.map((r) => r.join('')).join('\n') + '\n') };
+  return { ...rest, base: 1, rampStairs: true, rampRooms, pit: { x: c, y: c, r: PIT_R }, floors: [low, g].map((G) => '\n' + G.map((r) => r.join('')).join('\n') + '\n') };
 }

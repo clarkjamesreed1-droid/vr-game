@@ -129,9 +129,10 @@ export function planGadgets(def, levels, cfg = GADGETS[def.name]) {
   if (cfg.vents) {
     const corner = (x, y) => N4.filter(([dx, dy]) => wallish(at(x + dx, y + dy))).length >= 2;
     let c = cells((x, y) => ok(x, y) && corner(x, y));
-    if (c.length < cfg.vents * 2) c = c.concat(cells((x, y) => ok(x, y) && N4.some(([dx, dy]) => wallish(at(x + dx, y + dy)))));
+    c = c.concat(cells((x, y) => ok(x, y) && !corner(x, y) && N4.some(([dx, dy]) => wallish(at(x + dx, y + dy)))));
     const all = [];
-    for (const [x, y] of c) {
+    // (build 133: opened-up maps are shorter to walk across, so if no pair is far enough apart, accept closer ones)
+    for (const minD of [12, 9, 7]) for (const [x, y] of c) {
       if (out.vents.length >= cfg.vents) break;
       if (!free(x, y) || !spread(all, x, y, 4)) continue;
       const dist = pathDist(g, x, y);
@@ -139,7 +140,7 @@ export function planGadgets(def, levels, cfg = GADGETS[def.name]) {
       for (const [x2, y2] of c) {
         if (!free(x2, y2) || (x2 === x && y2 === y) || !spread(all, x2, y2, 4)) continue;
         const d = dist(x2, y2), straight = Math.abs(x2 - x) + Math.abs(y2 - y);
-        if (d < 12 || straight < 6) continue;
+        if (d < minD || straight < 6) continue;
         const score = d + R() * 6;
         if (score > bd) { bd = score; best = [x2, y2]; }
       }
