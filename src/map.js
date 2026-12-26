@@ -493,6 +493,7 @@ const STAIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 // can see (walls block it), falling off with distance. Then, per floor: a dark layer over the
 // floor and up the walls where little light reaches, a matching one on the ceiling, and a
 // warm glow pooled under the lamps. 3 draw calls a floor, nothing to work out while you play.
+const _lastFog = new THREE.Color(0x200404);
 export const BAKE = { R: 4, sigma: 1.9, reach: 7, dark: 0.68, ceilDark: 0.5, glow: 0.24 };
 export function bakeLight(levels, lamps, { ox, oz, cs, FH, w, h }) {
   const R = BAKE.R, W = w * R, H = h * R, out = [];
@@ -936,6 +937,7 @@ export function buildMap(scene, def, lighting) {
   const fogColor = new THREE.Color(style.fog);
   let mode = 'normal'; // normal | alarm | dark
   let blackout = false; // lights fully off (every minute or so)
+  let last = 0;           // build 139: LAST SURVIVOR, the lights fade to a slow-pulsing blood red (0..1)
   let dim = false;      // build 86 DARK theme: a lit style (the Playplace) goes dark too
   let bright = false;   // build 81 NORMAL LIGHTING: steady, brighter lights and a light haze instead of black
   const brightFog = new THREE.Color(style.light).multiplyScalar(0.32);
@@ -977,6 +979,13 @@ export function buildMap(scene, def, lighting) {
       hemi.intensity = 2.0 * k * dark * (lit ? 1.35 : 1) * lm; ambient.intensity = 0.45 * k * dark * (lit ? 2 : 1) * lm;
       panelMat.color.setHex(k * dark > 0.5 ? (style.noPanels && bright ? 0xfff0d0 : style.panel) : C.lightOff);
       if (lit && !style.darkFog) scene.fog.color.copy(brightFog).multiplyScalar(k * dark); else scene.fog.color.copy(fogColor);
+      if (last > 0) {   // build 139: blend towards a dim, slowly breathing red
+        const pulse = 0.8 + 0.2 * Math.sin(t * 1.6), a = last;
+        hemi.color.lerp(red, a); ambient.color.lerp(red, a * 0.9);
+        hemi.intensity *= 1 - a * (0.3 - 0.15 * pulse); ambient.intensity *= 1 - a * 0.35;
+        panelMat.color.lerp(red, a * 0.8).multiplyScalar(1 - a * 0.3 * (1 - pulse));
+        scene.fog.color.lerp(_lastFog, a * 0.8);
+      }
     }
     scene.background.copy(scene.fog.color);
     gate.tick(t, mode);
@@ -1019,6 +1028,7 @@ export function buildMap(scene, def, lighting) {
       if (m === 'normal') { gate.close(); blackout = false; }
     },
     setBlackout(on) { blackout = on; },
+    setLast(v) { last = Math.max(0, Math.min(1, v)); },
     setBright(on) { bright = !!on; },
     setDim(on) { dim = !!on; },
     get blackout() { return blackout; },

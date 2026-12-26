@@ -489,3 +489,7 @@ Getting caught is now a three-part scare instead of an instant lunge:
 2. **The lunge.** The monster explodes out of the dark, screaming, into your face, with the strobe and shaking claws (as before).
 3. **The bite.** A wet crunch and a hard buzz, **blood splatters across your eyes** and drips slowly down, then everything goes black while your **heartbeat slows... and stops** (a long flatline beep).
 It plays wherever the jump scare played before (Be The Monster and the other modes that use it), about 1.4 s longer than before.
+
+### Build 139 - Last survivor, death replay
+- **Last survivor:** in a round that started with 2 or more survivors, when only one is left alive the lights slowly fade to a **pulsing blood red** and a **lonely drone with a ticking clock** plays for everyone. The last survivor sees "YOU'RE THE LAST ONE LEFT", the monster sees "ONE LEFT · Finish it", and ghosts are told to help with flickers and BOOs.
+- **Death replay:** the game keeps recording the last 2.5 seconds of your round. When you're caught, after the scare a screen appears in front of you: **REPLAY: HOW IT GOT YOU**. It plays those seconds in slow motion **from the monster's eyes**: your own monkey running, and it closing in, ending on a red flash. The camera zooms like a lens, so you fill the shot even from far away.

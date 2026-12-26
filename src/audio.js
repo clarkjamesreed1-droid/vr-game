@@ -627,6 +627,42 @@ export class Sound {
 
   // CHASE MUSIC (build 134): a pounding heartbeat, a low pulsing drone and shrieking strings,
   // all synthesized. setChase(level 0..1) fades it in and out; at 0 for a while it stops.
+  // Build 139: LAST SURVIVOR music. A deep, uneasy drone with a slow ticking clock and a lone
+  // high note now and then. level 0..1 (fades in and out).
+  setLast(level) {
+    const ctx = this.ctx;
+    if (level > 0 && !this.last) {
+      const out = ctx.createGain(); out.gain.value = 0; out.connect(this.listener.getInput());
+      const L = { out, oscs: [], next: ctx.currentTime + 0.2, n: 0 };
+      for (const [f, type, v] of [[36.7, 'sawtooth', 0.12], [37.3, 'sawtooth', 0.1], [55, 'triangle', 0.08], [77.8, 'sine', 0.05]]) {   // D1 beating against itself + a sour tritone above
+        const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+        o.type = type; o.frequency.value = f; g.gain.value = v; lp.type = 'lowpass'; lp.frequency.value = 260;
+        o.connect(lp).connect(g).connect(out); o.start(); L.oscs.push(o);
+      }
+      L.timer = setInterval(() => {
+        while (L.next < ctx.currentTime + 0.3) {
+          const t = L.next, o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'square'; o.frequency.value = L.n % 2 ? 1800 : 1500;   // tick... tock
+          g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.03);
+          o.connect(g).connect(out); o.start(t); o.stop(t + 0.04);
+          if (L.n % 8 === 4) {   // a lone, cold high note
+            const b = ctx.createOscillator(), bg = ctx.createGain(); b.type = 'sine'; b.frequency.value = [622, 587, 659, 554][(L.n / 8 | 0) % 4];
+            bg.gain.setValueAtTime(0.0001, t); bg.gain.exponentialRampToValueAtTime(0.06, t + 0.05); bg.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+            b.connect(bg).connect(out); b.start(t); b.stop(t + 2.5);
+          }
+          L.n++; L.next += 0.9;
+        }
+      }, 100);
+      this.last = L;
+    }
+    const L = this.last;
+    if (!L || (level <= 0 && L.stopT)) return;   // (already fading out)
+    const t = ctx.currentTime;
+    L.out.gain.cancelScheduledValues(t); L.out.gain.setTargetAtTime(level * 0.9, t, 0.6);
+    clearTimeout(L.stopT); L.stopT = null;
+    if (level <= 0) L.stopT = setTimeout(() => { clearInterval(L.timer); for (const o of L.oscs) o.stop(); L.out.disconnect(); if (this.last === L) this.last = null; }, 3000);
+  }
+
   setChase(level) {
     if (level > 0 && !this.chase) {
       const ctx = this.ctx, out = ctx.createGain();

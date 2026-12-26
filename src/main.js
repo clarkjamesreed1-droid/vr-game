@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Scarier catch - build 138';
+export const BUILD = 'Last survivor, death replay - build 139';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1602,6 +1602,7 @@ const fistCurl = [0, 0];
 function clearAI() {
   chaseLevel = 0; chaseWas = false; sound.setChase?.(0);   // (build 134) stop the chase music
   if (rs.board) { rs.board.parent?.remove(rs.board); rs.board = null; }   // (build 137) results board
+  endReplay(); replay.buf = []; clearLastSurvivor();   // (build 139)
   chaseFx.visible = false;
   stunT = 0; screamCooldown = 0; shadowT = 0;
   clearWebs();
@@ -2452,6 +2453,7 @@ function killSurvivor(how = 'touch', victim = null) {
     beingHeldBy = null;
     killHow = how;
     leaveMyBody(how);
+    startReplayAfterScare();   // build 139
     if (how !== 'beaten') jumpScare();
     if (scare.t < 0) deathFade = 1; // (already scared when grabbed)
     loco.velocity.set(0, 0, 0);
@@ -2798,6 +2800,7 @@ function updateChase(dt, headWorld, loose) {
 // ---- Build 137: ROUND STATS and the RESULTS BOARD (Be The Monster) -------------------------
 const rs = { alive: 0, t0: 0, scrolls: 0, chases: 0, escaped: 0, closest: Infinity, chaseMin: Infinity, kills: 0, coins0: 0, board: null };
 function resetRoundStats() {
+  endReplay?.(); replay.buf = []; clearLastSurvivor();
   if (rs.board) { rs.board.parent?.remove(rs.board); rs.board = null; }
   Object.assign(rs, { alive: 0, t0: performance.now() / 1000, scrolls: 0, chases: 0, escaped: 0, closest: Infinity, chaseMin: Infinity, kills: 0, coins0: coins() });
 }
@@ -2811,7 +2814,7 @@ const chaseFx = (() => {
   return m;
 })();
 function showResults(headWorld) {
-  if (rs.board || !['won', 'lost'].includes(round.state) || hideMode) return;
+  if (rs.board || !['won', 'lost'].includes(round.state) || hideMode || replay.pending || replay.panel) return;
   const won = round.state === 'won', mon = role === 'monster';
   const title = mon ? (won ? 'THEY GOT AWAY' : 'YOU WIN!') : won ? (myOut ? 'YOU ESCAPED!' : myDead ? 'YOUR TEAM WON' : 'YOU SURVIVED!') : 'THE MONSTER WINS';
   const good = mon ? !won : won;
@@ -2843,6 +2846,118 @@ function showResults(headWorld) {
   if (good) sound.chime(); else sound.sting?.(true);
 }
 const MAP_NAME = () => (world?.def?.name || '').toUpperCase();
+
+// ---- Build 139: LAST SURVIVOR ---------------------------------------------------------------
+// With 2+ survivors at the start, when only one is left the lights fade to a slow-pulsing blood
+// red and the chase music gives way to a lonely drone with a ticking clock (for everyone).
+const lastS = { on: false, k: 0 };
+function updateLastSurvivor(dt, live) {
+  const on = live && !infection && !hideMode && round.survivors > 1 && round.alive === 1;
+  if (on && !lastS.on) {
+    const meLast = role === 'survivor' && !myDead && !myOut;
+    hud.announce(meLast ? ["YOU'RE THE LAST ONE LEFT", 'Everyone else is gone', 'It\'s just you and it now'] : role === 'monster' ? ['ONE LEFT', 'Finish it'] : ['ONE SURVIVOR LEFT', 'Help them: flicker the lights, BOO the monster'], 4, '#ff3030');
+    sound.gong?.(0.6); pulseBoth(0.5, 500);
+  }
+  lastS.on = on;
+  lastS.k += ((on ? 1 : 0) - lastS.k) * Math.min(1, dt * (on ? 0.7 : 2));
+  if (!on && lastS.k < 0.01) lastS.k = 0;
+  world?.setLast?.(lastS.k);
+  sound.setLast?.(on ? 1 : 0);
+}
+function clearLastSurvivor() { lastS.on = false; lastS.k = 0; world?.setLast?.(0); sound.setLast?.(0); }
+
+// ---- Build 139: DEATH REPLAY -----------------------------------------------------------------
+// The last 2.5 s before you're caught are recorded (your head, hands and where the monster's
+// eyes were). After the catch scare, a screen appears in front of you and plays it back in slow
+// motion from the monster's eyes: your own monkey running, and it closing in.
+const REPLAY_LEN = 2.5, REPLAY_SPEED = 0.65, _rpDir = new THREE.Vector3();
+const replay = { buf: [], acc: 0, pending: null, panel: null, t: 0, cam: null, rt: null, body: null };
+function killerEyes(head) {   // the nearest monster's eyes, AI or player
+  let best = null, bd = 18;
+  for (const m of monsters) {
+    const d = Math.hypot(m.ai.pos.x - head.x, m.ai.pos.z - head.z);
+    if (d < bd) { bd = d; best = _V(m.ai.pos.x, m.ai.pos.y + 1.05 * (m.model.size || SIZE.monster), m.ai.pos.z); }
+  }
+  for (const r of remotes.values()) if (r.look === 'monster' && r.model && !r.dead) {
+    const d = Math.hypot(r.shownHead.x - head.x, r.shownHead.z - head.z);
+    if (d < bd) { bd = d; best = r.shownHead.clone(); }
+  }
+  return best;
+}
+function recordReplay(dt, head) {
+  if (role !== 'survivor' || myDead || myOut || !['survive', 'collect', 'escape'].includes(round.state)) return;
+  replay.acc += dt;
+  if (replay.acc < 0.05) return;
+  replay.acc = 0;
+  const eye = killerEyes(head);
+  const dir = camera.getWorldDirection(_rpDir);
+  replay.buf.push({ head: head.clone(), yaw: Math.atan2(-dir.x, -dir.z), hands: [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual.clone() : null)), eye, speed: mySpeed || 0 });
+  if (replay.buf.length > REPLAY_LEN / 0.05) replay.buf.shift();
+}
+function startReplayAfterScare() {   // called when you die
+  const frames = replay.buf.filter((f) => f.eye);
+  replay.buf = [];
+  if (frames.length < 10 || hideMode) return;
+  replay.pending = frames;
+  round.endTimer = Math.max(round.endTimer, 9);   // (keeps the round open long enough to watch it)
+}
+function updateReplay(dt, head) {
+  if (replay.pending && scare.t < 0) {
+    const frames = replay.pending; replay.pending = null;
+    if (!replay.rt) {
+      replay.rt = new THREE.WebGLRenderTarget(640, 400);
+      replay.cam = new THREE.PerspectiveCamera(70, 1.6, 0.05, 60);
+    }
+    const c = document.createElement('canvas'); c.width = 640; c.height = 96;
+    const g = c.getContext('2d'); g.fillStyle = '#120608'; g.fillRect(0, 0, 640, 96);
+    g.fillStyle = '#ff4040'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('\u25CF REPLAY: HOW IT GOT YOU', 320, 50);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.18), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, fog: false }));
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75), new THREE.MeshBasicMaterial({ map: replay.rt.texture, transparent: true, depthTest: false, fog: false, toneMapped: false }));
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 1.03), new THREE.MeshBasicMaterial({ color: 0x2a0808, transparent: true, depthTest: false, fog: false }));
+    label.position.y = 0.46; frame.position.set(0, 0.05, -0.002);
+    for (const [o, ro] of [[frame, 22], [screen, 23], [label, 23]]) o.renderOrder = ro;   // above the death fade and blood
+    const panel = new THREE.Group(); panel.add(frame, screen, label);
+    const fwd = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    panel.position.copy(head).addScaledVector(fwd, 1.6); panel.lookAt(head.x, panel.position.y, head.z);
+    scene.add(panel);
+    replay.body = makeSurvivor(myCode(), SIZE.survivor); replay.body.addTo(scene); replay.body.root.visible = false;   // only drawn into the replay
+    replay.frames = frames; replay.panel = panel; replay.t = 0;
+  }
+  if (!replay.panel) return;
+  replay.t += dt * REPLAY_SPEED;
+  const F = replay.frames, total = (F.length - 1) * 0.05;
+  const u = Math.min(replay.t, total) / 0.05, i = Math.min(F.length - 2, Math.floor(u)), f = u - i, A = F[i], B = F[i + 1];
+  const hd = A.head.clone().lerp(B.head, f), eye = A.eye.clone().lerp(B.eye, f), yaw = A.yaw + (B.yaw - A.yaw) * f;
+  _fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const root = hd.clone().addScaledVector(_fwd, -MONKEY_HEAD.z); root.y -= MONKEY_HEAD.y;
+  replay.body.update(dt * REPLAY_SPEED, root, _fwd.clone(), A.speed, 'walk');
+  replay.body.reach?.(A.hands.map((h, k) => (h && B.hands[k] ? h.clone().lerp(B.hands[k], f) : null)));
+  // the monster's eyes, with a slight hungry sway, staring at you; a red flash at the end
+  replay.cam.position.copy(eye).add(_V(Math.sin(replay.t * 9) * 0.03, Math.sin(replay.t * 13) * 0.02, 0));
+  replay.cam.lookAt(hd.x, hd.y - 0.1, hd.z);
+  const dist = eye.distanceTo(hd);   // zoom like a lens so you always fill the shot
+  replay.cam.fov = Math.max(22, Math.min(70, 2 * Math.atan(1.0 / Math.max(0.3, dist)) * 180 / Math.PI)); replay.cam.updateProjectionMatrix();
+  replay.panel.children[1].material.color.setRGB(1, replay.t > total - 0.15 ? 0.3 : 1, replay.t > total - 0.15 ? 0.3 : 1);
+  if (replay.t > total + 1.2) endReplay();
+}
+function renderReplay() {
+  if (!replay.panel) return;
+  const hidden = [];
+  for (const m of monsters) if (m.model.root.visible) { m.model.root.visible = false; hidden.push(m.model.root); }   // (it's right where the camera is)
+  for (const r of remotes.values()) if (r.look === 'monster' && r.model?.root.visible) { r.model.root.visible = false; hidden.push(r.model.root); }
+  replay.panel.visible = false; replay.body.root.visible = true;
+  const bloodWas = scareBlood.visible; scareBlood.visible = false;
+  const xr = renderer.xr.enabled, rt0 = renderer.getRenderTarget();
+  renderer.xr.enabled = false; renderer.setRenderTarget(replay.rt); renderer.render(scene, replay.cam);
+  renderer.xr.enabled = xr; renderer.setRenderTarget(rt0);
+  replay.panel.visible = true; replay.body.root.visible = false; scareBlood.visible = bloodWas;
+  for (const o of hidden) o.visible = true;
+}
+function endReplay() {
+  replay.pending = null;
+  if (replay.panel) { scene.remove(replay.panel); replay.panel = null; }
+  if (replay.body) { replay.body.root.parent?.remove(replay.body.root); replay.body = null; }
+}
 
 function aiTarget(m, headWorld, dt) {
   // IT SEES YOU: it goes where it last saw you move, then wanders until you move again.
@@ -4068,6 +4183,9 @@ function frame(time) {
     const loose = live && releaseIn <= 0;
     updateBlackout(t, live);
     updateChase(dt, headWorld, loose);
+    updateLastSurvivor(dt, live);   // build 139
+    recordReplay(dt, headWorld);    // build 139
+    updateReplay(dt, headWorld);
     showResults(headWorld);
     if (live && !infection) updatePunch(dt, headWorld);
 
@@ -4224,6 +4342,7 @@ function frame(time) {
   if (gameState === 'evote') { scene.fog.color.setHex(0x0a0404); setFog(9, 30); scene.background.copy(scene.fog.color); }   // a purple foggy night
   hub?.tick(t);
   mirrors.render(renderer, scene, camera);
+  renderReplay();   // build 139
   renderer.render(scene, camera);
 }
 
@@ -4266,4 +4385,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { replay, lastS, nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

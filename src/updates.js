@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [139, 'Last survivor + death replay', 'One left: the lights go blood red and a lonely ticking drone plays. Caught? Watch a slow-mo replay from its eyes.'],
   [138, 'A scarier catch', 'Caught: silence and breathing in your ear, then it lunges and bites, blood hits your eyes and your heart stops.'],
   [137, 'Lobby looks + round results', 'Free glow colour and fur pattern at the lobby computer. Red pulse in chases, close-call coins, and a results board.'],
   [136, 'Real lighting, bloody monsters', 'Lamps cast pools of light with dark gaps and shadows behind walls. Monsters are bigger, blood-splattered and furry.'],
