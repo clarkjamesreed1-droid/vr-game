@@ -131,6 +131,20 @@ export const MONKEY_COLORS = [
   { name: 'EMBER', fur: '#2a1a12', crack: '#ff9a20' },
 ];
 export const colorIndex = (i) => ((Number(i) % MONKEY_COLORS.length) + MONKEY_COLORS.length) % MONKEY_COLORS.length || 0;
+// Build 137: LOBBY LOOKS. A glow colour (0 = your colour's own) and a fur pattern, picked for
+// free at the lobby computer. A "look code" packs them with the colour:
+//   code = colour + 8 * (glow + 9 * pattern)
+// so anything that only needs the colour (colorIndex) still works on a look code.
+export const GLOWS = [
+  { name: 'MATCHING', hex: null }, { name: 'RED', hex: '#ff3030' }, { name: 'ORANGE', hex: '#ff9a20' }, { name: 'YELLOW', hex: '#fff07a' },
+  { name: 'LIME', hex: '#b6ff3a' }, { name: 'CYAN', hex: '#4ae0ff' }, { name: 'BLUE', hex: '#4a6aff' }, { name: 'PURPLE', hex: '#b45cff' }, { name: 'WHITE', hex: '#ffffff' },
+];
+export const PATTERNS = ['CRACKS', 'STRIPES', 'SPOTS', 'PATCHES'];
+export const lookCode = (color, glow = 0, pattern = 0) => colorIndex(color) + 8 * ((glow % GLOWS.length) + GLOWS.length * (pattern % PATTERNS.length));
+export function lookParts(code) {
+  const c = Math.max(0, Math.floor(Number(code) || 0)), f = Math.floor(c / 8);
+  return { color: colorIndex(c), glow: f % GLOWS.length, pattern: Math.floor(f / GLOWS.length) % PATTERNS.length };
+}
 
 const _monkeyMats = new Map();
 // Pale face skin: soft blotchy tone, tiny pores and fine wrinkles (colour +
@@ -187,10 +201,10 @@ function irisMaterial(hex) {
   return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.1, fog: false });
 }
 
-export function monkeyMaterials(ci = 0) {
-  ci = colorIndex(ci);
-  if (_monkeyMats.has(ci)) return _monkeyMats.get(ci);
-  const col = MONKEY_COLORS[ci];
+export function monkeyMaterials(code = 0) {
+  const L = lookParts(code), key = lookCode(L.color, L.glow, L.pattern), ci = L.color;
+  if (_monkeyMats.has(key)) return _monkeyMats.get(key);
+  const base = MONKEY_COLORS[ci], col = { ...base, crack: GLOWS[L.glow].hex || base.crack };
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
@@ -219,28 +233,53 @@ export function monkeyMaterials(ci = 0) {
   ec.width = ec.height = 256;
   const eg = ec.getContext('2d');
   eg.fillStyle = '#000'; eg.fillRect(0, 0, 256, 256);
-  const paths = [];
-  for (let i = 0; i < 7; i++) {
-    let x = Math.random() * 256, y = Math.random() * 256;
-    const pts = [[x, y, false]];
-    for (let k = 0; k < 7; k++) {
-      x += (Math.random() - 0.5) * 50; y += 12 + Math.random() * 25;
-      pts.push([x, y, false]);
-      if (Math.random() < 0.3) pts.push([x + (Math.random() - 0.5) * 40, y + Math.random() * 20, true]);
-    }
-    paths.push({ pts, w: 2 + Math.random() * 2.5 });
-  }
-  for (const ctx of [g, eg]) {
-    ctx.strokeStyle = col.crack; ctx.lineCap = 'round'; ctx.shadowColor = col.crack; ctx.shadowBlur = 6;
-    for (const { pts, w } of paths) {
-      ctx.lineWidth = w;
-      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-      let last = pts[0];
-      for (const p of pts.slice(1)) {
-        if (p[2]) { ctx.lineTo(p[0], p[1]); ctx.moveTo(last[0], last[1]); } // branch, then back
-        else { ctx.lineTo(p[0], p[1]); last = p; }
+  if (L.pattern === 0) {
+    const paths = [];
+    for (let i = 0; i < 7; i++) {
+      let x = Math.random() * 256, y = Math.random() * 256;
+      const pts = [[x, y, false]];
+      for (let k = 0; k < 7; k++) {
+        x += (Math.random() - 0.5) * 50; y += 12 + Math.random() * 25;
+        pts.push([x, y, false]);
+        if (Math.random() < 0.3) pts.push([x + (Math.random() - 0.5) * 40, y + Math.random() * 20, true]);
       }
-      ctx.stroke();
+      paths.push({ pts, w: 2 + Math.random() * 2.5 });
+    }
+    for (const ctx of [g, eg]) {
+      ctx.strokeStyle = col.crack; ctx.lineCap = 'round'; ctx.shadowColor = col.crack; ctx.shadowBlur = 6;
+      for (const { pts, w } of paths) {
+        ctx.lineWidth = w;
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        let last = pts[0];
+        for (const p of pts.slice(1)) {
+          if (p[2]) { ctx.lineTo(p[0], p[1]); ctx.moveTo(last[0], last[1]); } // branch, then back
+          else { ctx.lineTo(p[0], p[1]); last = p; }
+        }
+        ctx.stroke();
+      }
+    }
+  } else {
+    // Build 137 patterns, glowing like the cracks (drawn on the colour and the glow map).
+    for (const ctx of [g, eg]) { ctx.strokeStyle = ctx.fillStyle = col.crack; ctx.shadowColor = col.crack; ctx.shadowBlur = 6; ctx.lineCap = 'round'; }
+    if (L.pattern === 1) {   // STRIPES: jagged tiger stripes running round the body
+      for (let i = 0; i < 9; i++) {
+        const y0 = (i + Math.random() * 0.4) * 28, w = 3 + Math.random() * 4, pts = [];
+        for (let x = -10; x <= 266; x += 16) pts.push([x, y0 + (Math.random() - 0.5) * 14]);
+        for (const ctx of [g, eg]) { ctx.lineWidth = w; ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+      }
+    } else if (L.pattern === 2) {   // SPOTS: glowing rings and dots
+      for (let i = 0; i < 26; i++) {
+        const x = Math.random() * 256, y = Math.random() * 256, r = 4 + Math.random() * 11, ring = Math.random() < 0.6;
+        for (const ctx of [g, eg]) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); if (ring) { ctx.lineWidth = 2 + Math.random() * 2; ctx.stroke(); } else ctx.fill(); }
+      }
+    } else {   // PATCHES: big lighter patches of fur with thin glowing edges
+      for (let i = 0; i < 9; i++) {
+        const x = Math.random() * 256, y = Math.random() * 256, r = 18 + Math.random() * 30, pts = [];
+        for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, rr = r * (0.7 + Math.random() * 0.5); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+        const path = (ctx) => { ctx.beginPath(); pts.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); };
+        g.save(); g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.16)'; path(g); g.fill(); g.restore();
+        for (const ctx of [g, eg]) { ctx.lineWidth = 2; path(ctx); ctx.stroke(); }
+      }
     }
   }
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
@@ -256,7 +295,7 @@ export function monkeyMaterials(ci = 0) {
     shine: new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
     crack: new THREE.Color(col.crack),
   };
-  _monkeyMats.set(ci, mats);
+  _monkeyMats.set(key, mats);
   return mats;
 }
 

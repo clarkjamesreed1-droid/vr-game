@@ -81,7 +81,7 @@ import { GHOST, ghostFly, ghostify, ghostShimmer, makeGhostPowers, flickerDark }
 import { buildVents, VENT_COINS, ORBS_NEEDED, fmt as ventTime } from './vents.js';
 import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned, priceOf } from './accessories.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
-import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
+import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex, GLOWS, PATTERNS, lookCode } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
@@ -98,6 +98,12 @@ const SIZE = { survivor: 0.95, monster: 1.5 };   // build 136: monsters bigger (
 // Your profile (set at the computers): name tag + monkey colour.
 let myName = (localStorage.getItem('hush.name') || '').slice(0, 10);
 let myColor = colorIndex(localStorage.getItem('hush.color') || 0);
+// Build 137: lobby looks (free): glow colour and fur pattern. myFeat = glow + 9 * pattern (sent as 'lk').
+let myGlow = (parseInt(localStorage.getItem('hush.glow') || '0', 10) || 0) % GLOWS.length;
+let myPattern = (parseInt(localStorage.getItem('hush.pattern') || '0', 10) || 0) % PATTERNS.length;
+const myFeat = () => myGlow + GLOWS.length * myPattern;
+const myCode = () => lookCode(myColor, myGlow, myPattern);
+const codeOf = (who) => (who.color | 0) + 8 * (who.feat | 0);   // a player's full look code
 // Developer name tag: only for the game's maker (see dev.js).
 let isDev = false;
 checkDev(params).then((v) => {
@@ -482,7 +488,7 @@ const voice = new Voice({ net, mic, listener: sound.listener, scene });
 const radio = new Radio({ scene, sound, store: { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) } });
 let sanity = 100, sanityKey = '', radioNoiseList = [], mirrorsFor = null;
 const hallu = new Hallucinations({ scene, camera, sound, pulse: (s, ms) => pulseBoth(s, ms), radioFake: () => radioFakeCall() });
-const mirrors = new Mirrors({ scene, makeSelf: () => makeSurvivor(myColor, SIZE.survivor), dressSelf: (m) => { try { dressModel(m, wearing()); } catch { /* not dressed */ } } });
+const mirrors = new Mirrors({ scene, makeSelf: () => makeSurvivor(myCode(), SIZE.survivor), dressSelf: (m) => { try { dressModel(m, wearing()); } catch { /* not dressed */ } } });
 // The other players, as we last heard from them (id -> remote). Each is shaped
 // like the AI survivor (model / held / stun / ai.pos) so the monster can grab
 // them the same way.
@@ -582,7 +588,7 @@ net.on('pose', (m) => {
   const r = getRemote(m.f);
   const prev = r.head.clone();
   r.ko = !!m.ko; r.hb = Number.isFinite(m.hb) ? m.hb : 100;
-  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1)); r.hl = !!m.hl;
+  r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.feat = Math.max(0, Math.min(35, m.lk | 0)); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1)); r.hl = !!m.hl;
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
   r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
   r.hprop = m.s === 'hotel' && Number.isInteger(m.hz) ? m.hz : -1;
@@ -996,7 +1002,11 @@ function terminalKey(k) {
     localStorage.setItem('hush.name', myName);
     return;
   }
-  if (termPage === 'color') { note('Press COLOR for the next colour, CODE or NAME to switch'); return; }
+  if (termPage === 'color') {   // build 137: G = next glow colour, P = next fur pattern
+    if (k === 'G') { myGlow = (myGlow + 1) % GLOWS.length; localStorage.setItem('hush.glow', String(myGlow)); setPlayerLook(playerLook); return; }
+    if (k === 'P') { myPattern = (myPattern + 1) % PATTERNS.length; localStorage.setItem('hush.pattern', String(myPattern)); setPlayerLook(playerLook); return; }
+    note('COLOR: next colour  ·  G: glow  ·  P: pattern'); return;
+  }
   if (k === 'DEL') typedCode = typedCode.slice(0, -1);
   else if (k === 'I' || k === 'O') note('Room codes never use I or O');
   else if (typedCode.length < 4) typedCode += k;
@@ -1012,8 +1022,8 @@ function drawTerminal(T, dt) {
   if (termNoteTime > 0) T.show(termPage === 'code' ? 'CALL A FRIEND' : 'HUSH COMPUTER', termPage === 'name' ? (myName || '_') : typed, termNote, '#ffd060');
   else if (termPage === 'name') T.show(isDev ? 'YOUR NAME TAG \u2605 DEVELOPER' : 'YOUR NAME TAG', myName || '_', isDev ? 'Type your name (DEL erases). Others see it with a gold DEVELOPER label.' : 'Type your name (DEL erases). Other players see it above your head.');
   else if (termPage === 'color') {
-    const c = MONKEY_COLORS[myColor];
-    T.show(`YOUR COLOR ${myColor + 1}/${MONKEY_COLORS.length}`, c.name, 'Press COLOR again for the next one', '#60ff80', c.crack);
+    const c = MONKEY_COLORS[myColor], gl = GLOWS[myGlow];
+    T.show(`YOUR LOOK  ·  ${PATTERNS[myPattern]}  ·  ${gl.name} GLOW`, c.name, 'COLOR: next colour  ·  G: glow colour  ·  P: fur pattern', '#60ff80', gl.hex || c.crack);
   }
   else if (typedCode) T.show('JOIN A FRIEND', typed, 'Type their 4 letters, then press JOIN.', '#60ff80');
   else if (st === 'waiting') T.show('YOUR PRIVATE ROOM', net.code, `Friends join with this code (up to ${MAX_PLAYERS}). Or type a friend's code + JOIN.`);
@@ -1104,20 +1114,20 @@ function updateRemote(remote, dt) {
   const show = mpOn() && remote.seen && remote.state === gameState && sameSurvival && sameForest && sameHotel && sameInn && gameState !== 'idle' && (!remote.dead || remote.ghost) && !(gameState === 'carn' && carn?.isClown(remote.id)) && !(gameState === 'granny' && granny?.isClown(remote.id));
   updateRemoteGun(remote, show && remote.gun);
   // MIMIC: a monster copying a player looks exactly like them (colour, name, level, arms, hats).
-  const copy = remote.mimicOf && !(remote.disguise >= 0) ? (remote.mimicOf === net.id ? { color: myColor, name: myName, dev: isDev, lvl: progress.level, arms: arms.mine, ac: wearFromList(wearList()) } : remotes.get(remote.mimicOf)) : null;
+  const copy = remote.mimicOf && !(remote.disguise >= 0) ? (remote.mimicOf === net.id ? { color: myColor, feat: myFeat(), name: myName, dev: isDev, lvl: progress.level, arms: arms.mine, ac: wearFromList(wearList()) } : remotes.get(remote.mimicOf)) : null;
   const asMonster = remote.look === 'monster' && !copy;
   updateRemoteKnife(remote, show && knifeMap() && asMonster && !remote.dead);
   updateRemoteSaw(remote, show && sawRound() && asMonster && !remote.dead && remote.state === 'round' && !remote.model?.trident, dt);
   remote.hear = show;   // voice chat: only players you can see (same place)
   if (remote.held) { if (remote.tag) remote.tag.visible = false; remote.model?.update(dt, remote.ai.pos, _fwd, 0, 'held'); return; }
-  const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : copy ? `survivor:${copy.color}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${remote.color}`) + (remote.tiny ? ':tiny' : '');
+  const lookKey = (remote.ghost ? `ghost:${remote.color}` : remote.hprop >= 0 ? `hprop:${remote.hprop}` : remote.disguise >= 0 ? `prop:${remote.disguise}` : copy ? `survivor:${codeOf(copy)}` : remote.look === 'monster' ? `monster:${monsterLookFor(remote.skin)}:${monsterSize()}` : `survivor:${codeOf(remote)}`) + (remote.tiny ? ':tiny' : '');
   if (remote.model && (!show || remote.modelLook !== lookKey)) dropRemoteModel(remote);
   if (!remote.tag) remote.tag = makeNameTag();
   remote.tag.visible = show && !remote.iv && !(remote.disguise >= 0) && !(remote.hprop >= 0);
   if (remote.lamp && !show) remote.lamp.visible = false;
   if (!show) return;
   if (!remote.model) {
-    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(remote.color, SIZE.survivor)) : copy ? makeSurvivor(copy.color, SIZE.survivor) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize() * (remote.tiny ? TINY : 1)) : makeSurvivor(remote.color, SIZE.survivor * (remote.tiny ? TINY : 1));
+    remote.model = remote.hprop >= 0 ? makeHotelProp(remote.hprop) : remote.disguise >= 0 ? makeProp(remote.disguise) : remote.ghost ? ghostify(makeSurvivor(codeOf(remote), SIZE.survivor)) : copy ? makeSurvivor(codeOf(copy), SIZE.survivor) : remote.look === 'monster' ? makeMonsterModel(monsterLookFor(remote.skin), monsterSize() * (remote.tiny ? TINY : 1)) : makeSurvivor(codeOf(remote), SIZE.survivor * (remote.tiny ? TINY : 1));
     remote.modelLook = lookKey;
     remote.model.addTo(scene);
   }
@@ -1151,7 +1161,7 @@ function updateRemote(remote, dt) {
   tilt(remote.model.root, remote.ko ? -1.35 : 0);   // knocked down (build 104)
   showDamage(remote, remote.model, gameState === 'round' && !remote.dead ? remote.hb ?? 100 : 100, _V(remote.shownHead.x, remote.shownHead.y + (asMonster ? 0.45 : 0.27), remote.shownHead.z));   // build 105
   if (remote.model.setArm && !remote.ghost) {
-    const ar = copy ? (copy.arms || [copy.color, copy.color]) : remote.state === 'round' && remote.arms ? remote.arms : [remote.color, remote.color];
+    const ar = copy ? (copy.arms || [codeOf(copy), codeOf(copy)]) : remote.state === 'round' && remote.arms ? remote.arms : [codeOf(remote), codeOf(remote)];
     for (const k of [0, 1]) if (remote.model.armColor(k) !== ar[k]) remote.model.setArm(k, ar[k]);
   }
   remote.model.reach(hands);
@@ -1191,7 +1201,7 @@ function sendPose(dt, headWorld, yaw) {
   const p = grab.prey;
   const held = p?.id && p.held && p.model && grab.hold >= 0;
   net.send({
-    t: 'pose', s: gameState, k: playerLook, c: myColor, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
+    t: 'pose', s: gameState, k: playerLook, c: myColor, lk: myFeat() || undefined, n: myName, h: _arr(headWorld), y: +yaw.toFixed(3),
     a: [0, 1].map((i) => (handLocals[i] ? _arr(loco.hands[i].visual) : null)),
     hp: held ? _arr(p.model.worldPoint('head')) : null, hv: held ? p.id : null,
     d: myDead || (gameState === 'survival' && survival.dead) || (gameState === 'forest' && forest.dead) ? 1 : 0, o: myOut ? 1 : 0, g: isGhost() ? 1 : undefined, hz: gameState === 'hotel' && hotel.disguised ? hotel.propIndex : undefined, gn: (gameState === 'hotel' && hotel.hasGun && hotel.stunT <= 0 && hotel.frozenT <= 0) || (gameState === 'pb' && pb.gun.model.visible) ? 1 : undefined, dz: disguise >= 0 && gameState === 'round' ? disguise : undefined, mo: mimicOf && gameState === 'round' && role === 'monster' ? mimicOf : undefined,
@@ -1579,13 +1589,13 @@ const addWin = (mode) => localStorage.setItem(`hush.wins.${mode}`, String((parse
 const winsOf = (mode) => parseInt(localStorage.getItem(`hush.wins.${mode}`) || '0', 10) || 0;
 function setPlayerLook(r) {
   playerLook = r;
-  const fur = monkeyMaterials(myColor).fur;
+  const fur = monkeyMaterials(myCode()).fur;
   for (const m of armMeshes) m.material = r === 'monster' ? monsterArmMat : fur;
-  if (handColor !== myColor) {
+  if (handColor !== myCode()) {
     for (const h of handMeshes) if (h) scene.remove(h);
-    handMeshes = [0, 1].map((i) => { const m = makeMonkeyHand(1.25, myColor, i ? 1 : -1); m.visible = false; scene.add(m); return m; });
-    handColor = myColor;
-    handMeshColor[0] = handMeshColor[1] = myColor;
+    handMeshes = [0, 1].map((i) => { const m = makeMonkeyHand(1.25, myCode(), i ? 1 : -1); m.visible = false; scene.add(m); return m; });
+    handColor = myCode();
+    handMeshColor[0] = handMeshColor[1] = myCode();
   }
   // Body size.
   const s = (r === 'monster' ? monsterSize() : SIZE.survivor) * (tinyNow ? TINY : 1);
@@ -1605,7 +1615,7 @@ const handMeshColor = [-1, -1];
 function applyMyArms() {
   if (playerLook === 'monster' || !handMeshes[0]) return;
   for (const i of [0, 1]) {
-    const c = gameState === 'round' && arms.mine[i] >= 0 ? arms.mine[i] : myColor;
+    const c = gameState === 'round' && arms.mine[i] >= 0 ? arms.mine[i] : myCode();
     armMeshes[i].material = monkeyMaterials(c).fur;
     if (handMeshColor[i] === c) continue;
     scene.remove(handMeshes[i]);
@@ -2419,7 +2429,7 @@ function killSurvivor(how = 'touch', victim = null) {
 // where you died, so you see it while you watch the rest of the round.
 function leaveMyBody(how) {
   if (how !== 'head' && how !== 'half' && how !== 'beaten' && how !== 'impale') return;
-  const body = makeSurvivor(myColor, SIZE.survivor);
+  const body = makeSurvivor(myCode(), SIZE.survivor);
   body.addTo(scene);
   for (const k of [0, 1]) body.setArm(k, arms.mine[k]);
   arms.addBody(net.id || 'me', body);
