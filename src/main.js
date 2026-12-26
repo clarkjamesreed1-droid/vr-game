@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Lobby looks, round results - build 137';
+export const BUILD = 'Scarier catch - build 138';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1349,6 +1349,41 @@ const arms = new Arms({
 // strobing light and a loud, high-pitched scream, then cut to black.
 // Built up front (hidden) so it doesn't stutter when it happens.
 const SCARE_TIME = 1.8;
+// Build 137b: a scarier catch. PRE: the world goes silent and dark and something breathes in
+// your ear. Then the lunge (as before). Then it bites: blood splatters across your view and drips
+// down while your heartbeat slows and stops. AFTER: extra time for that ending.
+const SCARE_PRE = 0.55, SCARE_AFTER = 1.4;
+const scareBlood = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const shape = (x, y, r, n = 28, wob = 0.22) => { g.beginPath(); for (let k = 0; k <= n; k++) { const a = (k / n) * Math.PI * 2, rr = r * (1 - wob / 2 + Math.random() * wob); k ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + rr, y); } g.closePath(); };
+  // a wet blood drop: dark rim, redder middle, a little shine
+  const drop = (x, y, r, shine = false) => {
+    const gr = g.createRadialGradient(x - r * 0.2, y - r * 0.2, r * 0.1, x, y, r * 1.1);
+    gr.addColorStop(0, 'rgba(150,4,4,0.97)'); gr.addColorStop(0.7, 'rgba(105,0,0,0.97)'); gr.addColorStop(1, 'rgba(45,0,0,0.98)');
+    g.fillStyle = gr; shape(x, y, r); g.fill();
+    if (shine) { g.fillStyle = 'rgba(255,190,190,0.3)'; g.beginPath(); g.ellipse(x - r * 0.35, y - r * 0.4, r * 0.18, r * 0.09, -0.6, 0, 7); g.fill(); }
+  };
+  const drip = (x, y, w, len) => {
+    const gr = g.createLinearGradient(x - w, 0, x + w, 0);
+    gr.addColorStop(0, 'rgba(50,0,0,0.97)'); gr.addColorStop(0.45, 'rgba(130,2,2,0.97)'); gr.addColorStop(1, 'rgba(50,0,0,0.97)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x - w / 2, y);
+    g.quadraticCurveTo(x - w * 0.3, y + len * 0.6, x - w * 0.22, y + len); g.lineTo(x + w * 0.22, y + len); g.quadraticCurveTo(x + w * 0.3, y + len * 0.6, x + w / 2, y); g.fill();
+    drop(x, y + len, w * 0.55);   // the bead at the end
+  };
+  for (let i = 0; i < 9; i++) {
+    const x = 50 + Math.random() * 412, y = 30 + Math.random() * 280, r = 16 + Math.random() * 36;
+    for (let k = 0; k < 3; k++) { const dx = x + (Math.random() - 0.5) * r * 1.2, w = 4 + Math.random() * 7; drip(dx, y, w, 50 + Math.random() * 190); }   // drips run down
+    for (let k = 0; k < 5; k++) { const a = Math.random() * 7, d = r * (0.45 + Math.random() * 0.4); drop(x + Math.cos(a) * d, y + Math.sin(a) * d, r * (0.35 + Math.random() * 0.3)); }   // lumpy edge
+    drop(x, y, r, true);
+    for (let k = 0; k < 18; k++) { const a = Math.random() * 7, d = r * (1.3 + Math.random() * 2.2); drop(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.5 + Math.random() * 4.5); }   // spray
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+  m.renderOrder = 21; m.visible = false; m.position.z = -0.2;   // in front of the black/red sphere
+  camera.add(m);
+  return m;
+})();
 const scare = { t: -1, done: false, after: null, model: TEST_ROOM ? null : makeMonsterModel('pale', 1), models: {} };
 const scareLight = new THREE.PointLight(0xffffff, 0, 3);
 scareLight.visible = false; // only during a jump scare (every light costs on every surface)
@@ -1365,20 +1400,37 @@ function jumpScare(after = null) {
   scare.after = after;
   scare.done = true; // once per round
   scare.t = 0;
-  scare.model.root.visible = true;
-  sound.scream();
-  pulseBoth(1, 1600);
+  scare.model.root.visible = false;   // (build 137b) appears after the silence
+  scare.lunged = scare.bit = false;
+  sound.duck(0.06, 0.15); sound.breath();
+  pulseBoth(0.15, 120);
 }
 function updateScare(dt) {
   if (scare.t < 0) return false;
   scare.t += dt;
-  const t = scare.t, m = scare.model;
+  const m = scare.model;
+  hud.banner.visible = false;
+  if (scare.t < SCARE_PRE) {   // the silence: fade to near black, nothing to see yet
+    deathFx.material.color.setHex(0x000000); deathFx.material.opacity = Math.min(0.92, scare.t / SCARE_PRE * 1.4);
+    return true;
+  }
+  const t = scare.t - SCARE_PRE;
+  if (!scare.lunged) { scare.lunged = true; m.root.visible = true; sound.duck(1, 0.02); sound.scream(); pulseBoth(1, 1600); }
+  if (t > 1.15 && !scare.bit) {   // the bite
+    scare.bit = true; scareBlood.visible = true; scareBlood.position.y = 0; scareBlood.rotation.z = (Math.random() - 0.5) * 0.6;
+    sound.squelch(1); pulseBoth(1, 250); sound.flatline();
+  }
+  if (scare.bit) {
+    const b = t - 1.15;
+    scareBlood.material.opacity = b < 0.05 ? 1 : Math.max(0, 1 - Math.max(0, b - 1.6) / 0.6);
+    scareBlood.position.y = -Math.min(0.12, b * b * 0.03);   // slides slowly down as it drips
+    scareBlood.scale.y = 1 + Math.min(0.5, b * 0.18);
+  }
   // Lunge in fast, then hold right in your face, shaking violently.
   const d = t < 0.15 ? 1.7 - 1.3 * (t / 0.15) ** 2 : 0.4 + Math.sin(t * 11) * 0.03;
   const shake = t > 0.1 && t < 1.45 ? 0.04 : 0.005;
   // Root placed so the monster's eyes are right in front of yours.
   _scarePos.set((Math.random() - 0.5) * shake, -((m.face || m.head)?.y ?? 0.68) - 0.02 + (Math.random() - 0.5) * shake, -d - ((m.face || m.head)?.z ?? 0.4));
-  hud.banner.visible = false;
   m.update(dt * 4, _scarePos, _scareHead, 3);
   m.root.rotation.z = (Math.random() - 0.5) * shake * 4;
   // Claws reach for both sides of your head.
@@ -1390,9 +1442,11 @@ function updateScare(dt) {
   scareLight.visible = scareLight.intensity > 0;
   if (t < 1.45) { deathFx.material.color.setHex(0x8a0000); deathFx.material.opacity = t > 0.15 && !strobe ? 0.35 : 0; }
   else { deathFx.material.color.setHex(0x000000); deathFx.material.opacity = 1; m.root.visible = false; }
-  if (t > SCARE_TIME) {
+  if (t > SCARE_TIME + SCARE_AFTER) {
     scare.t = -1;
     m.root.visible = false;
+    scareBlood.visible = false; scareBlood.material.opacity = 0; scareBlood.scale.y = 1;
+    sound.duck(1, 0.3);
     scareLight.intensity = 0; scareLight.visible = false;
     deathFx.material.color.setHex(0x8a0000);
     deathFade = 1;

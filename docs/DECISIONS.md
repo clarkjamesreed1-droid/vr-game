@@ -618,3 +618,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Look codes: code = colour + 8*(glow + 9*pattern). colorIndex(code) still gives the plain colour, so all old callers keep working. monkeyMaterials caches per full code. The pose message sends 'lk' (glow + 9*pattern) only when it isn't 0; older clients ignore it.
 - The chase vignette is a camera-attached plane (radial red gradient), opacity from chaseLevel times a heartbeat. No screen shake, on purpose (comfort).
 - Round stats (rs) reset in startRound. Time alive is counted on the game clock (dt), not wall time. The results board is a world-space panel 1.8 m ahead of you, removed on clearAI or the next round.
+
+## Build 138
+- jumpScare phases: SCARE_PRE (0.55 s) silence, then the old lunge (SCARE_TIME), then SCARE_AFTER (1.4 s) of blood + flatline. sound.duck() ramps the AudioListener's master gain down for the silence. sound.breath() goes straight to ctx.destination, so the duck doesn't silence it. The scream restores full volume.
+- The blood is a camera-attached plane (renderOrder 21, above the red/black sphere) with a canvas texture: gradient drops with darker rims, shine on the main splats, tapered drips with beads. It slides down and stretches, then fades.

@@ -110,6 +110,36 @@ export class Sound {
   // Several detuned saw waves with a fast wobble, a pitch that climbs then
   // cracks, a hiss of noise and some distortion. Goes straight to your ears
   // (not positional) and through a limiter so it's loud but not clipped.
+  // Build 137b (catch scare): everything goes quiet (duck), a wet breath right in your ear,
+  // then later your heartbeat slows and stops (flatline).
+  duck(v, ramp = 0.06) {
+    const g = this.listener.gain.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + ramp);
+  }
+  breath() {   // bypasses the duck: straight to the speakers
+    const ctx = this.ctx, t = ctx.currentTime, D = 0.55, sr = ctx.sampleRate;
+    const buf = ctx.createBuffer(2, Math.ceil(sr * D), sr);
+    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (c ? 0.55 : 1); }   // louder on the left: it's beside you
+    const n = ctx.createBufferSource(); n.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.linearRampToValueAtTime(1100, t + D * 0.6); bp.frequency.linearRampToValueAtTime(700, t + D);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + D * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(55, t + D);   // low growl under it
+    const og = ctx.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.18, t + D * 0.6); og.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
+    n.connect(bp).connect(g).connect(ctx.destination); o.connect(lp).connect(og).connect(ctx.destination);
+    n.start(t); o.start(t); o.stop(t + D + 0.05);
+  }
+  flatline() {
+    const ctx = this.ctx, t0 = ctx.currentTime, out = this.listener.getInput();
+    const thump = (t, v) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(80, t); o.frequency.exponentialRampToValueAtTime(35, t + 0.16); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(g).connect(out); o.start(t); o.stop(t + 0.3); };
+    let t = t0 + 0.1;
+    for (const [gap, v] of [[0.55, 0.9], [0.75, 0.7], [1.05, 0.45]]) { thump(t, v); thump(t + 0.2, v * 0.6); t += gap; }   // slowing heartbeat
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 1000;   // ...then the long beep
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.03); g.gain.setValueAtTime(0.07, t + 1.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 2.3);
+  }
+
   scream() {
     const ctx = this.ctx, t = ctx.currentTime, D = 1.6;
     const out = ctx.createDynamicsCompressor();

@@ -482,3 +482,10 @@ The AI monster in normal rounds now plays like a chase instead of always walking
 - **Chases feel scarier:** a **red pulse** round the edges of your view beats with your heart while the monster is chasing you. No camera shaking, to avoid VR sickness.
 - **Close calls:** shake off a chase when the monster got within 3 m and you get **CLOSE CALL! +2 coins**.
 - **Results board:** when a round ends, a board appears in front of you. Survivors see time alive, scrolls found, chases (and how many you escaped), closest call and coins earned. The monster sees round time, survivors caught and coins.
+
+### Build 138 - A scarier catch
+Getting caught is now a three-part scare instead of an instant lunge:
+1. **The silence.** Every sound cuts out, the world fades almost to black, and something **breathes wetly in your ear** (louder on one side, so it's right beside you).
+2. **The lunge.** The monster explodes out of the dark, screaming, into your face, with the strobe and shaking claws (as before).
+3. **The bite.** A wet crunch and a hard buzz, **blood splatters across your eyes** and drips slowly down, then everything goes black while your **heartbeat slows... and stops** (a long flatline beep).
+It plays wherever the jump scare played before (Be The Monster and the other modes that use it), about 1.4 s longer than before.
