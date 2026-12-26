@@ -603,3 +603,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - The chase state machine (stalk / chase / search) lives in main.js chaseTarget(). Spotting uses the existing grid line-of-sight canSee(). m.spdMul scales round.monsterSpeed.
 - The chase music is synthesized in audio.js setChase(level). It's created on demand and stopped 5 s after the level falls to 0. clearAI() resets it.
 - Adrenaline uses loco.cfg.moveBoost (survivors only; reset to 1 when the chase ends).
+
+## Build 135
+- nudge(def, 'build135') runs on the map defs in main.js before they're built. Change the seed string to reshuffle. It's deterministic, so multiplayer stays in sync with no network messages. It moves only 'b' and 's', opens only '=', and flood-fills to make sure a crate move cuts nothing off. Hospital is skipped.
+- dailyShop(day) hashes the UTC date, so the stock is the same worldwide. buy() charges priceOf(id) (the deal price when it applies). The shop picks its stock when it's built (at game start).
+- Corner shading (buildCornerShade in map.js): one merged mesh of gradient strips with alphaMap (alphaMap reads the GREEN channel). End caps fade out round outside corners. Bump maps reuse each surface's colour texture, so they need no extra memory.

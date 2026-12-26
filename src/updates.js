@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [135, 'Daily shop, more lifelike', 'Shop stock changes every day with a daily deal. Softer corner shadows and bumpy walls and floors. Maps tweaked slightly.'],
   [134, 'Chase and run', 'The monster stalks till it spots you, then roars and CHASES: chase music, adrenaline speed. Break sight to lose it.'],
   [133, 'No atrium pillars, open maps', 'Atrium pillars gone. The other maps open up like the Backrooms: wider doorways, railings, ramps down to rooms below.'],
   [132, 'Open Backrooms, big ledges', 'Backrooms rebuilt way more open: pillar halls, wide doorways, railings. Atrium ledges: fewer, bigger, to stand on.'],

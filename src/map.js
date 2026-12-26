@@ -488,6 +488,67 @@ export function makeLighting(scene) {
 const NO_SLAB = '~@%';
 const STAIR = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 
+// Build 135: soft contact shadows (fake ambient occlusion) along every wall's foot and top:
+// a dark-to-clear strip on the floor and up the wall, and on the ceiling and down the wall.
+// All in one mesh with one gradient texture, so it costs a single draw call.
+let shadeTex = null;
+function buildCornerShade(root, levels, { cellX, cellZ, cs, FH }) {
+  if (!shadeTex) {
+    // alpha = (dark in the corner, fading away from it: v) x (fading out past a wall's end: u < 0.5)
+    const N = 64, c = document.createElement('canvas'); c.width = N; c.height = N;
+    const g = c.getContext('2d'), img = g.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), v = j / (N - 1), e = Math.min(1, u * 2), ss = e * e * (3 - 2 * e);
+      const o = (j * N + i) * 4; img.data[o + 1] = Math.round(255 * 0.42 * (1 - v) ** 2.4 * ss); img.data[o + 3] = 255;   // (alphaMap reads green)
+    }
+    g.putImageData(img, 0, 0);
+    shadeTex = new THREE.CanvasTexture(c);
+  }
+  const S = 0.5, SW = 0.38, E = 0.006, pos = [], uv = [];
+  // a-b: the dark edge (in the corner), d-c: the clear edge. ua/ub: u at a and b (1 = full, 0 = faded out).
+  const quad = (a, b, c, d, ua = 1, ub = 1) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); uv.push(ua, 0, ub, 0, ub, 1, ua, 0, ub, 1, ua, 1); };
+  const wallAt = (G, x, y) => { const c = G[y]?.[x]; return c === undefined || '#wW@'.includes(c); };
+  const open = (c) => c && !'#wW@~v^<>'.includes(c);
+  levels.forEach((G, l) => {
+    const y0 = l * FH, y1 = y0 + FH, up = levels[l + 1];
+    for (let y = 0; y < G.length; y++) for (let x = 0; x < G[y].length; x++) {
+      if (!open(G[y][x])) continue;
+      const px = cellX(x), pz = cellZ(y), h = cs / 2;
+      const roof = !up || !'~v^<>'.includes(up[y]?.[x]);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (!wallAt(G, x + dx, y + dy)) continue;
+        const ix = -dx, iz = -dy, tx = dy ? 1 : 0, tz = dx ? 1 : 0;   // into the room; along the wall
+        const fx = px + dx * h, fz = pz + dy * h;
+        const ax = fx - tx * h, az = fz - tz * h, bx = fx + tx * h, bz = fz + tz * h;
+        const ox = ix * E, oz = iz * E;
+        const strip = (yy, depth, sgn) => {   // flat strip at height yy, reaching `depth` into the room
+          const P = (X, Z, k) => [X + ix * k, yy + sgn * E, Z + iz * k];
+          quad(P(ax, az, E), P(bx, bz, E), P(bx, bz, depth), P(ax, az, depth));
+          // the wall ends here (an outside corner): fade the shadow out round it
+          for (const [t, ex, ez] of [[-1, ax, az], [1, bx, bz]]) {
+            if (wallAt(G, x + dx + t * tx, y + dy + t * tz) || wallAt(G, x + t * tx, y + t * tz)) continue;
+            const qx = ex + t * tx * depth, qz = ez + t * tz * depth;
+            quad(P(ex, ez, E), P(qx, qz, E), P(qx, qz, depth), P(ex, ez, depth), 1, 0);
+          }
+        };
+        strip(y0, S, 1);
+        quad([ax + ox, y0, az + oz], [bx + ox, y0, bz + oz], [bx + ox, y0 + SW, bz + oz], [ax + ox, y0 + SW, az + oz]);
+        if (roof) {
+          strip(y1, S * 0.8, -1);
+          quad([ax + ox, y1, az + oz], [bx + ox, y1, bz + oz], [bx + ox, y1 - SW, bz + oz], [ax + ox, y1 - SW, az + oz]);
+        }
+      }
+    }
+  });
+  if (!pos.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x000000, map: null, alphaMap: shadeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  mesh.renderOrder = 1; mesh.name = 'cornerShade';
+  root.add(mesh);
+}
+
 export function buildMap(scene, def, lighting) {
   const levels = (def.floors || [def.layout]).map((t) => t.trim().split('\n').map((r) => r.trimEnd()));
   const rows = levels[0];
@@ -752,8 +813,13 @@ export function buildMap(scene, def, lighting) {
   }
   if (rampGeos.length) {
     const rt = style.floor(); rt.repeat.set(1, 1);
-    root.add(new THREE.Mesh(mergeGeometries(rampGeos), new THREE.MeshLambertMaterial({ map: rt })));
+    root.add(new THREE.Mesh(mergeGeometries(rampGeos), new THREE.MeshLambertMaterial({ map: rt, bumpMap: rt, bumpScale: 1.2 })));
   }
+  // Build 135 (MORE LIFELIKE): the surfaces' own patterns double as bump maps, so walls, floors
+  // and ceilings catch the light with little bumps and grooves instead of looking flat...
+  for (const [mt, k] of [[floor.material, 1.4], [ceil.material, 0.8], [mats.wall, 1.6], [mats.slab, 1.2], [mats.cover, 0.8]]) if (mt.map) { mt.bumpMap = mt.map; mt.bumpScale = k; mt.needsUpdate = true; }
+  // ...and every corner where a wall meets the floor or the ceiling gets a soft shadow.
+  buildCornerShade(root, levels, { cellX, cellZ, cs, FH });
   if (def.style === 'workshop') decorateWorkshop(root, boxes, def);
   if (def.style === 'hospital') decorateHospital(root, boxes, levels, { cellX, cellZ, FH, cs, def });
   // The map's own decorations see only the map's own cells on its main floor (not a wing).

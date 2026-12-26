@@ -7,7 +7,7 @@
 // Built in its own frame like the monster room: doorway at z = 0, the room
 // goes towards +z, the magic mirror is in the back wall.
 import * as THREE from '../lib/three/three.module.js';
-import { ITEMS, coins, isOwned, wearing, dressModel } from './accessories.js';
+import { ITEMS, coins, isOwned, wearing, dressModel, dailyShop, priceOf } from './accessories.js';
 
 const HW = 5.6, D = 12.5, H = 3.4, T = 0.2, DOOR = 1.8, DOOR_H = 3.0;
 const SHELF_Y = 1.0, SHELF_D = 0.45;
@@ -102,7 +102,8 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   // Hats along one side wall; face stuff and then the costumes along the
   // other; back stuff on the back wall either side of the mirror.
   const spots = [];
-  const of = (slot) => ITEMS.filter((i) => i.slot === slot);
+  const today = dailyShop();   // build 135: the stock changes every day; what you own always stays
+  const of = (slot) => ITEMS.filter((i) => i.slot === slot && (today.ids.has(i.id) || isOwned(i.id)));
   const hats = of('hat'), left = [...of('face'), ...of('suit')], backs = of('back');
   const step = (n) => Math.min(0.95, (D - 1.6) / Math.max(1, n - 1)); // spread along the wall
   hats.forEach((it, k) => spots.push({ it, p: V(HW, 0, 1.2 + k * step(hats.length)), n: V(-1, 0, 0) }));
@@ -147,7 +148,8 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   });
 
   function drawTag(d, w) {
-    const own = isOwned(d.it.id), on = w[d.it.slot] === d.it.id, rich = coins() >= d.it.price;
+    const price = priceOf(d.it.id, today), deal = today.deal?.id === d.it.id;
+    const own = isOwned(d.it.id), on = w[d.it.slot] === d.it.id, rich = coins() >= price;
     const key = `${own}|${on}|${rich}`;
     if (key === d.state) return;
     d.state = key;
@@ -160,7 +162,8 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
     if (on) { g.fillStyle = '#60ff80'; g.font = 'bold 40px sans-serif'; g.fillText('WEARING', W / 2, 125); g.font = '26px sans-serif'; g.fillStyle = '#c0e0c0'; g.fillText('button: take it off', W / 2, 185); }
     else if (own) { g.fillStyle = '#a0c0ff'; g.font = 'bold 40px sans-serif'; g.fillText('YOURS', W / 2, 125); g.font = '26px sans-serif'; g.fillStyle = '#c0d0f0'; g.fillText('button: put it on', W / 2, 185); }
     else {
-      g.fillStyle = rich ? '#ffd040' : '#ff6050'; g.font = 'bold 44px sans-serif'; g.fillText(`${d.it.price} COINS`, W / 2, 125);
+      g.fillStyle = rich ? '#ffd040' : '#ff6050'; g.font = 'bold 44px sans-serif'; g.fillText(deal ? `DEAL! ${price} COINS` : `${price} COINS`, W / 2, 125);
+      if (deal) { g.fillStyle = '#ff60c0'; g.font = 'bold 24px sans-serif'; g.fillText(`TODAY ONLY · was ${d.it.price}`, W / 2, 158); }
       g.font = '26px sans-serif'; g.fillStyle = '#e0d0c0'; g.fillText(rich ? 'button: BUY  ·  touch: try on' : 'not enough coins  ·  touch: try on', W / 2, 185);
     }
     d.tag.tex.needsUpdate = true;
@@ -177,7 +180,8 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
     g.strokeStyle = '#d0a030'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, Hh - 8);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = '#ffd040'; g.font = 'bold 60px sans-serif'; g.fillText(`ITEM SHOP  ·  YOUR COINS: ${coins()}`, W / 2, Hh / 2 - 22);
-    g.fillStyle = '#d0c0e0'; g.font = '30px sans-serif'; g.fillText('Coins: 3 per scroll · 5 per escape · 5 per kill as the monster', W / 2, Hh / 2 + 42);
+    const dn = today.deal && ITEMS.find((i) => i.id === today.deal.id)?.name;
+    g.fillStyle = '#d0c0e0'; g.font = '30px sans-serif'; g.fillText(`NEW STOCK EVERY DAY${dn ? `  ·  TODAY'S DEAL: ${dn} ${today.deal.price} coins` : ''}`, W / 2, Hh / 2 + 42);
     head.tex.needsUpdate = true;
   }
 

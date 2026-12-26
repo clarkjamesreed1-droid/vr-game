@@ -465,3 +465,8 @@ The AI monster in normal rounds now plays like a chase instead of always walking
 - **Losing it:** stay out of its sight for 4.5 seconds and it loses you ("YOU LOST IT"). It runs to where it last saw you and searches around there, then goes back to stalking.
 - **No hiding for ever:** after about 28 seconds out of sight it picks up your scent and comes to search near you.
 - Hide-and-seek disguise rounds and the "it only sees you move" rounds keep their own rules.
+
+### Build 135 - Daily shop, more lifelike, maps tweaked
+- **The item shop changes every day.** About 3 in 5 of each kind of item are on the shelves each day (at least 2 of each kind), picked from the date so every player sees the same shop. One of them is **TODAY'S DEAL** at 30% off (its tag says DEAL!, and the sign over the mirror names it). Items you already own always stay on the shelves so you can wear them. The new stock shows up the next time you start the game on a new day.
+- **More lifelike graphics.** Every corner where a wall meets the floor or ceiling has a soft shadow that fades out naturally round outside corners (fake ambient occlusion). The walls', floors' and ceilings' own patterns now also make little bumps that catch the light. This adds a single draw call per map, so it should stay smooth on the Quest.
+- **Every map is a minuscule amount different.** A few crates and scrolls are shifted a cell or two, and a couple of railings are opened up (src/maps/nudge.js). It's the same for every player, a crate is only moved if nothing gets cut off, and St. Ash Hospital is left as it is.

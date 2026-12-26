@@ -21,6 +21,7 @@ import { buildWorld, makeSign } from './world.js';
 import { buildMap, makeLighting } from './map.js';
 import backrooms1 from './maps/backrooms1.js';
 import workshop from './maps/workshop.js';
+import { nudge } from './maps/nudge.js';
 import hospital from './maps/hospital.js';
 import labyrinth from './maps/labyrinth.js';
 import circus from './maps/circus.js';
@@ -78,13 +79,13 @@ import { PROPS, placeDecoys, makeProp, REVEAL_RANGE, REVEAL_STUN, DISGUISE_COOLD
 import { Daily, makeBoard, untilMidnight, dateKey } from './challenges.js';
 import { GHOST, ghostFly, ghostify, ghostShimmer, makeGhostPowers, flickerDark } from './ghost.js';
 import { buildVents, VENT_COINS, ORBS_NEEDED, fmt as ventTime } from './vents.js';
-import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned } from './accessories.js';
+import { COINS, coins, addCoins, setCoins, buy, toggleWear, wearing, wearList, wearFromList, dressModel, isOwned, priceOf } from './accessories.js';
 import { Grid, gridFromDef, MonsterAI, SurvivorAI, MONSTER_RELEASE_DELAY } from './ai.js';
 import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonkeyHand, makeLooseArm, monkeyMaterials, pulseMonkeyGlow, MONKEY_COLORS, colorIndex } from './creatures.js';
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Chase and run - build 134';
+export const BUILD = 'Daily shop, lifelike - build 135';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -133,7 +134,9 @@ let headLampOn = (() => { try { return localStorage.getItem('hush.headlamp') ===
 
 // ---- World -----------------------------------------------------------------
 // Maps: all built at load (far apart); only the one being played is shown.
-const MAPS = { backrooms1, workshop, hospital, labyrinth, circus, playplace, theater };
+// Build 135: every map is a MINUSCULE amount different (a few crates/scrolls shifted, a rail or two opened), see maps/nudge.js.
+// St. Ash Hospital is left exactly as it is (Extreme Survival is built on its layout).
+const MAPS = Object.fromEntries(Object.entries({ backrooms1, workshop, hospital, labyrinth, circus, playplace, theater }).map(([id, d]) => [id, id === 'hospital' ? d : nudge(d, 'build135')]));
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));
@@ -371,7 +374,7 @@ function updateShop(dt, t, headWorld) {
   const it = ev.item;
   if (ev.type === 'try') {
     pulse(ev.hand, 0.3, 60);
-    hud.toast(isOwned(it.id) ? `${it.name}: yours (button to wear it)` : `TRYING ON: ${it.name}  ·  ${it.price} coins`, 2.5, '#e0d0ff');
+    hud.toast(isOwned(it.id) ? `${it.name}: yours (button to wear it)` : `TRYING ON: ${it.name}  ·  ${priceOf(it.id)} coins`, 2.5, '#e0d0ff');
     return;
   }
   if (isOwned(it.id)) {
@@ -381,7 +384,7 @@ function updateShop(dt, t, headWorld) {
   } else {
     const r = buy(it.id);
     if (r === 'bought') { challenge('buy'); sound.chime(); sound.gong?.(0.3); pulse(ev.hand, 1, 200); hud.announce(['BOUGHT!', it.name, `${coins()} coins left`], 3, '#ffd040'); }
-    else { sound.beep(140, 0.3, 0.2, 'sawtooth'); pulse(ev.hand, 0.3, 300); hud.toast(`NOT ENOUGH COINS: need ${it.price - coins()} more`, 2.5, '#ff6050'); }
+    else { sound.beep(140, 0.3, 0.2, 'sawtooth'); pulse(ev.hand, 0.3, 300); hud.toast(`NOT ENOUGH COINS: need ${priceOf(it.id) - coins()} more`, 2.5, '#ff6050'); }
   }
   shop.refresh();
 }

@@ -46,6 +46,26 @@ export function addCoins(n) { set('hush.coins', coins() + n); return coins(); }
 export function setCoins(n) { set('hush.coins', Math.max(0, n | 0)); }
 export const owned = () => new Set(json('hush.owned', []).filter((id) => itemById(id)));
 export const isOwned = (id) => owned().has(id);
+
+// ---- DAILY SHOP (build 135) ---------------------------------------------------
+// The shop's stock changes every day (the same for every player: picked from the UTC date).
+// About 3 in 5 of each kind of item are on sale (at least 2 a kind), and one of them is
+// TODAY'S DEAL at 30% off. Items you already own are always on the shelves to wear.
+export const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
+export function dailyShop(day = dayKey()) {
+  let h = 2166136261; for (const ch of 'shop:' + day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const R = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const ids = new Set();
+  for (const s of SLOTS) {
+    const all = ITEMS.filter((i) => i.slot === s).map((i) => i.id);
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    all.slice(0, Math.max(Math.min(2, all.length), Math.round(all.length * 0.6))).forEach((id) => ids.add(id));
+  }
+  const list = [...ids], dealId = list[Math.floor(R() * list.length)];
+  return { day, ids, deal: dealId ? { id: dealId, price: Math.max(1, Math.round(itemById(dealId).price * 0.7)) } : null };
+}
+// What an item costs today.
+export function priceOf(id, shop = dailyShop()) { return shop.deal?.id === id ? shop.deal.price : itemById(id)?.price ?? 0; }
 // What you wear: { hat, face, back } (item ids or null). Only owned items.
 export function wearing() {
   const w = json('hush.wear', {}), o = owned(), out = {};
@@ -58,8 +78,9 @@ export function buy(id) {
   const it = itemById(id);
   if (!it) return 'poor';
   if (isOwned(id)) return 'owned';
-  if (coins() < it.price) return 'poor';
-  setCoins(coins() - it.price);
+  const price = priceOf(id);
+  if (coins() < price) return 'poor';
+  setCoins(coins() - price);
   set('hush.owned', JSON.stringify([...owned(), id]));
   const w = wearing(); w[it.slot] = id; setWearing(w);
   return 'bought';
