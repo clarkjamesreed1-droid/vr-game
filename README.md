@@ -522,3 +522,10 @@ It plays wherever the jump scare played before (Be The Monster and the other mod
 - **Chunky plush body:** a plumper body, a big round head (head scale 0.92), thick soft arms and big hands (your own first-person arms too), and a bigger belly patch. This undoes build 141's smaller arms and heads. Reach is unchanged.
 - **Little legs:** two short, stubby furry legs with pale feet under the body.
 - **The open mouth is back**, and **the eyes pop out less** (flatter glass domes set into the face).
+
+### Build 146 - The players are lemurs
+The survivors are no longer monkeys: they're **lemurs** (picked from six concept models: sloth, fuzzy moth, bat, lemur, raccoon, axolotl).
+- **Face:** white furry face, black pointed snout with a shiny nose, **big amber eyes in black eye patches**, big furry ears (white inside).
+- **Body:** white furry belly. Your chosen fur colour and pattern still cover the rest, with the 3D fur, little legs and chunky arms from build 145.
+- **Ringed tail:** a long tail in rings of your fur colour and white, curling up behind you. It sways gently when you stand still and **swings side to side when you run**, faster and wider the faster you go. It stays on the bottom half if you're torn in half.
+- Everything else (colours, patterns, hats, cheese insides, arms) works as before.

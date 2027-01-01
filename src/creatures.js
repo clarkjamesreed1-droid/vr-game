@@ -188,6 +188,8 @@ function skinMaterial() {
   return _skin;
 }
 
+let _lemurIris = null;
+function lemurIris() { return (_lemurIris ||= irisMaterial(0xf59a1a)); }
 // An eye's iris: radial fibres in the player's glow colour, darker rim.
 function irisMaterial(hex) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
@@ -236,14 +238,15 @@ function furNoise() {
   return (_furNoise = t);
 }
 const _shellMats = new Map();
-function shellMats(fur) {
-  if (_shellMats.has(fur)) return _shellMats.get(fur);
+function shellMats(fur, len = FUR_LEN) {
+  const key = fur.uuid + '|' + len;
+  if (_shellMats.has(key)) return _shellMats.get(key);
   const list = [];
   for (let k = 1; k <= FUR_LAYERS; k++) {
     const h = k / FUR_LAYERS;
     const m = new THREE.MeshStandardMaterial({ map: fur.map, roughness: 1, metalness: 0 });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uLayer = { value: h }; sh.uniforms.uLen = { value: FUR_LEN }; sh.uniforms.uNoise = { value: furNoise() };
+      sh.uniforms.uLayer = { value: h }; sh.uniforms.uLen = { value: len }; sh.uniforms.uNoise = { value: furNoise() };
       sh.vertexShader = 'uniform float uLayer; uniform float uLen;\n' + sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n mvPosition.xyz += normalize(transformedNormal) * uLen * uLayer; mvPosition.y -= uLen * uLayer * uLayer * 0.35;\n gl_Position = projectionMatrix * mvPosition;');
       sh.fragmentShader = 'uniform float uLayer; uniform sampler2D uNoise;\n' + sh.fragmentShader.replace('#include <map_fragment>',
@@ -252,12 +255,28 @@ function shellMats(fur) {
     m.customProgramCacheKey = () => 'furshell';
     list.push(m);
   }
-  _shellMats.set(fur, list);
+  _shellMats.set(key, list);
   return list;
 }
 // Give a furry mesh its fur shells (children, so they follow every move and stretch it makes).
-function addFur(mesh, fur, shells) {
-  for (const m of shellMats(fur)) { const s = new THREE.Mesh(mesh.geometry, m); s.userData.furShell = true; mesh.add(s); shells.push(s); }
+function addFur(mesh, fur, shells, len = FUR_LEN) {
+  for (const m of shellMats(fur, len)) { const s = new THREE.Mesh(mesh.geometry, m); s.userData.furShell = true; mesh.add(s); shells.push(s); }
+}
+// Build 146: THE LEMUR. White fur (face, belly, tail rings) and black (snout, eye patches).
+let _lemur = null;
+function lemurMats() {
+  if (_lemur) return _lemur;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = '#e9e5de'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 8000; i++) { const x = Math.random() * 256, y = Math.random() * 256, l = 3 + Math.random() * 7, a = Math.PI / 2 + (Math.random() - 0.5) * 2.2; g.strokeStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '90,85,80'},${0.05 + Math.random() * 0.15})`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  _lemur = {
+    white: plush(new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 2, roughness: 1 }), 0xe9e5de),
+    black: new THREE.MeshStandardMaterial({ color: 0x141214, roughness: 0.55 }),
+    nose: new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.2 }),
+    iris: null,
+  };
+  return _lemur;
 }
 export function monkeyMaterials(code = 0) {
   const L = lookParts(code), key = lookCode(L.color, L.glow, L.pattern), ci = L.color;
@@ -885,7 +904,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   chest.scale.copy(BODY_R); chest.position.copy(BODY_C);
   upper.add(chest);
   // Pale oval chest patch.
-  const patch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
+  const patch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), lemurMats().white);   // build 146: a white furry lemur belly
   patch.scale.set(0.135, 0.165, 0.04);   // a big grey belly patch (build 145: bigger)
   patch.position.set(0, 0.74, 0.168);   // (in front of the 3D fur)
   patch.rotation.x = 0;
@@ -900,6 +919,21 @@ export function makeSurvivor(ci = 0, size = 1) {
   const bottom = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, split, Math.PI - split), fur);
   bottom.scale.copy(BODY_R); bottom.position.copy(BODY_C);
   lower.add(bottom);
+  // Build 146: THE LEMUR'S TAIL. A long tail of rings in your fur colour and white, a chain of
+  // joints, curling up behind you. It sways gently, and swings side to side as you run (update()).
+  const TAIL_N = 14, tailJoints = [], tailBase = [];
+  { const tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.5, -0.15); lower.add(tailRoot);
+    let par = tailRoot;
+    for (let k = 0; k < TAIL_N; k++) {
+      const j = new THREE.Group(); j.position.y = k ? 0.072 : 0; par.add(j); par = j;
+      const r = 0.046 * (1 - 0.35 * k / TAIL_N);
+      const geo = new THREE.CapsuleGeometry(r, 0.045, 4, 12); geo.translate(0, 0.036, 0);
+      j.add(new THREE.Mesh(geo, k % 2 ? lemurMats().white : fur));
+      tailBase.push(k ? 0.19 : -2.1);   // back and down at the root, then curling up
+      j.rotation.x = tailBase[k]; tailJoints.push(j);
+    } }
+  let tailT = Math.random() * 10;
+
   // Build 145: LITTLE LEGS. Two short, stubby legs with pale feet under the round body.
   const legs = [-1, 1].map((x) => {
     const leg = roundLimb(fur, 0.07, 0.062);
@@ -922,17 +956,17 @@ export function makeSurvivor(ci = 0, size = 1) {
   for (const x of [-1, 1]) {
     // Two big eyes: a dark socket, a wet white eyeball, a coloured iris with
     // fibres, a black pupil, a bright wet highlight and a heavy upper lid.
-    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), M.rim);   // build 142: a soft grey rim round each eye
-    hole.scale.set(0.068, 0.073, 0.014);   // build 146: flatter, the eyes pop out less
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), lemurMats().black);   // build 146 (lemur): a black patch round each eye
+    hole.scale.set(0.082, 0.078, 0.016); hole.rotation.z = x * 0.35;   // (build 145b: flatter, the eyes pop out less)
     hole.position.set(x * 0.066, 0.035, 0.172);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.eye);
     eye.scale.set(0.058, 0.062, 0.016);   // big round glassy domes, set into the face (build 146: was 0.034 deep)
     eye.position.set(x * 0.066, 0.035, 0.176);
-    const iris = new THREE.Mesh(new THREE.CircleGeometry(1, 24), M.iris);
+    const iris = new THREE.Mesh(new THREE.CircleGeometry(1, 24), lemurIris());   // build 146: big amber lemur eyes
     iris.scale.set(0.05, 0.054, 1);
     iris.position.set(x * 0.066, 0.035, 0.1925);
     const pupil = new THREE.Mesh(new THREE.CircleGeometry(1, 16), M.socket);
-    pupil.scale.set(0.046, 0.05, 1);   // dark glass, with a very thin glowing ring
+    pupil.scale.set(0.024, 0.027, 1);   // a round black pupil in the amber
     pupil.position.set(x * 0.066, 0.035, 0.1935);
     const shine = new THREE.Mesh(new THREE.CircleGeometry(1, 10), M.shine);
     shine.scale.set(0.016, 0.01, 1); shine.rotation.z = 0.5;   // a wide window-like reflection
@@ -949,27 +983,33 @@ export function makeSurvivor(ci = 0, size = 1) {
     // Nostrils.
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), M.socket);
     nostril.scale.set(0.008, 0.011, 0.006);
-    nostril.position.set(x * 0.016, -0.035, 0.214);
+    nostril.position.set(x * 0.01, -0.05, 0.256);   // (on the tip of the lemur's snout)
     nostril.rotation.z = x * 0.4;
     // Cupped ears: pale outside, pink inside.
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI), pale);
-    ear.scale.set(0.062, 0.066, 0.028);
-    ear.rotation.y = x * Math.PI / 2;
-    ear.position.set(x * 0.172, 0.02, 0);
-    const earIn = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI), M.earIn);
-    earIn.scale.set(0.045, 0.048, 0.016);
-    earIn.rotation.y = x * Math.PI / 2;
-    earIn.position.set(x * 0.178, 0.02, 0);
+    // build 146 (lemur): big furry ears up on the sides of the head, pale inside
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI), fur);
+    ear.scale.set(0.07, 0.082, 0.03);
+    ear.rotation.set(0, x * Math.PI / 2, x * -0.5);
+    ear.position.set(x * 0.15, 0.12, -0.02);
+    const earIn = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI), lemurMats().white);
+    earIn.scale.set(0.05, 0.062, 0.016);
+    earIn.rotation.set(0, x * Math.PI / 2, x * -0.5);
+    earIn.position.set(x * 0.156, 0.12, -0.02);
     head.add(hole, eye, nostril, ear, earIn);
   }
   // A big open mouth, with a tongue inside (build 110).
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.socket);
-  mouth.scale.set(0.074, 0.054, 0.026);   // build 145: the big expressive open mouth is back
-  mouth.position.set(0, -0.098, 0.198);
+  mouth.scale.set(0.038, 0.027, 0.016);   // build 145: the open mouth is back (build 146: under the lemur's snout)
+  mouth.position.set(0, -0.108, 0.188);
   const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.lip);   // the tongue
-  lowerLip.scale.set(0.032, 0.013, 0.008);
-  lowerLip.position.set(0, -0.122, 0.22);
+  lowerLip.scale.set(0.022, 0.009, 0.006);
+  lowerLip.position.set(0, -0.116, 0.198);
   head.add(mouth, lowerLip);
+  // build 146 (lemur): a white furry face and a black pointed snout with a shiny nose
+  face.material = lemurMats().white;
+  muzzle.material = lemurMats().black; muzzle.scale.set(0.04, 0.034, 0.06); muzzle.position.set(0, -0.055, 0.19);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), lemurMats().nose); noseTip.scale.set(0.02, 0.015, 0.014); noseTip.position.set(0, -0.045, 0.245);
+  head.add(noseTip);
   head.position.copy(HEAD);
   head.scale.setScalar(0.92);   // build 145: a big round plush head (build 141 had made it 0.72)
 
@@ -997,6 +1037,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   // Build 145: real 3D fur on every furry part.
   const furShells = [];
   for (const m of [chest, bottom, skull, ...legs, ...arms.flatMap((A) => [A.a, A.a.userData.ball])]) addFur(m, fur, furShells);
+  addFur(patch, patch.material, furShells, 0.012);   // the white belly is furry too
 
   // Gore stumps, shown once a part is torn off.
   const furHex = new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex();
@@ -1054,6 +1095,14 @@ export function makeSurvivor(ci = 0, size = 1) {
         root.rotation.set(0, heading.lengthSq() > 0 ? Math.atan2(heading.x, heading.z) : root.rotation.y, 0);
       }
       const moving = mode === 'walk' ? Math.min(1, speed / 1.5) : 0;
+      // build 146: the tail sways gently standing still and swings side to side when running
+      tailT += dt * (1.6 + 6 * moving);
+      const amp = 0.05 + 0.2 * moving;
+      for (let k = 0; k < TAIL_N; k++) {
+        const J = tailJoints[k];
+        J.rotation.z = Math.sin(tailT - k * 0.45) * amp * (k ? 1 : 1.6);
+        J.rotation.x = tailBase[k] + Math.sin(tailT * 0.5 - k * 0.35) * 0.04 * (1 + moving) - (k ? moving * 0.06 : -moving * 0.4);
+      }
       if (!torn.head) neck.span(NECK.clone().setY(0.95), head.position.clone().add(V(0, -0.1, 0)));
       else neck.span(NECK.clone().setY(0.95), NECK);
       // Body bobs as the arms swing it along (no legs).

@@ -647,3 +647,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 145
 - Shell fur: addFur(mesh) adds FUR_LAYERS child meshes sharing the geometry. Each uses a MeshStandard with the fur map, pushed out in view space along transformedNormal * FUR_LEN * layer (plus a little droop), and discarded where a nearest-filtered noise texture (uv*18) is below the layer height. One shared program ('furshell'). When arms swap, the arm shells take the new colour's shell materials. model.furShells is exposed; main.js hides them on remote models more than 7 m away.
 - Proportions: BODY_R 0.19 x 0.3 x 0.17, SH_X 0.205, arms roundLimb 0.078/0.062, hands 1.95, head 0.92. First person: SURV_ARM 1.2, SURV_HAND 1.35. Legs are roundLimbs on the lower half (they go with it when torn). Eyes are 0.016 deep instead of 0.034.
+
+## Build 146
+- makeSurvivor is now a lemur: lemurMats() (plush white fur, black, glossy nose), lemurIris() amber (ignores the marking colour), the eye 'hole' is a black patch, the face is white, the muzzle is a black snout with a noseTip, the ears are fur-coloured, and the belly patch is white fur with 0.012 m shells. shellMats is now keyed by material+length.
+- Tail: 14 nested joints on `lower`, capsules alternating fur/white, radius tapering. Rest rotation x: -2.1 at the root, then +0.19 per joint (curls up). update(): tailT advances by 1.6 + 6*moving, rotation.z = sin(tailT - k*0.45) * (0.05 + 0.2*moving). No fur shells on the tail (it would cost 84 extra draws).
