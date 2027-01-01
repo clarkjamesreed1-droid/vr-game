@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [160, 'Swim + raft recycler', 'Pull the water to swim forward (reaching back barely slows you). Big raft with a RECYCLER. BTM lobby: see everyone.'],
   [159, 'Bigger Haunted School', 'The school has 9 new rooms: music, art, an auditorium, bathrooms, nurse, principal, lounge, computer lab and janitor.'],
   [158, 'The huge ocean', 'The ocean is 20x bigger and much easier to swim in. The X-ray goggles now beep faster the closer you get to trash.'],
   [157, 'X-ray goggles', 'Night falls on the ocean. Grab the X-RAY GOGGLES on the raft to see trash glow through rock and sand (A/X: on-off).'],

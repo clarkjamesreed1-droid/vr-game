@@ -87,7 +87,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The bigger Haunted School - build 159';
+export const BUILD = 'Better swimming and the raft recycler - build 160';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -596,6 +596,7 @@ net.on('pose', (m) => {
   r.ko = !!m.ko; r.hb = Number.isFinite(m.hb) ? m.hb : 100;
   r.state = m.s; r.look = m.k; r.yaw = m.y; r.color = colorIndex(m.c || 0); r.feat = Math.max(0, Math.min(35, m.lk | 0)); r.name = String(m.n || '').slice(0, 10); r.dev = !!m.dv; r.lvl = Math.max(1, Math.min(30, m.lv | 0 || 1)); r.hl = !!m.hl;
   if (m.s === 'round' || m.s === 'survival' || m.s === 'forest' || m.s === 'hotel') { r.dead = !!m.d; r.out = !!m.o; }
+  else { r.dead = false; r.out = false; }   // (build 160: someone who died in a round stayed hidden in the lobby afterwards)
   r.ghost = !!m.g && (m.s === 'round' || m.s === 'hotel');
   r.hprop = m.s === 'hotel' && Number.isInteger(m.hz) ? m.hz : -1;
   r.gun = (m.s === 'hotel' || m.s === 'pb') && !!m.gn;
@@ -1877,6 +1878,7 @@ const ocean = TEST_ROOM ? null : new Ocean(oceanWorld, {
   teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
   splash: (vy) => { sound.whoosh(); pulseBoth(Math.min(1, 0.3 + Math.abs(vy) / 20), 200); },
   pulse: (i, a, ms) => pulse(i, a, ms),
+  earn: (n, why) => earnCoins(n, why),   // build 160: the recycler on the raft
 });
 let oceanGrip = [false, false], recyclerNear = false, oceanFar = null;
 function goOcean() {
@@ -1922,8 +1924,10 @@ const mine = TEST_ROOM ? null : new Mine(mineWorld, {
 // hardly pulls you back at all.
 const SWIM = { sink: 0.35, drag: 1.25, push: 1.8, min: 0.45, max: 4.6 };
 // Build 158: the ocean swims much easier: less drag, a stronger pull, even slow strokes count, a higher top speed.
-const OCEAN_SWIM = { sink: 0.12, drag: 0.5, push: 3.4, min: 0.2, max: 8 };
-const swimPrev = [null, null];
+// Build 160: and like real swimming, PULLING the water back pushes you forward hard, while bringing
+// your arms forward again (the recovery) hardly pushes you back at all (recover: 0.12 of the push).
+const OCEAN_SWIM = { sink: 0.12, drag: 0.7, push: 3.4, min: 0.2, max: 8, recover: 0.12 };
+const swimPrev = [null, null], _swimF = new THREE.Vector3(), _swimUp = new THREE.Vector3(0, 1, 0);
 function swimStroke(dt, handLocals, S = SWIM) {
   handLocals.forEach((h, i) => {
     if (!h) { swimPrev[i] = null; return; }
@@ -1931,7 +1935,14 @@ function swimStroke(dt, handLocals, S = SWIM) {
     if (prev && !loco.hands[i].contact) {
       const v = h.clone().sub(prev).divideScalar(Math.max(dt, 1e-4));
       const sp = v.length();
-      if (sp > S.min && sp < 12) loco.velocity.addScaledVector(v, -S.push * sp * dt);
+      if (sp > S.min && sp < 12) {
+        if (S.recover != null) {   // the part of the hand's movement that goes the way you're facing is the recovery
+          const f = _swimF.set(0, 0, -1).applyAxisAngle(_swimUp, new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y);
+          const along = v.dot(f);
+          if (along > 0) v.addScaledVector(f, -along * (1 - S.recover));
+        }
+        loco.velocity.addScaledVector(v, -S.push * sp * dt);
+      }
     }
     swimPrev[i] = h.clone();
   });

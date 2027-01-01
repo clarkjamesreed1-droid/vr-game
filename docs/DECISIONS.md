@@ -722,3 +722,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - hauntedschool.js: W 61 x H 47 (was 41 x 33). Old cells keep their coordinates; the old east/south outside walls became inside walls with doors at (40,8), (40,24), (26,32), (7,32), (48,32). The hallways simply extend along the same rows/columns, so the locker code's hall() needs no change.
 - New ROOMS kinds: music, art, stage, bath, nurse, office, lounge, computer, janitor. Decor in decorateHauntedSchool uses cellsIn(kind, char) to dress the 'b' crates / 'h' ledges of each room (cover() puts a coloured box over ledges, e.g. tiled stalls). Office shelves get library book spines.
 - The wall writing IT WALKS THE HALLS moved to the new east end (x 58).
+
+## Build 160
+- OCEAN_SWIM.recover = 0.12: in swimStroke, the part of the hand velocity along the head's horizontal facing direction (hand moving forward = recovery) is scaled to 12 % before the push. drag 0.5 -> 0.7. Flooded Caves (SWIM) unchanged.
+- Raft 7 x 7 m (instanced logs), one Box3 collider for the deck plus one for the recycler. ROPE and RECY are raft-local; ocean world exposes ropeWorld / recyclerWorld. Sell on entering 2.3 m of the recycler (edge-triggered) via host.earn.
+- Pose handler: r.dead / r.out reset when the remote's state isn't round/survival/forest/hotel (they stuck at true after a death, and show requires !dead).

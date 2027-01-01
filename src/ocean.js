@@ -25,7 +25,9 @@ export const TIERS = [
 ];
 export const PACK_SIZE = 10;
 const DROP = new THREE.Vector3(0, 14, -8);           // where you fall in from
-const RAFT = new THREE.Vector3(3.2, 0, -5);           // the raft with the backpack and the rope up
+const RAFT = new THREE.Vector3(6, 0, -7);             // the raft with the backpack, the goggles, the RECYCLER and the rope up (build 160: much bigger)
+const RAFT_W = 7, RAFT_D = 7;
+const ROPE = new THREE.Vector3(-2.6, 0, -2.6), RECY = new THREE.Vector3(1.6, 0, -1.6);   // (raft-local)
 const ITEM_COUNT = 360;
 
 // ---- Build 156: THE DEEP CAVE. In the far (deep) end, a cave mouth in the mountain; the tunnel winds
@@ -233,26 +235,41 @@ export function buildOcean(scene) {
   // ---- The raft, the backpack on it, and the rope up into the sky (the way home) ----
   const wood = L(0x8a6438);
   const raft = new THREE.Group(); raft.position.copy(RAFT); root.add(raft);
-  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.6, 8), wood); m.rotation.z = Math.PI / 2; m.position.set(0, 0.05, -0.8 + i * 0.32); raft.add(m); }
-  const pack = new THREE.Group(); pack.position.set(0.4, 0.42, 0); raft.add(pack);
+  // Build 160: a big raft (7 x 7 m): logs lashed across two beams, barrels at the corners.
+  { const logG = new THREE.CylinderGeometry(0.16, 0.16, RAFT_W, 8); logG.rotateZ(Math.PI / 2);
+    const n = Math.round(RAFT_D / 0.32), logs = new THREE.InstancedMesh(logG, wood, n), d = new THREE.Object3D();
+    for (let i = 0; i < n; i++) { d.position.set((i % 2) * 0.1 - 0.05, 0.05, -RAFT_D / 2 + 0.16 + i * 0.32); d.rotation.set(0, 0, 0); d.updateMatrix(); logs.setMatrixAt(i, d.matrix); }
+    raft.add(logs);
+    for (const x of [-RAFT_W / 2 + 0.6, RAFT_W / 2 - 0.6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, RAFT_D), L(0x6a4a28)); b.position.set(x, 0.24, 0); raft.add(b); }
+    for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.9, 12), L(0x7a5030)); br.position.set(x * (RAFT_W / 2 - 0.45), 0.55, z * (RAFT_D / 2 - 0.45)); raft.add(br); } }
+  const pack = new THREE.Group(); pack.position.set(-1.2, 0.42, 1.6); raft.add(pack);
   { const bag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.26), L(0x2a6a3a)); pack.add(bag);
     const flap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.28), L(0x1e4a2a)); flap.position.y = 0.22; pack.add(flap);
     for (const x of [-0.13, 0.13]) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 12, Math.PI), L(0x1a1a1a)); s.position.set(x, 0.05, -0.15); s.rotation.y = Math.PI / 2; pack.add(s); } }
-  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 80, 8), L(0xd8c090)); rope.position.set(-0.6, 40, 0); raft.add(rope);
-  for (let y = 0.6; y < 6; y += 0.7) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), L(0xc0a070)); k.position.set(-0.6, y, 0); raft.add(k); }
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 80, 8), L(0xd8c090)); rope.position.set(ROPE.x, 40, ROPE.z); raft.add(rope);
+  for (let y = 0.6; y < 6; y += 0.7) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), L(0xc0a070)); k.position.set(ROPE.x, y, ROPE.z); raft.add(k); }
   const signTex = canvasTex(512, 200, (g, w, h) => { g.fillStyle = '#10202a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffd040'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
-    g.fillStyle = '#ffd040'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText('GRAB THE ROPE', w / 2, 75); g.fillStyle = '#e0f0ff'; g.font = '30px sans-serif'; g.fillText('to climb back up to the hub', w / 2, 125); g.fillText('(sell trash at the RECYCLER)', w / 2, 165); });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.6), new THREE.MeshBasicMaterial({ map: signTex })); sign.position.set(-0.6, 1.6, 0.35); raft.add(sign);
+    g.fillStyle = '#ffd040'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText('GRAB THE ROPE', w / 2, 75); g.fillStyle = '#e0f0ff'; g.font = '30px sans-serif'; g.fillText('to climb back up to the hub', w / 2, 125); g.fillText('(sell trash at the RECYCLER first!)', w / 2, 165); });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.6), new THREE.MeshBasicMaterial({ map: signTex })); sign.position.set(ROPE.x, 1.6, ROPE.z + 0.35); raft.add(sign);
   const packSign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.35), new THREE.MeshBasicMaterial({ map: canvasTex(512, 150, (g, w, h) => { g.fillStyle = '#102a18'; g.fillRect(0, 0, w, h); g.fillStyle = '#80ff90'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.fillText('BACKPACK: GRAB IT', w / 2, 95); }) }));
-  packSign.position.set(0.4, 0.95, 0.2); raft.add(packSign);
+  packSign.position.set(-1.2, 0.95, 1.8); raft.add(packSign);
   // Build 157: the X-RAY GOGGLES, on the raft next to the backpack.
-  const goggles = new THREE.Group(); goggles.position.set(-0.05, 0.3, 0.55); raft.add(goggles);
+  const goggles = new THREE.Group(); goggles.position.set(0.4, 0.3, 2.0); raft.add(goggles);
   { const lensM = new THREE.MeshBasicMaterial({ color: 0x40ff70 }), frameM = L(0x1a1a1a);
     for (const x of [-0.08, 0.08]) { const f = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 16), frameM); f.position.x = x; goggles.add(f); const l = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), lensM); l.position.set(x, 0, 0.005); goggles.add(l); }
     const strap = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 20, Math.PI), L(0x303a30)); strap.rotation.x = Math.PI / 2; strap.position.z = -0.01; goggles.add(strap);
     goggles.rotation.x = -1.2;
     const gs = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(512, 150, (g, w, h) => { g.fillStyle = '#0a2a10'; g.fillRect(0, 0, w, h); g.fillStyle = '#60ff80'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText('X-RAY GOGGLES', w / 2, 70); g.font = '30px sans-serif'; g.fillText('they beep near trash (A / X)', w / 2, 120); }) }));
-    gs.position.set(-0.05, 0.7, 0.75); raft.add(gs); }
+    gs.position.set(0.4, 0.75, 2.2); raft.add(gs); }
+  // Build 160: THE RECYCLER, right here on the raft (swim up to it, or stand next to it, to sell your trash).
+  const recycler = new THREE.Group(); recycler.position.copy(RECY); raft.add(recycler);
+  { const gM = L(0x2a7a3a), dM = L(0x1a3a22);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.9, 1.1), gM); body.position.y = 0.2 + 0.95; recycler.add(body);
+    const hop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.35, 0.9), dM); hop.position.y = 2.25; recycler.add(hop);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.55), new THREE.MeshBasicMaterial({ map: canvasTex(512, 220, (g, w, h) => { g.fillStyle = '#081a0c'; g.fillRect(0, 0, w, h); g.fillStyle = '#80ff90'; g.font = 'bold 60px sans-serif'; g.textAlign = 'center'; g.fillText('RECYCLER', w / 2, 80); g.font = '34px sans-serif'; g.fillText('come close to sell', w / 2, 140); g.fillText('your backpack', w / 2, 185); }) }));
+    scr.position.set(0, 1.55, 0.56); recycler.add(scr);
+    [0xc87533, 0xd8dde2, 0xffc42a].forEach((c, i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 0.05), L(c)); b.position.set(-0.55 + i * 0.55, 0.55, 0.57); recycler.add(b); });
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0x60ff70 })); lamp.position.set(0.7, 2.55, 0); recycler.add(lamp); }
 
   // ---- Trash on the sea floor ----
   const itemMats = TIERS.map((t) => new THREE.MeshStandardMaterial({ color: t.col, metalness: 0.75, roughness: 0.3, emissive: t.col, emissiveIntensity: 0.06 }));   // (dull in the dark: the X-ray goggles beep when you're near)
@@ -290,7 +307,9 @@ export function buildOcean(scene) {
     root, items, raft, pack, goggles, rope, surfaceY: OCEAN_ORIGIN.y,
     // Build 158: only the reef squares near you are drawn.
     cull(headLocal) { const r = headLocal.y > -0.5 ? 60 : 35; for (const c of chunks.values()) c.g.visible = Math.hypot(Math.max(0, Math.abs(c.x - headLocal.x) - CH / 2), Math.max(0, Math.abs(c.z - headLocal.z) - CH / 2)) < r; },
-    dropPoint: W2(DROP), raftWorld: W2(RAFT), colliders: [new THREE.Box3(W2(RAFT).add(new THREE.Vector3(-1.3, -0.15, -1)), W2(RAFT).add(new THREE.Vector3(1.3, 0.2, 1)))],
+    dropPoint: W2(DROP), raftWorld: W2(RAFT), ropeWorld: W2(RAFT.clone().add(ROPE)), recyclerWorld: W2(RAFT.clone().add(RECY)),
+    colliders: [new THREE.Box3(W2(RAFT).add(new THREE.Vector3(-RAFT_W / 2, -0.15, -RAFT_D / 2)), W2(RAFT).add(new THREE.Vector3(RAFT_W / 2, 0.22, RAFT_D / 2))),
+      new THREE.Box3(W2(RAFT.clone().add(RECY)).add(new THREE.Vector3(-0.9, 0.2, -0.55)), W2(RAFT.clone().add(RECY)).add(new THREE.Vector3(0.9, 2.45, 0.55)))],
     placeItem,
     tick(t) {
       waveTex.offset.set(t * 0.01, t * 0.007);
@@ -382,13 +401,13 @@ export class Ocean {
         this.h.hud.announce(['BACKPACK ON', `Holds ${PACK_SIZE} things. Pick up trash: the deeper, the better.`], 4, '#80ff90');
         continue;
       }
-      const rx = w.raftWorld.x - 0.6, rz = w.raftWorld.z;
+      const rx = w.ropeWorld.x, rz = w.ropeWorld.z;
       if (Math.hypot(p.x - rx, p.z - rz) < 0.35 && p.y > O.y - 0.5 && p.y < O.y + 7) { this.h.sound.chime(); return 'home'; }
       let best = null, bd = 0.55;
       for (const it of w.items) { if (it.taken) continue; const d = p.distanceTo(_c2.copy(it.g.position).add(O)); if (d < bd) { bd = d; best = it; } }
       if (best) {
-        if (!this.worn) { this.h.sound.beep(180, 0.15, 0.15); this.h.hud.announce(['PUT ON THE BACKPACK FIRST', 'It floats on the raft where you fell in'], 3, '#ffb060'); continue; }
-        if (this.pack.length >= PACK_SIZE) { this.h.sound.beep(160, 0.2, 0.15); this.h.hud.announce(['BACKPACK FULL', 'Climb the rope on the raft and sell it at the RECYCLER'], 3, '#ffb060'); continue; }
+        if (!this.worn) { this.h.sound.beep(180, 0.15, 0.15); this.h.hud.announce(['PUT ON THE BACKPACK FIRST', 'It is on the raft, next to the RECYCLER'], 3, '#ffb060'); continue; }
+        if (this.pack.length >= PACK_SIZE) { this.h.sound.beep(160, 0.2, 0.15); this.h.hud.announce(['BACKPACK FULL', 'Swim back to the raft and sell it at the RECYCLER'], 3, '#ffb060'); continue; }
         const T = TIERS[best.tier];
         this.pack.push(T.id); this.save();
         best.taken = true; best.g.visible = false; best.back = 45;
@@ -396,6 +415,10 @@ export class Ocean {
         this.h.hud.toast(`+ ${T.name}: ${best.name}   (${this.pack.length}/${PACK_SIZE}, worth ${packValue(this.pack)})`, 2.5, '#' + new THREE.Color(T.col).getHexString());
       }
     }
+    // Build 160: the RECYCLER on the raft: come close with trash in your backpack and it pays you.
+    const rw = w.recyclerWorld, nearR = Math.hypot(head.x - rw.x, head.z - rw.z) < 2.3 && head.y > O.y - 1.5 && head.y < O.y + 4;
+    if (nearR && !this.nearR && this.pack.length) { const r = this.sell(); this.h.sound.chime(); this.h.pulse(0, 0.6, 200); this.h.pulse(1, 0.6, 200); this.h.earn(r.coins, 'OCEAN TRASH'); this.h.hud.announce(['RECYCLED!', `${r.n} things for ${r.coins} coins`], 4, '#80ff90'); }
+    this.nearR = nearR;
     // Picked-up trash comes back after a while (somewhere else).
     for (const it of w.items) if (it.taken && (it.back -= dt) <= 0) w.placeItem(it);
     return null;
