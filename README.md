@@ -502,3 +502,8 @@ It plays wherever the jump scare played before (Be The Monster and the other mod
 ### Build 141 - Smaller arms and heads
 - **Thinner arms, smaller hands:** the survivors' arms are about 28% thinner and their hands about 20% smaller. That covers your own arms and hands in first person, other players' models, swapped arms and ripped-off arms. Arm **reach is unchanged**, because the arms still stretch to wherever your controllers are, so climbing and running feel the same.
 - **Slightly smaller heads:** survivor heads are 10% smaller (head scale 0.8 to 0.72). Hats shrink with them.
+
+### Build 142 - New faces
+- **Glassy eyes:** survivors' eyes are now big, glossy, dark glass domes that catch the light (a wide reflection and a small one), set in **soft grey rims**. A thin ring in your **glow colour** stays round each pupil, so they're still HUSH's own.
+- **Calm mouth:** the open screaming mouth is now a short, flat, closed line (no tongue).
+- Inspired by a reference picture of a furry monkey character, but HUSH's own design, not a copy.

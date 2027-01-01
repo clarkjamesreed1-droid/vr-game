@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [142, 'New faces: glassy eyes', 'Survivors have big glossy dark glass eyes with grey rims and a thin glow ring, and a calm closed mouth.'],
   [141, 'Smaller arms and heads', 'Survivors have thinner arms, smaller hands and slightly smaller heads, on your own body and everyone else\'s.'],
   [140, 'Cheesy insides, thick necks', 'Tear a survivor open and out comes stringy, slimy, melted yellow cheese, not organs. Survivors have thick necks now.'],
   [139, 'Last survivor + death replay', 'One left: the lights go blood red and a lonely ticking drone plays. Caught? Watch a slow-mo replay from its eyes.'],

@@ -288,7 +288,9 @@ export function monkeyMaterials(code = 0) {
       emissive: 0xffffff, emissiveMap: tex(ec), emissiveIntensity: 1.2 }),
     mask: skinMaterial(),
     socket: new THREE.MeshBasicMaterial({ color: MONKEY.socket }),
-    eye: new THREE.MeshStandardMaterial({ color: 0xf4f1ea, emissive: 0x8a8680, roughness: 0.08, metalness: 0, fog: false }),
+    // build 142: glossy dark glass eyes that catch the light (our own look: a thin ring of your glow colour stays)
+    eye: new THREE.MeshPhongMaterial({ color: 0x0b0b12, specular: 0xffffff, shininess: 220, emissive: 0x050508 }),
+    rim: new THREE.MeshStandardMaterial({ color: 0x9a9aa2, roughness: 0.85 }),
     iris: irisMaterial(col.crack),
     lip: new THREE.MeshStandardMaterial({ color: 0x4a2a30, roughness: 0.35 }),
     earIn: new THREE.MeshStandardMaterial({ color: 0x9a7080, roughness: 0.6 }),
@@ -852,21 +854,21 @@ export function makeSurvivor(ci = 0, size = 1) {
   for (const x of [-1, 1]) {
     // Two big eyes: a dark socket, a wet white eyeball, a coloured iris with
     // fibres, a black pupil, a bright wet highlight and a heavy upper lid.
-    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), M.socket);
-    hole.scale.set(0.06, 0.065, 0.02);
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), M.rim);   // build 142: a soft grey rim round each eye
+    hole.scale.set(0.068, 0.073, 0.024);
     hole.position.set(x * 0.066, 0.035, 0.176);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.eye);
-    eye.scale.set(0.056, 0.06, 0.024);   // big round eyes
+    eye.scale.set(0.058, 0.062, 0.034);   // big round glassy domes (build 142)
     eye.position.set(x * 0.066, 0.035, 0.18);
     const iris = new THREE.Mesh(new THREE.CircleGeometry(1, 24), M.iris);
-    iris.scale.set(0.045, 0.049, 1);
-    iris.position.set(x * 0.064, 0.033, 0.2045);
+    iris.scale.set(0.05, 0.054, 1);
+    iris.position.set(x * 0.066, 0.035, 0.2135);
     const pupil = new THREE.Mesh(new THREE.CircleGeometry(1, 16), M.socket);
-    pupil.scale.set(0.039, 0.043, 1);   // mostly dark, with a thin coloured ring
-    pupil.position.set(x * 0.064, 0.033, 0.2055);
+    pupil.scale.set(0.046, 0.05, 1);   // dark glass, with a very thin glowing ring
+    pupil.position.set(x * 0.066, 0.035, 0.2145);
     const shine = new THREE.Mesh(new THREE.CircleGeometry(1, 10), M.shine);
-    shine.scale.setScalar(0.009);
-    shine.position.set(x * 0.064 + 0.014, 0.05, 0.2065);
+    shine.scale.set(0.016, 0.01, 1); shine.rotation.z = 0.5;   // a wide window-like reflection
+    shine.position.set(x * 0.066 + 0.016, 0.055, 0.2155);
     const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), pale);
     lid.scale.set(0.046, 0.053, 0.023);
     lid.position.set(x * 0.058, 0.036, 0.183);
@@ -874,7 +876,8 @@ export function makeSurvivor(ci = 0, size = 1) {
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), M.fur);
     brow.rotation.z = Math.PI / 2 + x * 0.22;
     brow.position.set(x * 0.06, 0.088, 0.178);
-    head.add(iris, pupil, shine);   // no heavy lids or brows: wide-eyed
+    const shine2 = shine.clone(); shine2.scale.setScalar(0.005); shine2.position.set(x * 0.066 - 0.02, 0.02, 0.2155);
+    head.add(iris, pupil, shine, shine2);   // no heavy lids or brows: wide-eyed
     // Nostrils.
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), M.socket);
     nostril.scale.set(0.008, 0.011, 0.006);
@@ -893,11 +896,12 @@ export function makeSurvivor(ci = 0, size = 1) {
   }
   // A big open mouth, with a tongue inside (build 110).
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.socket);
-  mouth.scale.set(0.074, 0.054, 0.026);
-  mouth.position.set(0, -0.098, 0.198);
+  mouth.scale.set(0.04, 0.0055, 0.01);   // build 142: a calm closed mouth, a short flat line
+  mouth.position.set(0, -0.092, 0.218);
   const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.lip);   // the tongue
   lowerLip.scale.set(0.032, 0.013, 0.008);
   lowerLip.position.set(0, -0.122, 0.22);
+  lowerLip.visible = false;   // (no tongue with a closed mouth)
   head.add(mouth, lowerLip);
   head.position.copy(HEAD);
   head.scale.setScalar(0.72);   // build 111: a smaller head (hats scale with it); build 141: a tad smaller again (was 0.8)

@@ -633,3 +633,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 141
 - Model arms: roundLimb 0.064/0.05 -> 0.046/0.036, hand 1.8 -> 1.45, shoulder ball 0.068 -> 0.05 (the loose arm and the stumps match). First person: SURV_ARM 0.72 thins the arm cylinders (only as a survivor; monster arms unchanged), SURV_HAND 1.0 (was 1.25). Reach (maxArmLength) isn't touched.
+
+## Build 142
+- monkeyMaterials: eye is a dark Phong glass (shininess 220), plus a new grey 'rim' material for the old socket mesh (made a bit bigger). Iris and pupil moved onto the front of the deeper dome, with a very thin ring. Two shine decals. The mouth is a flattened sphere line, and lowerLip is hidden.
