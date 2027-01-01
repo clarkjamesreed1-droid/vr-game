@@ -87,7 +87,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Better swimming and the raft recycler - build 160';
+export const BUILD = 'The shark - build 161';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -194,15 +194,15 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'esc', label: 'ESCAPE THE MONSTERS', x: 0, color: 0x8a30ff },
   // Build 73: the spot right of the blast door gets covered when the door rolls open,
   // so ESCAPE THE MONSTERS is left of it and BE THE MONSTER is on the front wall, by the tunnel.
-  { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'left', z: -38, y: 18, scale: 2.5 },   // build 152: a GIANT portal (just smaller than the blast door)   // build 152: the HIGHEST ledge (level 5)
+  { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'left', z: -38, y: 32, scale: 2.5 },   // build 152: a GIANT portal (just smaller than the blast door)   // build 152: the HIGHEST ledge (level 5)
   // Build 151: the portals up the walls sit on ledges at 3 heights (bounce up on the giant trampoline).
-  { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38, y: 4.5 },
-  { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, y: 4.5, bare: true },
+  { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38, y: 8 },
+  { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, y: 8, bare: true },
   // Build 79: these four moved up to FLOOR 2 (stairs in the left wall).
-  { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -33.5, y: 9 },
-  { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'right', z: -33.5, y: 9 },
-  { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'left', z: -42.5, y: 13.5 },
-  { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -42.5, y: 13.5 },
+  { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -33.5, y: 16 },
+  { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'right', z: -33.5, y: 16 },
+  { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'left', z: -42.5, y: 24 },
+  { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -42.5, y: 24 },
   // (Build 93: the salvage places are no longer a portal: walk down the
   // school hallway off the hall's left wall.)
 ]);
@@ -227,7 +227,7 @@ const grannyWorld = TEST_ROOM ? null : buildGrandmaHouse(scene);
 const escRoom = TEST_ROOM ? null : buildEscapeRoom(scene);
 let hubStairWait = 0;
 // Build 151: the giant trampoline (m/s up: first bounce, extra each bounce, most).
-const TRAMP_MIN = 7, TRAMP_GAIN = 3.2, TRAMP_MAX = 24.5;   // (build 154: up to the dark opening at 29 m)   // (build 152: higher max, for level 5; build 153: builds up about twice as fast)
+const TRAMP_MIN = 7, TRAMP_GAIN = 4.5, TRAMP_MAX = 31;   // (build 161: up to the dark opening at 44 m, in about 7 bounces)   // (build 154: up to the dark opening at 29 m)   // (build 152: higher max, for level 5; build 153: builds up about twice as fast)
 let trampFall = 0, trampCool = 0;
 const escPortal = hub?.portals.find((p) => p.id === 'esc');
 const escSpot = escPortal ? buildBoardSpot(hub.group, escPortal.x, escPortal.world.z - HUB_ORIGIN.z) : null;
@@ -1879,6 +1879,7 @@ const ocean = TEST_ROOM ? null : new Ocean(oceanWorld, {
   splash: (vy) => { sound.whoosh(); pulseBoth(Math.min(1, 0.3 + Math.abs(vy) / 20), 200); },
   pulse: (i, a, ms) => pulse(i, a, ms),
   earn: (n, why) => earnCoins(n, why),   // build 160: the recycler on the raft
+  bite: () => { sound.growl(); pulseBoth(1, 500); deathFx.material.color.setHex(0x8a0000); deathFade = 0.8; },   // build 161: the shark
 });
 let oceanGrip = [false, false], recyclerNear = false, oceanFar = null;
 function goOcean() {
@@ -1926,9 +1927,33 @@ const SWIM = { sink: 0.35, drag: 1.25, push: 1.8, min: 0.45, max: 4.6 };
 // Build 158: the ocean swims much easier: less drag, a stronger pull, even slow strokes count, a higher top speed.
 // Build 160: and like real swimming, PULLING the water back pushes you forward hard, while bringing
 // your arms forward again (the recovery) hardly pushes you back at all (recover: 0.12 of the push).
-const OCEAN_SWIM = { sink: 0.12, drag: 0.7, push: 3.4, min: 0.2, max: 8, recover: 0.12 };
+// Build 161: the ocean swims LIKE WALKING: push the water back with your arms exactly like pushing off the
+// ground, and your body moves with your hand (1 to 1, a bit boosted), then glides on. Reaching forward again does nothing.
+const OCEAN_SWIM = { sink: 0.12, drag: 0.9, max: 9, walk: 1.6 };
+// Walking-style swimming: each hand's movement (minus any part going the way you face: that's reaching forward)
+// is the speed the water pushes you at, the opposite way. Your speed is raised to at least that (never lowered),
+// so a stroke moves you just like a push off the ground and you keep gliding between strokes.
+function swimWalk(dt, handLocals, S) {
+  const f = _swimF.set(0, 0, -1).applyAxisAngle(_swimUp, new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y);
+  handLocals.forEach((h, i) => {
+    if (!h) { swimPrev[i] = null; return; }
+    const prev = swimPrev[i];
+    if (prev && !loco.hands[i].contact) {
+      const v = _swimV.copy(h).sub(prev).divideScalar(Math.max(dt, 1e-4));
+      if (v.length() < 10) {
+        const along = v.dot(f); if (along > 0) v.addScaledVector(f, -along);   // reaching forward: no push
+        const push = v.multiplyScalar(-S.walk), sp = push.length();
+        if (sp > 0.25) { const dir = push.divideScalar(sp), cur = loco.velocity.dot(dir); if (sp > cur) loco.velocity.addScaledVector(dir, (sp - cur) * Math.min(1, dt * 14)); }
+      }
+    }
+    swimPrev[i] = h.clone();
+  });
+  if (loco.velocity.length() > S.max) loco.velocity.setLength(S.max);
+}
+const _swimV = new THREE.Vector3();
 const swimPrev = [null, null], _swimF = new THREE.Vector3(), _swimUp = new THREE.Vector3(0, 1, 0);
 function swimStroke(dt, handLocals, S = SWIM) {
+  if (S.walk) return swimWalk(dt, handLocals, S);
   handLocals.forEach((h, i) => {
     if (!h) { swimPrev[i] = null; return; }
     const prev = swimPrev[i];

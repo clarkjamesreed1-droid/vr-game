@@ -27,16 +27,16 @@ export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 6
 export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, HALL.z1 + 0.4), rotY: 0 };
 const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-width, back wall (z = -HD), front wall (z = HZ1), height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
-const RW = 9, RH = 41, RZ = -46;          // (build 151: tall, for the trampoline and the portal ledges; build 152: 23 m for level 5)          // modes room half-width, height, back wall
+const RW = 9, RH = 58, RZ = -46;   // (build 161: much taller: the floors are twice as high)          // (build 151: tall, for the trampoline and the portal ledges; build 152: 23 m for level 5)          // modes room half-width, height, back wall
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
 export const F2 = 5.2, H2 = 5.8, STAIR_Z = -42.5;   // (build 150 balcony; build 151 replaced it with ledges, see LEDGES)
 // Build 151: THE GIANT TRAMPOLINE. The game modes room's floor is one huge trampoline; the portals
 // sit on ledges up the side walls at three heights. Bounce higher and higher to reach the high ones.
 export const TRAMP = { x0: -6, x1: 6, z0: -43, z1: -33 };   // the springy mat (local); a solid floor rim goes round it
-export const LEDGE_Y = [4.5, 9, 13.5, 18];
+export const LEDGE_Y = [8, 16, 24, 32];   // (build 161: twice as high, for longer bounces)
 // Build 154: THE DARK OPENING, high above Be The Monster: not a portal, a hole in the wall (about
 // the size of the blast door) into a black shaft. Jump in and you fall into the caves (the Mines).
-export const PIT = { y: 29, z0: -41, z1: -35, h: 9, deep: -60 };   // build 152: level 5 (18 m) is BE THE MONSTER, the highest
+export const PIT = { y: 44, z0: -41, z1: -35, h: 9, deep: -60 };   // (build 161: up at 44 m)   // build 152: level 5 (18 m) is BE THE MONSTER, the highest
 const T = 0.4;                           // wall thickness
 // Build 93: the long hallway out of the hall's left wall to the abandoned school.
 export const SCHOOL_HALL = { z: 10, half: 2, len: 46, h: 4.5 };

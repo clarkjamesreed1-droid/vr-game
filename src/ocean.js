@@ -29,6 +29,7 @@ const RAFT = new THREE.Vector3(6, 0, -7);             // the raft with the backp
 const RAFT_W = 7, RAFT_D = 7;
 const ROPE = new THREE.Vector3(-2.6, 0, -2.6), RECY = new THREE.Vector3(1.6, 0, -1.6);   // (raft-local)
 const ITEM_COUNT = 360;
+const DEEP_Z = -250;   // build 161: past here (about 20 m deep and more) is the shark's water
 
 // ---- Build 156: THE DEEP CAVE. In the far (deep) end, a cave mouth in the mountain; the tunnel winds
 // down through the rock into a big cavern about 85 m deep, where the best trash is (mostly diamonds).
@@ -302,9 +303,30 @@ export function buildOcean(scene) {
   for (let i = 0; i < ITEM_COUNT; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow);  const it = { g, glow }; placeItem(it); items.push(it); }
   for (let i = 0; i < 22; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow);  const it = { g, glow, cave: true }; placeItem(it); items.push(it); }
 
+  // ---- Build 161: THE SHARK. It lives in the deep water (far from the raft) and hunts anyone who swims out there.
+  const shark = new THREE.Group(); root.add(shark);
+  { const top = L(0x5a6470), belly = L(0xe4e6e2), dark = new THREE.MeshBasicMaterial({ color: 0x050505 }), gum = L(0x5a1818), tooth = L(0xf4f0e0);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), top); body.scale.set(0.62, 0.7, 2.1); shark.add(body);
+    const bel = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), belly); bel.scale.set(0.6, 0.66, 2.05); bel.position.y = -0.02; shark.add(bel);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), top); snout.scale.set(0.45, 0.42, 0.9); snout.position.set(0, 0.08, 1.6); shark.add(snout);
+    // the mouth: open a little, rows of teeth
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.2), gum); mouth.scale.set(0.42, 0.5, 0.6); mouth.position.set(0, -0.12, 1.55); shark.add(mouth);
+    const tg = new THREE.ConeGeometry(0.035, 0.11, 4);
+    for (let k = 0; k < 14; k++) { const a = -1.2 + k * (2.4 / 13); const t1 = new THREE.Mesh(tg, tooth); t1.position.set(Math.sin(a) * 0.36, -0.13, 1.55 + Math.cos(a) * 0.5); t1.rotation.x = Math.PI; shark.add(t1); const t2 = new THREE.Mesh(tg, tooth); t2.position.set(Math.sin(a) * 0.33, -0.28, 1.5 + Math.cos(a) * 0.45); shark.add(t2); }
+    for (const x of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), dark); e.position.set(x * 0.36, 0.14, 1.45); shark.add(e);
+      for (let g = 0; g < 4; g++) { const gill = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.32, 0.03), dark); gill.position.set(x * 0.6, 0.0, 0.85 - g * 0.13); gill.rotation.z = x * 0.15; shark.add(gill); } }
+    const fin = (w, h, d) => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(d, 0); sh.lineTo(-w * 0.35, h); sh.lineTo(0, 0); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }); g.translate(0, 0, -0.03); g.rotateY(-Math.PI / 2); return g; };
+    const dorsal = new THREE.Mesh(fin(0.9, 0.9, 0.9), top); dorsal.position.set(0, 0.55, 0.2); shark.add(dorsal);
+    for (const x of [-1, 1]) { const pf = new THREE.Mesh(fin(0.7, 0.75, 0.6), top); pf.position.set(x * 0.45, -0.3, 0.7); pf.rotation.z = x * 1.9; pf.rotation.y = x * 0.4; shark.add(pf); }
+    const tail = new THREE.Group(); tail.position.set(0, 0, -1.9); shark.add(tail); shark.userData.tail = tail;
+    const stalk = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), top); stalk.scale.set(0.22, 0.28, 0.7); stalk.position.z = -0.3; tail.add(stalk);
+    const up = new THREE.Mesh(fin(0.9, 1.1, 0.5), top); up.position.set(0, 0.05, -0.75); up.rotation.x = -0.5; tail.add(up);
+    const lo = new THREE.Mesh(fin(0.6, 0.7, 0.4), top); lo.position.set(0, -0.05, -0.75); lo.rotation.x = Math.PI + 0.6; tail.add(lo); }
+  shark.scale.setScalar(1.3);
+
   const W2 = (v) => v.clone().add(OCEAN_ORIGIN);
   return {
-    root, items, raft, pack, goggles, rope, surfaceY: OCEAN_ORIGIN.y,
+    root, items, raft, pack, goggles, rope, shark, surfaceY: OCEAN_ORIGIN.y,
     // Build 158: only the reef squares near you are drawn.
     cull(headLocal) { const r = headLocal.y > -0.5 ? 60 : 35; for (const c of chunks.values()) c.g.visible = Math.hypot(Math.max(0, Math.abs(c.x - headLocal.x) - CH / 2), Math.max(0, Math.abs(c.z - headLocal.z) - CH / 2)) < r; },
     dropPoint: W2(DROP), raftWorld: W2(RAFT), ropeWorld: W2(RAFT.clone().add(ROPE)), recyclerWorld: W2(RAFT.clone().add(RECY)),
@@ -336,7 +358,43 @@ export class Ocean {
     this.w.pack.visible = !this.worn; this.w.goggles.visible = !this.hasGoggles; this.xray = this.hasGoggles;
     this.h.teleport(this.w.dropPoint);
     this.h.loco.velocity.set(0, -6, 0);
+    this.resetShark();
     this.fresh = 2;   // (the frame you fell in on can still move you: put you at the drop point again next frame)
+  }
+  // ---- Build 161: the shark ----
+  resetShark() { const sh = this.w.shark; sh.position.set(0, -25, -420); this.sk = { mode: 'patrol', goal: new THREE.Vector3(), t: 0, bite: 0, tailT: 0, lunge: 0 }; this.newGoal(); }
+  newGoal() { const x = AREA.x0 + 20 + Math.random() * (AREA.x1 - AREA.x0 - 40), z = DEEP_Z - 20 - Math.random() * (-AREA.z0 + DEEP_Z - 40); this.sk.goal.set(x, floorY(x, z) + 3 + Math.random() * 10, z); }
+  updateShark(dt, t, head) {
+    const sh = this.w.shark, sk = this.sk, O = OCEAN_ORIGIN, hl = _s1.set(head.x - O.x, head.y - O.y, head.z - O.z);
+    const depth = -hl.y, inDeep = this.under && hl.z < DEEP_Z + 30 && depth > 10 && !this.inCave;
+    const dist = sh.position.distanceTo(hl);
+    sk.bite = Math.max(0, sk.bite - dt);
+    if (sk.mode === 'patrol' && inDeep && dist < 40 && sk.bite <= 0) { sk.mode = 'chase'; this.h.sound.growl?.(); this.h.pulse(0, 0.8, 300); this.h.pulse(1, 0.8, 300); this.h.hud.announce(['SHARK!', 'Swim back to shallow water!'], 3, '#ff4040'); }
+    if (sk.mode === 'chase' && (!inDeep || dist > 70)) { sk.mode = 'patrol'; this.newGoal(); }
+    let target = sk.goal, speed = 3;
+    if (sk.mode === 'chase') { target = hl; speed = 4.4; if (dist < 7 && sk.lunge <= 0) sk.lunge = 0.7; }
+    if (sk.lunge > 0) { sk.lunge -= dt; speed = 8; }
+    const dir = _s2.copy(target).sub(sh.position); const dl = dir.length();
+    if (sk.mode === 'patrol' && dl < 4) this.newGoal();
+    if (dl > 0.01) {
+      dir.divideScalar(dl);
+      _look.position.copy(sh.position); _look.lookAt(target);   // turn toward the target at a fixed rate, then swim forward
+      sh.quaternion.rotateTowards(_look.quaternion, dt * (sk.mode === 'chase' ? 2.2 : 0.9));
+      sh.position.addScaledVector(_s4.set(0, 0, 1).applyQuaternion(sh.quaternion), speed * dt);
+    }
+    // stay in the water: above the sea floor, below the surface, inside the cliffs
+    const fy = floorY(sh.position.x, sh.position.z) + 1.5; if (sh.position.y < fy) sh.position.y = fy; if (sh.position.y > -1.5) sh.position.y = -1.5;
+    sh.position.x = THREE.MathUtils.clamp(sh.position.x, AREA.x0 + 4, AREA.x1 - 4); sh.position.z = THREE.MathUtils.clamp(sh.position.z, AREA.z0 + 4, AREA.z1 - 20);
+    sk.tailT += dt * (speed * 1.6); sh.userData.tail.rotation.y = Math.sin(sk.tailT) * 0.45;
+    // THE BITE: you lose half your backpack and wake up back at the raft.
+    if (sk.mode === 'chase' && dist < 2.4 && sk.bite <= 0) {
+      const lost = Math.ceil(this.pack.length / 2); this.pack.splice(this.pack.length - lost, lost); this.save();
+      this.h.bite(); sk.bite = 6; sk.mode = 'patrol'; sk.lunge = 0; this.newGoal();
+      this.h.hud.announce(['THE SHARK GOT YOU!', lost ? `You lost ${lost} thing${lost > 1 ? 's' : ''} from your backpack` : 'Stay out of the deep water...'], 4, '#ff3030');
+      this.h.teleport(this.w.dropPoint); this.h.loco.velocity.set(0, -6, 0);
+      return true;
+    }
+    return false;
   }
   leave() { this.xray = false; this.active = false; this.w.root.visible = false; this.under = false; }
   // hands: [{ pos, gripDown, grip }]. Returns 'home' when you climb the rope.
@@ -344,6 +402,7 @@ export class Ocean {
     if (!this.active) return null;
     const w = this.w, loco = this.h.loco, O = OCEAN_ORIGIN;
     if (this.fresh > 0) { this.fresh--; this.h.teleport(w.dropPoint); loco.velocity.set(0, -6, 0); return null; }
+    if (this.updateShark(dt, t, head)) return null;
     w.tick(t); w.cull(_v.set(head.x - O.x, head.y - O.y, head.z - O.z));
     const lx = head.x - O.x, lz = head.z - O.z;
     const body = loco.cfg.bodyLength ?? 0.75;
@@ -430,4 +489,5 @@ export class Ocean {
     return { coins: v, n };
   }
 }
+const _look = new THREE.Object3D(), _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _s4 = new THREE.Vector3();
 const _v = new THREE.Vector3(), _m = new THREE.Vector3(), _n = new THREE.Vector3(), _c2 = new THREE.Vector3(), _r = new THREE.Vector3();

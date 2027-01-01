@@ -727,3 +727,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - OCEAN_SWIM.recover = 0.12: in swimStroke, the part of the hand velocity along the head's horizontal facing direction (hand moving forward = recovery) is scaled to 12 % before the push. drag 0.5 -> 0.7. Flooded Caves (SWIM) unchanged.
 - Raft 7 x 7 m (instanced logs), one Box3 collider for the deck plus one for the recycler. ROPE and RECY are raft-local; ocean world exposes ropeWorld / recyclerWorld. Sell on entering 2.3 m of the recycler (edge-triggered) via host.earn.
 - Pose handler: r.dead / r.out reset when the remote's state isn't round/survival/forest/hotel (they stuck at true after a death, and show requires !dead).
+
+## Build 161
+- Shark (ocean.js): a Group of merged-looking primitives (body, belly, snout, teeth, gills, extruded fins, swinging tail), scale 1.3. AI in Ocean.updateShark: patrol random goals past DEEP_Z = -250; chase when you're under water, past DEEP_Z + 30, deeper than 10 m, not in the cave and within 40 m; gives up outside that or beyond 70 m. Turns with quaternion.rotateTowards (lerping a direction got stuck facing directly away). Speeds 3 / 4.4 / lunge 8 under 7 m. Bite under 2.4 m: lose ceil(half) of the pack, host.bite (red flash, growl), teleport to the drop point, 6 s cooldown.
+- OCEAN_SWIM walk mode (swimWalk): per hand, v = -(hand velocity minus its forward component) * 1.6; velocity along v is raised toward |v| (never lowered), drag 0.9, max 9.
+- Trampoline room: RH 58, LEDGE_Y [8, 16, 24, 32], PIT.y 44. TRAMP_GAIN 4.5, TRAMP_MAX 31, maxFallSpeed 33. Peaks 5.0 10.3 17.4 26.4 37.1 48.1.
