@@ -44,7 +44,7 @@ test('free cannon aims any way round, pitch kept in range', () => {
 });
 
 test('party fits under low ceilings', () => {
-  assert.equal(partyArea('hub').top, 11.6);   // build 126: the hall is 12 m tall
+  assert.equal(partyArea('hub').top, 13.6);   // build 162: the new lobby is 14 m tall
   const low = partyArea('round', 3.0);
   assert.equal(low.top, 3.0);
   const b = ballHeights(3.0);

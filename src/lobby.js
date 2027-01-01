@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { cutWall, addView } from './hangout.js';
 import { placeProps, mergeByMaterial } from './map.js';
 import { buildTerminal } from './terminal.js';
+import { decorator, wallpaper as vwallpaper, tiles as vtiles, RED as VRED, HOT as VHOT, PINK as VPINK } from './valentine.js';
 
 export const LOBBY_ORIGIN = new THREE.Vector3(200, 0, 0);
 export const MONSTER_DOOR_Z = -5; // doorway in the west wall
@@ -340,11 +341,10 @@ export function buildLobby(scene) {
     group.add(m);
   };
 
-  const wallTex = wallpaper();
-  wallTex.repeat.set(14, 4.4);
-  const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
-  box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: floorTex() }));
-  box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0x5c5c5e }));
+  // Build 162: Valentine's Day here too: plain red walls, pink and cream tiles, a soft pink roof.
+  const wallMat = new THREE.MeshLambertMaterial({ map: vwallpaper([14, 4.4]) });
+  box(-HALF, -1, -HALF, HALF, 0, HALF, new THREE.MeshLambertMaterial({ map: vtiles([HALF, HALF]) }));
+  box(-HALF, HEIGHT, -HALF, HALF, HEIGHT + 0.3, HALF, new THREE.MeshLambertMaterial({ color: 0xfbe4ee }));
   box(-HALF - T, 0, -HALF - T, HALF + T, HEIGHT, -HALF, wallMat); // poster wall (north)
   box(-HALF - T, 0, HALF, HALF + T, HEIGHT, HALF + T, wallMat);
   // West wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
@@ -366,6 +366,22 @@ export function buildLobby(scene) {
     { ch: 'o', x: -9, z: -7.2 - E, dir: [0, -1] },
     { ch: 'a', x: 9.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 10.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 }, { ch: 'a', x: 11.4, z: -7.6 - E, dir: [0, -1], cs: 0.8 },   // clear of the big posters
   ]);
+
+  // ---- Build 162: Valentine's decorations ----
+  const VD = decorator(group, O, colliders);
+  { const n = -HALF + 0.1, sW = HALF - 0.1, w = -HALF + 0.1, e = HALF - 0.1;
+    for (const x of [-10.5, -6, 6, 10.5]) VD.heart(x, 6.6, n, 0.7, x < 0 ? VHOT : VRED, 0, 0x400018);
+    for (const x of [-11, 11]) VD.heart(x, 6.6, sW, 0.7, VHOT, Math.PI, 0x400018);
+    for (const z of [-9, 9]) { VD.heart(w, 6.6, z, 0.7, VRED, Math.PI / 2, 0x400018); VD.heart(e, 6.6, z, 0.7, VHOT, -Math.PI / 2, 0x400018); }
+    for (let z = -12; z < HALF; z += 5) VD.lights(new THREE.Vector3(-HALF + 0.5, HEIGHT - 0.3, z), new THREE.Vector3(HALF - 0.5, HEIGHT - 0.3, z + 2), 24, 1.2);
+    for (const [x, z] of [[-12.6, -12.6], [12.6, -12.6], [-12.6, 12.6], [12.6, 12.6], [-12.6, 1.6], [12.6, 4.4]]) VD.roses(x, z, 0.45);
+    for (const [x, z] of [[-11, -11], [11, -10], [-11, 10], [10, 11], [0, -12], [0, 12]])
+      for (let k = 0; k < 3; k++) VD.balloon(x + (k - 1) * 0.35, 2.6 + k * 0.3 + (k % 2) * 0.2, z + (k % 2) * 0.3, [VRED, VHOT, VPINK][k]);
+    VD.rug(0, -5, 2.6, VHOT); VD.rug(0, 8.5, 2.2, VRED);
+    VD.teddy(-12.8, 0.55, 12.2, 0.8, 1.3); VD.teddy(12.8, 0.55, -12.2, -2.3, 1.3);
+    VD.sign("HAPPY VALENTINE'S DAY", 5, 1.1, 0, 7.6, sW - 0.02, Math.PI);
+  }
+  group.userData.vtick = (t) => VD.tick(t);
 
   // ---- Build 114: the wall between the two rooms --------------------------------
   {

@@ -619,3 +619,14 @@ The Haunted School (a Be The Monster map since build 148) is about twice as big,
 - **THE SHARK** lives in the deep ocean (about 250 m out from the raft and further, where the water is 20 m deep and more, the same place the gold and diamonds are). It cruises around, and if you swim out there it comes for you: a growl, a buzz in your hands and "SHARK! Swim back to shallow water!". It turns and chases, and lunges when it gets close. **If it bites you, you lose half your backpack** and wake up back at the raft. Get to shallow water (or into the Deep Cave) and it gives up. You can't kill it.
 - **Swimming works like walking now:** push the water back with your arms just like pushing off the ground and your body moves with your hands (a little boosted), then glides on. Reaching your arms forward again does nothing, and holding still keeps you still. Push down to rise, push up to sink, push sideways to turn.
 - **The trampoline room floors are twice as high:** the portal ledges are now at 8, 16, 24 and 32 m (Be The Monster at the top), and the dark opening to the ocean is up at 44 m. The trampoline bounces harder to match: about 5, 10, 17, 26, 37, then 48 m, so six bounces take you to the top.
+
+### Build 162 - The new lobby
+The warehouse spawn is gone. The new lobby is built from the player's drawing: a big **Valentine's Day octagon** with plain red walls, pink and cream tiles, hearts, heart balloons, roses, fairy lights, plants, couches and teddy bears.
+- **Spawn:** at the end of a hallway (the lore boards hang here now). The free cannon is on the left. Walk through a heart arch into the octagon; the **computer** is on your right as you come in.
+- **The trampoline tower** (the game modes room) stands in the middle, with a big doorway straight in (no tunnel). The dark opening above the portals is gone.
+- **The hole in the floor** (in front of the tower) drops you into **the ocean**. The **recycler** is right next to it.
+- **Left wall:** the item shop door, and the developer room as a little building (door on its far side).
+- **Right wall:** head basketball (the play warehouse, with the head hoops) and monster select.
+- **Back wall: THE GAUNTLET**, a new obstacle course over pink goo: stepping stones, a balance beam with two swinging heart hammers, bobbing platforms, then a climbing wall up to the finish. It has checkpoints and a timer; finishing pays 3 coins (8 for a new best time). A pad at the top takes you back.
+- **Gone:** the press, the furnace, the conveyor belts, the crates and catwalk, the zipline and the vents.
+- **The Be The Monster lobby** is Valentine's too: red walls, tiles, hearts, balloons, roses, lights.
