@@ -67,18 +67,18 @@ test('ties are broken at random among the leaders', () => {
 test('invalid poster index is ignored', () => {
   const v = new VoteCycle();
   assert.equal(v.vote('a', 5), false);
-  assert.equal(PHASES[0].options.length, 6); // Backrooms, Santa's Workshop, Labyrinth, Circus, Playplace, Theater
+  assert.equal(PHASES[0].options.length, 7); // Backrooms, Santa's Workshop, Labyrinth, Circus, Playplace, Theater, Haunted School
 });
 
 test('build 124: each map vote shows 3 different maps at random', () => {
   const seen = new Set();
-  for (let k = 0; k < 40; k++) {
+  for (let k = 0; k < 80; k++) {
     const v = new VoteCycle();
     assert.equal(v.phase.options.length, 3);
     assert.equal(new Set(v.phase.options.map((o) => o.id)).size, 3);
     v.phase.options.forEach((o) => seen.add(o.id));
   }
-  assert.equal(seen.size, 6, 'every map comes up');
+  assert.equal(seen.size, PHASES[0].options.length, 'every map comes up');
   const v = new VoteCycle(); v.setMapChoices(['theater', 'circus', 'workshop']);
   assert.deepEqual(v.phase.options.map((o) => o.id), ['theater', 'circus', 'workshop']);
 });

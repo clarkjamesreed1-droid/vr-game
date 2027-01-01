@@ -16,6 +16,7 @@ export const PHASES = [
       { id: 'circus', label: 'THE CIRCUS', icon: 'circus' },
       { id: 'playplace', label: 'THE PLAYPLACE', icon: 'playplace' },
       { id: 'theater', label: 'THE THEATER', icon: 'theater' },   // build 124
+      { id: 'hauntedschool', label: 'HAUNTED SCHOOL', icon: 'school' },   // build 148
     ],
   },
   {

@@ -159,6 +159,15 @@ const ICONS = {
     g.fillStyle = '#05060a'; g.fillRect(cx - 22, cy - 25, 44, 60);
     g.fillStyle = '#ffffff'; g.fillRect(cx - 12, cy - 6, 6, 4); g.fillRect(cx + 6, cy - 6, 6, 4);
   },
+  school(g, cx, cy) {
+    // Build 148: a chalkboard with a red scrawl, an apple on top.
+    g.fillStyle = '#6a4a2a'; g.fillRect(cx - 110, cy - 70, 220, 140);
+    g.fillStyle = '#1e3a2a'; g.fillRect(cx - 100, cy - 60, 200, 120);
+    g.fillStyle = '#eeeee0'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText('A B C', cx, cy - 10);
+    g.fillStyle = '#c01010'; g.font = 'bold 40px sans-serif'; g.fillText('RUN', cx, cy + 40);
+    g.fillStyle = '#c02020'; g.beginPath(); g.arc(cx + 70, cy - 88, 18, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3a7a2a'; g.fillRect(cx + 68, cy - 112, 4, 10);
+  },
   theater(g, cx, cy) {
     // Build 124: a dark theater, rows of red seats from behind, a glowing screen with a figure on it.
     g.fillStyle = '#120608'; g.fillRect(cx - 115, cy - 100, 230, 200);

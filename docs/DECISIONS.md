@@ -655,3 +655,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 147
 - MONKEY_COLORS replaced with natural fur tones. `crack` is kept as a light tint because name tags and the terminal still use it.
 - monkeyMaterials draws pattern strokes in `mark` = fur * 0.5 instead of the glow colour. The G key handler is disabled. The glow index is still packed in look codes for compatibility, but it no longer changes anything you can see on the fur.
+
+## Build 148
+- The Haunted School (`src/maps/hauntedschool.js`, map id `hauntedschool`, style `hschool`) is a normal text-layout Be the Monster map built by a generator like the Circus/Theater, so the AI, scrolls, gate, themes and monsters work with no special code. Its own design (the Gilla VR school idea, not a copy). Separate from the build 93 salvage school (`src/school.js`, style `school`).
+- Origin (-1800, -1800), away from everything else. No atrium wing / openUp / addCreative, so `ROOMS` cell bounds stay right for the decorations; main.js nudges it like the other maps.
+- New layout characters: `,` hallway floor (lockers go on the inner walls beside it; solid 0.4 m deep) and `D` a desk (solid 1 x 0.75 x 0.64 m, blocked in the AI grid; `d` is already the bed). `decorateHauntedSchool` draws desks, chairs, lockers, books, chalkboards, gym floor and hoops, trays, papers, blood, trophy case, wall writing as merged meshes.
+- Written as build 82 in another session, which collided with builds 82-146 pushed meanwhile; re-done on top (build 148).
+- tests/hauntedschool.test.mjs: every spawn, scroll spot, the monster and the gate reachable; every room walkable; every shelf/bleacher climbable. vote.test counts maps from PHASES instead of a fixed 6.
+
