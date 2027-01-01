@@ -917,7 +917,7 @@ export class Mine {
   get W() { return this.inWater ? this.wet : this.w; }   // the cave you're in
   colliders(head) { return this.W.colliders(head); }
   inCamp(p) { const c = this.w.camp; return p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1; }
-  enter() {
+  enter(fall = false) {   // build 154: fall = you dropped down the dark shaft from the hub (you land in the camp)
     this.active = true;
     if (this.inWater) this.h.setWater?.(false);
     this.inWater = false;
@@ -932,8 +932,8 @@ export class Mine {
     Object.assign(this.cart, { s: 1.2, moving: false, inT: 0, armed: true, v: 0, rider: false }); this.placeCart();
     this.lift.reset(true);
     const E = this.w.elevator;
-    this.lift.arrive(8);
-    this.h.teleport(new THREE.Vector3(E.x, E.awayY, E.z));
+    if (fall) { this.lift.reset(true); this.h.teleport(this.w.campSpawn.clone().add(new THREE.Vector3(0, 2.5, 0))); }
+    else { this.lift.arrive(8); this.h.teleport(new THREE.Vector3(E.x, E.awayY, E.z)); }
     this.drawShop(true); this.drawBoard(true);
     this.h.hud.announce(['THE STARTER MINE', 'Put on the backpack, swing your pickaxe at the ore, sell it at THE REFINERY', 'Something lives in the caves. It hears your pickaxe.'], 8, '#ffb060');
   }

@@ -86,7 +86,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Faster bounces - build 153';
+export const BUILD = 'The dark opening to the caves - build 154';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -226,7 +226,7 @@ const grannyWorld = TEST_ROOM ? null : buildGrandmaHouse(scene);
 const escRoom = TEST_ROOM ? null : buildEscapeRoom(scene);
 let hubStairWait = 0;
 // Build 151: the giant trampoline (m/s up: first bounce, extra each bounce, most).
-const TRAMP_MIN = 7, TRAMP_GAIN = 3.2, TRAMP_MAX = 20.5;   // (build 152: higher max, for level 5; build 153: builds up about twice as fast)
+const TRAMP_MIN = 7, TRAMP_GAIN = 3.2, TRAMP_MAX = 24.5;   // (build 154: up to the dark opening at 29 m)   // (build 152: higher max, for level 5; build 153: builds up about twice as fast)
 let trampFall = 0, trampCool = 0;
 const escPortal = hub?.portals.find((p) => p.id === 'esc');
 const escSpot = escPortal ? buildBoardSpot(hub.group, escPortal.x, escPortal.world.z - HUB_ORIGIN.z) : null;
@@ -1915,19 +1915,17 @@ function swimStroke(dt, handLocals) {
   if (loco.velocity.length() > SWIM.max) loco.velocity.setLength(SWIM.max);
 }
 // The rusty elevator at the end of the hub's hallway (build 93).
-const hubLiftE = hub && !TEST_ROOM ? buildLift(hub.group, { x: hub.schoolLift.x, z: hub.schoolLift.z, dir: [-1, 0], awayY: -10, inText: 'ELEVATOR: STAND INSIDE TO GO DOWN', offset: HUB_ORIGIN }) : null;
+const hubLiftE = false && hub && !TEST_ROOM ? buildLift(   // build 154: no hallway elevator (the caves are down the dark shaft)
+  hub.group, { x: hub.schoolLift.x, z: hub.schoolLift.z, dir: [-1, 0], awayY: -10, inText: 'ELEVATOR: STAND INSIDE TO GO DOWN', offset: HUB_ORIGIN }) : null;
 const hubLift = hubLiftE ? new Lift(hubLiftE, { sound, pulseBoth: (a, b) => pulseBoth(a, b), moveBy: (dy) => shiftPlayer(0, dy, 0) }) : null;
 function backToHubLift() {
-  leaveSalv(); goHub(true);
-  const E = hubLiftE;
-  loco.setSpawn(new THREE.Vector3(E.x, E.awayY + SPAWN_DROP, E.z)); loco.respawn(); rig.position.copy(loco.rig);
-  hubLift.arrive(5);
+  leaveSalv(); goHub(true);   // (build 154: the elevator up from the mines brings you back to the hub spawn)
   hud.announce(['GOING UP...', 'Back to the hub'], 4, '#60ff90');
 }
 // Move the player (and anything their hands hold on to) without a fade.
 function shiftPlayer(dx, dy, dz) { const v = new THREE.Vector3(dx, dy, dz); loco.rig.add(v); for (const h of loco.hands) if (h.contact) h.anchor.add(v); rig.position.copy(loco.rig); }
 let mineSaved = null, hubLiftNear = false;
-function goMine() {
+function goMine(fall = false) {
   clearAI();
   vents?.leave(0);
   if (survival?.active) survival.leave();
@@ -1944,7 +1942,8 @@ function goMine() {
   if (!mineSaved) mineSaved = { near: scene.fog.near, ffar: scene.fog.far, color: scene.fog.color.getHex() };
   setFog(...mineWorld.def.fog);
   loco.boxes = mineWorld.colliders();
-  mine.enter();
+  mine.enter(fall);
+  if (fall) { loco.velocity.set(0, -14, 0); hud.announce(['THE CAVES', 'You fell a long, long way down...'], 4, '#ffb060'); }
 }
 // (Called whenever you go somewhere else.)
 function leaveSalv() {
@@ -3900,6 +3899,8 @@ function frame(time) {
     if (portal?.id === 'grav') { pulseBoth(0.5, 100); sound.chime(); goGrav(); }
     if (portal?.id === 'pb') { pulseBoth(0.5, 100); sound.chime(); goPb(); }
     if (portal?.id === 'carn') { pulseBoth(0.5, 100); sound.chime(); goCarn(); }
+    // Build 154: fell down the dark shaft: into the caves (the Mines), still falling.
+    if (hub.fellInPit(headWorld)) { sound.whoosh(); pulseBoth(0.9, 250); goMine(true); }
     // Build 151: THE GIANT TRAMPOLINE. Land on the mat and it throws you back up, a bit higher each
     // bounce (up to about 15 m), so you can reach the portal ledges. Walk off onto the rim to stop.
     if (loco.velocity.y < 0) trampFall = -loco.velocity.y;

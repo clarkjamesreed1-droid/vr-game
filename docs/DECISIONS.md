@@ -683,3 +683,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 153
 - TRAMP_MIN 6 -> 7 and TRAMP_GAIN 1.7 -> 3.2 (TRAMP_MAX stays 20.5). Headless peaks: 2.4, 6.8, 10.7, 15.6, 20.6.
+
+## Build 154
+- hub.js: PIT = {y 29, z -41..-35, h 9}. The left wall of the modes room is built in 4 pieces around the hole. Behind it: a black MeshBasic shaft 7 m deep (x), down to y -60, with a 1.2 m lip, an outside ledge and a ? ? ? sign. RH 28 -> 41. The school hallway block is `if (false)` and its doorway is walled up. hubLiftE = false, so main.js skips the hallway elevator (the guards were already there). backToHubLift now just goHub()s.
+- fellInPit: head inside the shaft and below y -8 (locomotion's respawnBelowY is -20, so it fires first) -> goMine(true): mine.enter(fall) teleports you 2.5 m above campSpawn, skips the lift, and sets velocity.y = -14.
+- Side portals only trigger from the room side of the wall (x within 1.5 m of it). Otherwise falling down the shaft behind the wall set off BE THE MONSTER.
+- TRAMP_MAX 24.5 and maxFallSpeed 25. Peaks: 3.7, 6.8, 10.7, 15.5, 21.3, 27.8, 29.5.

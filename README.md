@@ -571,3 +571,9 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 ### Build 153 - Faster bounces
 - The giant trampoline **builds up about twice as fast**. Each bounce adds much more height, so **about 5 bounces** take you to the top (Be The Monster on level 5) instead of about 10.
 - Bounce heights now: about 2.4 m, 6.8 m, 10.7 m, 15.6 m, then 20.6 m (the most).
+
+### Build 154 - The dark opening to the caves
+- **THE DARK OPENING:** high up on the game modes room's left wall, **just above Be The Monster** (at 29 m), is a huge black hole in the wall, about the size of the Extreme Survival blast door (6 m wide, 9 m tall). It's **not a portal**: behind it is a black shaft going down into the dark. A `? ? ?` sign hangs over it, and a ledge sticks out so you can bounce up and grab on.
+- **Step in and you fall.** Past a short lip with a dark red edge there's nothing: you drop for a long time in total darkness, then you land in **the caves (the Starter Mine camp)**, still falling, with a whoosh and a rumble.
+- **The old way to the caves is gone:** the Mines hallway off the spawn hall (lockers, rusty elevator, THE MINES sign) is removed and its doorway is walled up. The elevator up out of the Mines still works and brings you back to the hub spawn.
+- The trampoline now bounces you up to about 30 m to reach the opening (about 7 bounces), and the room is 41 m tall.

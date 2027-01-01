@@ -27,13 +27,16 @@ export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 6
 export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, HALL.z1 + 0.4), rotY: 0 };
 const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-width, back wall (z = -HD), front wall (z = HZ1), height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
-const RW = 9, RH = 28, RZ = -46;          // (build 151: tall, for the trampoline and the portal ledges; build 152: 23 m for level 5)          // modes room half-width, height, back wall
+const RW = 9, RH = 41, RZ = -46;          // (build 151: tall, for the trampoline and the portal ledges; build 152: 23 m for level 5)          // modes room half-width, height, back wall
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
 export const F2 = 5.2, H2 = 5.8, STAIR_Z = -42.5;   // (build 150 balcony; build 151 replaced it with ledges, see LEDGES)
 // Build 151: THE GIANT TRAMPOLINE. The game modes room's floor is one huge trampoline; the portals
 // sit on ledges up the side walls at three heights. Bounce higher and higher to reach the high ones.
 export const TRAMP = { x0: -6, x1: 6, z0: -43, z1: -33 };   // the springy mat (local); a solid floor rim goes round it
-export const LEDGE_Y = [4.5, 9, 13.5, 18];   // build 152: level 5 (18 m) is BE THE MONSTER, the highest
+export const LEDGE_Y = [4.5, 9, 13.5, 18];
+// Build 154: THE DARK OPENING, high above Be The Monster: not a portal, a hole in the wall (about
+// the size of the blast door) into a black shaft. Jump in and you fall into the caves (the Mines).
+export const PIT = { y: 29, z0: -41, z1: -35, h: 9, deep: -60 };   // build 152: level 5 (18 m) is BE THE MONSTER, the highest
 const T = 0.4;                           // wall thickness
 // Build 93: the long hallway out of the hall's left wall to the abandoned school.
 export const SCHOOL_HALL = { z: 10, half: 2, len: 46, h: 4.5 };
@@ -150,7 +153,7 @@ export function buildHub(scene, portalDefs) {
   // ---- The school hallway (build 93): long, dim, lockers both sides, the
   // school's front doors at the end. Walk through them: you're in the school.
   const SHx0 = -HW - T, SHx1 = -HW - T - SCHOOL_HALL.len, SHf = SHx1;
-  {
+  if (false) {   // build 154: the hallway to the Mines is gone (you get to the caves down the dark shaft in the game modes room)
     const SH = SCHOOL_HALL, z0 = SH.z - SH.half, z1 = SH.z + SH.half, H = SH.h;
     const tile = new THREE.MeshLambertMaterial({ map: concrete([2, 20]) }), paint = L(0x9a9480), ceil = L(0x5a5a54);
     box(SHf, -1, z0 - 0.3, SHx0, 0, z1 + 0.3, tile);
@@ -200,6 +203,7 @@ export function buildHub(scene, portalDefs) {
   const SH = SCHOOL_HALL, shZ0 = SH.z - SH.half, shZ1 = SH.z + SH.half;
   box(-HW - T, 0, -HD, -HW, HH, shZ0, wallMat);
   box(-HW - T, 0, shZ1, -HW, HH, HZ1, wallMat);
+  box(-HW - T, 0, shZ0, -HW, SH.h, shZ1, wallMat);   // build 154: the hallway doorway is walled up
   box(-HW - T, SH.h, shZ0, -HW, HH, shZ1, wallMat);
   // Right wall, with a doorway to the MONSTER SELECT room (see monsterroom.js).
   // (with a doorway to the PLAY WAREHOUSE under the catwalk, see playground.js)
@@ -415,7 +419,27 @@ export function buildHub(scene, portalDefs) {
   box(-RW, -1, RZ, RW, 0, TZ, floorMat);
   box(-RW, RH, RZ, RW, RH + 0.3, TZ, L(0x8a8880));   // (build 150: a light grey roof, like the hall)
   box(-RW - T, 0, RZ - T, RW + T, RH, RZ, roomWall);                   // back (doors)
-  box(-RW - T, 0, RZ, -RW, RH, TZ, roomWall);
+  // (build 154: the left wall has THE DARK OPENING cut in it, high above Be The Monster)
+  box(-RW - T, 0, RZ, -RW, PIT.y, TZ, roomWall);
+  box(-RW - T, PIT.y + PIT.h, RZ, -RW, RH, TZ, roomWall);
+  box(-RW - T, PIT.y, RZ, -RW, PIT.y + PIT.h, PIT.z0, roomWall);
+  box(-RW - T, PIT.y, PIT.z1, -RW, PIT.y + PIT.h, TZ, roomWall);
+  { // the black shaft behind it: a lip to step onto, then nothing but dark, all the way down
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000 }), SX0 = -RW - T - 7, SX1 = -RW - T, { z0, z1 } = PIT;
+    box(SX0 - 0.3, PIT.deep, z0 - 0.3, SX1, PIT.y + PIT.h + 0.3, z0, black);
+    box(SX0 - 0.3, PIT.deep, z1, SX1, PIT.y + PIT.h + 0.3, z1 + 0.3, black);
+    box(SX0 - 0.3, PIT.deep, z0, SX0, PIT.y + PIT.h, z1, black);
+    box(SX0, PIT.y + PIT.h, z0, SX1, PIT.y + PIT.h + 0.3, z1, black);
+    box(SX0, PIT.deep - 0.3, z0, SX1, PIT.deep, z1, black);
+    box(SX1 - 1.2, PIT.y - 0.3, z0, SX1, PIT.y, z1, L(0x2a2826));            // the lip, just inside
+    box(SX1 - 1.25, PIT.y - 0.3, z0, SX1 - 1.15, PIT.y + 0.04, z1, L(0x6a1010), false);   // a dark red edge: the drop
+    // a ledge outside so you can get up to it from the trampoline (like the portal ledges)
+    box(-RW, PIT.y - 0.35, z0, -RW + 3.4, PIT.y, z1, L(0x4a4844));
+    box(-RW, PIT.y - 0.6, z0, -RW + 3.4, PIT.y - 0.35, z1, darkSteel, false);
+    box(-RW + 3.35, PIT.y, z0, -RW + 3.45, PIT.y + 0.18, z1, yellow, false);
+    box(-RW + 3.34, PIT.y - 0.36, z0, -RW + 3.46, PIT.y + 0.05, z1, L(0x2a2a2a), false);
+    plane(2.6, 0.75, signTex('? ? ?', { bg: '#000', fg: '#8a1a1a', border: '#3a0a0a' }), -RW + 0.05, PIT.y + PIT.h + 0.8, (z0 + z1) / 2, Math.PI / 2);
+  }
   box(RW, 0, RZ, RW + T, RH, TZ, roomWall);
   box(-RW - T, 0, TZ, -TW, RH, TZ + T, roomWall);                      // front, left of tunnel
   box(TW, 0, TZ, RW + T, RH, TZ + T, roomWall);
@@ -574,13 +598,15 @@ export function buildHub(scene, portalDefs) {
         const py = O.y + fy(p);   // build 151: you have to be up at the portal's height
         if (headWorld.y < py - 0.2 || headWorld.y > py + 3.2 * (p.scale || 1)) continue;
         if (p.front) { if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z > p.world.z - 0.6 && headWorld.z < p.world.z + 0.6) return p; continue; }
-        if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 * (p.scale || 1) && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
+        if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 * (p.scale || 1) && (p.right ? headWorld.x > p.world.x - 0.6 && headWorld.x < p.world.x + 1.5 : headWorld.x < p.world.x + 0.6 && headWorld.x > p.world.x - 1.5)) return p; continue; }   // (build 154: not from behind the wall, e.g. the dark shaft)
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
       }
       return null;
     },
     // Build 79: walking into the stairs doorway -> 'up' (floor 1) or 'down' (floor 2), else null.
     stairAt() { return null; },   // (build 151: no stairs)
+    // Build 154: fallen far enough down the dark shaft to land in the caves.
+    fellInPit(p) { return p.x < O.x - RW - T - 0.5 && p.z > O.z + PIT.z0 && p.z < O.z + PIT.z1 && p.y < O.y - 8; },   // (above locomotion's respawnBelowY of -20)
     onFloor2(headWorld) { return headWorld.y > O.y + 3; },   // up off the floor (on a ledge or in the air)
     // Build 151: the trampoline. onTramp: is this spot over the mat? bounceFx: make the mat dip.
     onTramp(p) { return p.x > O.x + TRAMP.x0 && p.x < O.x + TRAMP.x1 && p.z > O.z + TRAMP.z0 && p.z < O.z + TRAMP.z1; },
