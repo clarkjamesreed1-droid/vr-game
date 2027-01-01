@@ -562,3 +562,8 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
   - **Level 4** (13.5 m, red): Gravity Tag and Paintball Wars.
 - The ledges stick out over the trampoline's edge, with a coloured edge strip and a big LEVEL sign under each. **Grab the yellow lip** as you fly past and pull yourself up. Fall off and you just land back on the trampoline.
 - The build 150 balcony and stairs are gone (the trampoline replaces them).
+
+### Build 152 - Be The Monster on the highest level
+- **BE THE MONSTER** moved off the floor up to a new **LEVEL 5** ledge (18 m, purple edge), the highest one, on the left wall above the Hotel.
+- It's a **giant portal**: 2.5 times the size of the others (about 6 m wide and 7.5 m tall), just smaller than the Extreme Survival blast door. Its ledge is wider to fit it, and its sign is bigger.
+- The trampoline now bounces you up to about 20 m (about 9 bounces), and the room is 28 m tall, so you can reach it.

@@ -27,13 +27,13 @@ export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 6
 export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, HALL.z1 + 0.4), rotY: 0 };
 const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-width, back wall (z = -HD), front wall (z = HZ1), height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
-const RW = 9, RH = 19, RZ = -46;          // (build 151: 19 m tall, for the trampoline and the portal ledges)          // modes room half-width, height, back wall
+const RW = 9, RH = 28, RZ = -46;          // (build 151: tall, for the trampoline and the portal ledges; build 152: 23 m for level 5)          // modes room half-width, height, back wall
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
 export const F2 = 5.2, H2 = 5.8, STAIR_Z = -42.5;   // (build 150 balcony; build 151 replaced it with ledges, see LEDGES)
 // Build 151: THE GIANT TRAMPOLINE. The game modes room's floor is one huge trampoline; the portals
 // sit on ledges up the side walls at three heights. Bounce higher and higher to reach the high ones.
 export const TRAMP = { x0: -6, x1: 6, z0: -43, z1: -33 };   // the springy mat (local); a solid floor rim goes round it
-export const LEDGE_Y = [4.5, 9, 13.5];
+export const LEDGE_Y = [4.5, 9, 13.5, 18];   // build 152: level 5 (18 m) is BE THE MONSTER, the highest
 const T = 0.4;                           // wall thickness
 // Build 93: the long hallway out of the hall's left wall to the abandoned school.
 export const SCHOOL_HALL = { z: 10, half: 2, len: 46, h: 4.5 };
@@ -447,16 +447,16 @@ export function buildHub(scene, portalDefs) {
   let trampSquash = 0, trampWas = false; const trampAt = new THREE.Vector2();
   // LEDGES: one for each portal up the side walls, sticking out over the trampoline's edge so you
   // can grab them as you fly up. A coloured edge strip and a big level number make them easy to see.
-  const ledgeCols = [0x40c060, 0xe0a020, 0xe04040];
+  const ledgeCols = [0x40c060, 0xe0a020, 0xe04040, 0x9a10c0];
   const ledges = [];
-  const addLedge = (side, z, y, lvl) => {
+  const addLedge = (side, z, y, lvl, hw = 2.2) => {   // hw: half its width along the wall
     const x0 = side < 0 ? -RW : RW - 3.4, x1 = side < 0 ? -RW + 3.4 : RW;
-    box(x0, y - 0.35, z - 2.2, x1, y, z + 2.2, L(0x4a4844));
-    box(x0, y - 0.6, z - 2.2, x1, y - 0.35, z + 2.2, darkSteel, false);
+    box(x0, y - 0.35, z - hw, x1, y, z + hw, L(0x4a4844));
+    box(x0, y - 0.6, z - hw, x1, y - 0.35, z + hw, darkSteel, false);
     const ex = side < 0 ? x1 : x0;   // the open edge
-    box(ex - 0.06, y - 0.36, z - 2.2, ex + 0.06, y + 0.05, z + 2.2, L(ledgeCols[lvl - 1]), false);
+    box(ex - 0.06, y - 0.36, z - hw, ex + 0.06, y + 0.05, z + hw, L(ledgeCols[lvl - 1]), false);
     // a low lip to grab (not a wall: you can climb straight over it)
-    box(ex - 0.05, y, z - 2.2, ex + 0.05, y + 0.18, z + 2.2, yellow, false);
+    box(ex - 0.05, y, z - hw, ex + 0.05, y + 0.18, z + hw, yellow, false);
     // brace under it, down the wall
     for (const dz of [-1.8, 1.8]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 3.6), darkSteel); m.position.set((x0 + x1) / 2 + side * 0.9, y - 1.6, z + dz); m.rotation.set(0, Math.PI / 2, side * -0.75); group.add(m); }
     plane(1.6, 0.9, signTex('LEVEL ' + (lvl + 1), { fg: '#fff', bg: '#' + new THREE.Color(ledgeCols[lvl - 1]).multiplyScalar(0.45).getHexString(), border: '#' + new THREE.Color(ledgeCols[lvl - 1]).getHexString() }),
@@ -476,15 +476,17 @@ export function buildHub(scene, portalDefs) {
   const arch = (def, x, z, ry) => {
     const a = makeArch(def.color ?? 0xb01010);
     a.group.position.set(x, fy(def), z); a.group.rotation.y = ry;
+    if (def.scale) a.group.scale.setScalar(def.scale);   // build 152: BE THE MONSTER is a giant portal
     group.add(a.group); arches.push(a);
     return a;
   };
   // Doors on the room's left wall (x = -RW), facing into the room.
   const sidePortals = portalDefs.filter((d) => d.wall === 'left').map((def) => {
     const z = def.z ?? -38, x = -RW;
-    if (def.y) addLedge(-1, z, def.y, LEDGE_Y.indexOf(def.y) + 1);
+    if (def.y) addLedge(-1, z, def.y, LEDGE_Y.indexOf(def.y) + 1, def.scale ? 1.36 * def.scale : 2.2);
     arch(def, x + 0.02, z, Math.PI / 2);
-    plane(2.6, 0.75, signTex(def.label), x + 0.05, fy(def) + 3.95, z, Math.PI / 2);
+    const k = def.scale || 1;
+    plane(2.6 * k, 0.75 * k, signTex(def.label), x + 0.05, fy(def) + 3.95 * k, z, Math.PI / 2);
     return { ...def, x, z, side: true, world: new THREE.Vector3(O.x + x, O.y + fy(def), O.z + z) };
   });
   const portals = back.map((def, i) => {
@@ -570,9 +572,9 @@ export function buildHub(scene, portalDefs) {
     portalAt(headWorld) {
       for (const p of portals) {
         const py = O.y + fy(p);   // build 151: you have to be up at the portal's height
-        if (headWorld.y < py - 0.2 || headWorld.y > py + 3.2) continue;
+        if (headWorld.y < py - 0.2 || headWorld.y > py + 3.2 * (p.scale || 1)) continue;
         if (p.front) { if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z > p.world.z - 0.6 && headWorld.z < p.world.z + 0.6) return p; continue; }
-        if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
+        if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 * (p.scale || 1) && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
       }
       return null;

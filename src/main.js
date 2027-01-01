@@ -86,7 +86,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The giant trampoline - build 151';
+export const BUILD = 'Be The Monster on top - build 152';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -193,7 +193,7 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   { id: 'esc', label: 'ESCAPE THE MONSTERS', x: 0, color: 0x8a30ff },
   // Build 73: the spot right of the blast door gets covered when the door rolls open,
   // so ESCAPE THE MONSTERS is left of it and BE THE MONSTER is on the front wall, by the tunnel.
-  { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'front', x: 5.5 },
+  { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'left', z: -38, y: 18, scale: 2.5 },   // build 152: a GIANT portal (just smaller than the blast door)   // build 152: the HIGHEST ledge (level 5)
   // Build 151: the portals up the walls sit on ledges at 3 heights (bounce up on the giant trampoline).
   { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38, y: 4.5 },
   { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, y: 4.5, bare: true },
@@ -226,7 +226,7 @@ const grannyWorld = TEST_ROOM ? null : buildGrandmaHouse(scene);
 const escRoom = TEST_ROOM ? null : buildEscapeRoom(scene);
 let hubStairWait = 0;
 // Build 151: the giant trampoline (m/s up: first bounce, extra each bounce, most).
-const TRAMP_MIN = 6, TRAMP_GAIN = 1.7, TRAMP_MAX = 17.5;
+const TRAMP_MIN = 6, TRAMP_GAIN = 1.7, TRAMP_MAX = 20.5;   // (build 152: higher, for level 5)
 let trampFall = 0, trampCool = 0;
 const escPortal = hub?.portals.find((p) => p.id === 'esc');
 const escSpot = escPortal ? buildBoardSpot(hub.group, escPortal.x, escPortal.world.z - HUB_ORIGIN.z) : null;

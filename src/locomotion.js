@@ -33,7 +33,7 @@ export const DEFAULTS = {
   jumpMultiplier: 1.25,    // launch boost
   moveBoost: 1,            // each pull moves you this much further (monster speed abilities)
   maxJumpSpeed: 7.5,       // m/s
-  maxFallSpeed: 20,        // m/s
+  maxFallSpeed: 21,        // m/s (build 152: 21, so the trampoline can bounce you up to level 5)
   groundFriction: 8,       // how fast body sliding stops when resting on floor
   respawnBelowY: -20,
   airDrag: 0,              // zero gravity (build 65): drifting slows down this fast...

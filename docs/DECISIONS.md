@@ -676,3 +676,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Portal defs take `y` (ledge height: LEDGE_Y = 4.5 / 9 / 13.5); fy(def) = def.y. portalAt now checks that your head is between the portal's y - 0.2 and y + 3.2, instead of floor 1 / floor 2. stairAt returns null; onFloor2 = head more than 3 m up (keeps the ESC portal from triggering in the air).
 - Ledges: 3.4 m deep, 4.4 m wide, a 0.18 m grab lip (not a wall), and a LEVEL sign. Staggered in z (-38, -33.5, -42.5) so the ledges don't stack over each other.
 - main.js bounce: while over the mat, low (head within body + 0.5 m of the floor) and not rising: vy = clamp(lastFallSpeed + 1.7, 6, 17.5). Headless test peaks (rig y): 2.4, 3.6, 5.0, 6.5, 8.2, 10.1, 12.3, 14.6, then about 14.7 steady.
+
+## Build 152
+- The btm portal def is now `wall: 'left', z: -38, y: 18, scale: 2.5`. arch() scales the arch group. Its sign is scaled and raised. Its ledge half-width is 1.36 * scale (so it stays clear of the level-4 Gravity Tag sign). portalAt scales the side z tolerance and the height window by p.scale.
+- LEDGE_Y gets 18 (purple). RH 19 -> 28. TRAMP_MAX 17.5 -> 20.5 and locomotion maxFallSpeed 20 -> 21 (otherwise a fall-speed cap would stop the bounces building up). Headless peaks: ... 14.8, 17.5, 20.3.

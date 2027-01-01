@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [152, 'Be The Monster: top level', 'Be The Monster is a giant portal on level 5, the highest ledge. Bounce all the way up to reach it!'],
   [151, 'The giant trampoline!', 'The game modes room floor is one huge trampoline. Bounce higher each time to reach the portals on levels 2, 3 and 4.'],
   [150, 'Lore walls and a balcony', 'Notes on the spawn walls tell what happened to the night shift. Floor 2 is now a balcony you can see from below.'],
   [149, 'Normal lights in the spawn', 'The warehouse spawn is brighter and steady: no flicker, no fake light beams, a grey roof and a clean floor.'],
