@@ -603,3 +603,9 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 - **The X-ray goggles don't show where trash is any more.** They **beep** instead, faster and higher the closer you get (hot and cold), and buzz your hands when you're right on top of something. A / X still turns them on and off. The green view is gone.
 - **Fixed:** the game camera only drew things up to 80 m away, so the mountains, moon and stars from the last two builds never showed up in the headset. It now sees far while you're in the ocean.
 - Fixed: the rocky cliff along the near edge (behind the raft) was missing.
+
+### Build 159 - The bigger Haunted School
+The Haunted School (a Be The Monster map since build 148) is about twice as big, with **9 new rooms**:
+- **East wing** (the main hallway carries on east): the **MUSIC room** (risers, a black piano with its lid up, music stands, a drum kit, "DO RE MI / DON'T SCREAM" on the board), the **ART room** (easels with creepy paintings, paint splats, paint pots on the shelves) and a big **AUDITORIUM** (rows of red seats with an aisle, a stage with red velvet curtains, a microphone and a SPRING SHOW banner).
+- **South wing** (the middle hallway carries on south): the **BATHROOMS** (tiled stalls with toilets, a row of sinks, a mirror that says IT IS BEHIND YOU), the **NURSE's office** (beds, a medicine cabinet), the **PRINCIPAL's office** (a big dark desk with a lamp, a bookcase, a rug, a creepy portrait), the **TEACHERS' LOUNGE** (a couch, mugs, the fridge, a noticeboard of worrying notes), a **COMPUTER LAB** (old computers whose screens say HELP, RUN, IT SEES...) and the **JANITOR's closet** (shelves of bottles, a mop and bucket).
+- Extra doors join the old rooms to the new ones (the lab to the music room, the gym to the auditorium and the principal's office), so there are more loops to run round. The front doors (the escape) moved to the new south end. 20 more scroll spots.

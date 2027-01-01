@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [159, 'Bigger Haunted School', 'The school has 9 new rooms: music, art, an auditorium, bathrooms, nurse, principal, lounge, computer lab and janitor.'],
   [158, 'The huge ocean', 'The ocean is 20x bigger and much easier to swim in. The X-ray goggles now beep faster the closer you get to trash.'],
   [157, 'X-ray goggles', 'Night falls on the ocean. Grab the X-RAY GOGGLES on the raft to see trash glow through rock and sand (A/X: on-off).'],
   [156, 'Mountains and the deep cave', 'The ocean is ringed by snowy mountains. Find THE DEEP CAVE at the far end: it winds down to a cavern full of diamonds.'],

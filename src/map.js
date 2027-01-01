@@ -1503,7 +1503,7 @@ function decorateHauntedSchool(root, colliders, rows, boxes, { cellX, cellZ, cs,
   // Library: book spines on both long sides of every shelf.
   const bookM = [L(0x8a2020), L(0x204a8a), L(0x2a6a2a), L(0x8a6a20), L(0x4a2a6a), L(0x6a4a2a)];
   for (const [x0, y0, z0, x1, y1, z1] of boxes.ledge) {
-    const rm = def.rooms.find((r) => r.kind === 'library' && x0 > cellX(r.x0) - cs && x1 < cellX(r.x1) + cs && z0 > cellZ(r.y0) - cs && z1 < cellZ(r.y1) + cs);
+    const rm = def.rooms.find((r) => (r.kind === 'library' || r.kind === 'office') && x0 > cellX(r.x0) - cs && x1 < cellX(r.x1) + cs && z0 > cellZ(r.y0) - cs && z1 < cellZ(r.y1) + cs);
     if (!rm) continue;
     for (const zf of [z0 - 0.02, z1 + 0.02]) for (const yy of [0.35, 0.95, 1.55]) {
       let bx = x0 + 0.03;
@@ -1572,17 +1572,146 @@ function decorateHauntedSchool(root, colliders, rows, boxes, { cellX, cellZ, cs,
   for (let k = 0; k < 4; k++) place(new THREE.CylinderGeometry(0.05, 0.08, 0.3, 8), L(0xd8b030, { emissive: 0x302000 }), caseX - 0.15, 1.08, cellZ(28) - 0.6 + k * 0.4);
   solid(caseX - 0.33, 0, cellZ(28) - 0.8, caseX, 2.1, cellZ(28) + 0.8);
   // Writing on the walls.
-  for (const [x, y, txt, dz] of [[20, 13, 'RUN', 0], [2, 16, 'NO ESCAPE', 0], [38, 16, 'IT WALKS THE HALLS', 0]]) {
+  for (const [x, y, txt, dz] of [[20, 13, 'RUN', 0], [2, 16, 'NO ESCAPE', 0], [58, 16, 'IT WALKS THE HALLS', 0]]) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 96;
     const g = c.getContext('2d'); g.fillStyle = 'rgba(120,8,8,0.9)'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText(txt, 128, 64);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.68), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
     // on the nearest wall: west/east ends of the main hallway, the north end of the middle one
     if (x === 2) { m.position.set(cellX(1) - cs / 2 + 0.02, 2.3, cellZ(y)); m.rotation.y = Math.PI / 2; }
-    else if (x === 38) { m.position.set(cellX(39) + cs / 2 - 0.02, 2.3, cellZ(y)); m.rotation.y = -Math.PI / 2; }
+    else if (x === 58) { m.position.set(cellX(59) + cs / 2 - 0.02, 2.3, cellZ(y)); m.rotation.y = -Math.PI / 2; }
     else { m.position.set(cellX(x), 2.5, cellZ(1) - cs / 2 + 0.02); }
     root.add(m);
   }
+  // ---- Build 159: the new rooms ----
+  const cellsIn = (kind, ch) => { const out = []; for (const r of def.rooms.filter((q) => q.kind === kind)) for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (at(x, y) === ch) out.push([x, y]); return out; };
+  const roomOf = (kind) => def.rooms.find((r) => r.kind === kind);
+  const CH_ = def.crateHeight, LH = def.ledgeHeight;
+  const canvasMat = (w2, h2, draw, basic = false) => { const c = document.createElement('canvas'); c.width = w2; c.height = h2; draw(c.getContext('2d'), w2, h2); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return basic ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshLambertMaterial({ map: t }); };
+  const sign = (txt, x, y, z, ry, w2 = 2.4, bg = '#1a2a1e', fg = '#e8f0d8') => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, w2 * 0.28), canvasMat(512, 144, (g, W2, H2) => { g.fillStyle = bg; g.fillRect(0, 0, W2, H2); g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(5, 5, W2 - 10, H2 - 10); g.fillStyle = fg; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText(txt, W2 / 2, 92); })); m.position.set(x, y, z); m.rotation.y = ry; root.add(m); };
+  const northWall = (r) => cellZ(r.y0) - cs / 2 + 0.03, midX = (r) => (cellX(r.x0) + cellX(r.x1)) / 2;
+  const cover = (cells, mat, hgt, pad = 0.01) => { for (const [x, y] of cells) place(B(cs + pad, hgt + pad, cs + pad), mat, cellX(x), hgt / 2, cellZ(y)); };
+  const white = L(0xeceae4), black = L(0x141416), redM = L(0x8a1418), steel = L(0x8a9094);
+  // MUSIC: the piano (black, lid up, keys), music stands by the risers, a drum kit.
+  const music = roomOf('music');
+  if (music) {
+    const pc = cellsIn('music', 'b').filter(([, y]) => y === 2), px0 = cellX(Math.min(...pc.map((c) => c[0]))) - cs / 2, px1 = cellX(Math.max(...pc.map((c) => c[0]))) + cs / 2, pz = cellZ(2);
+    place(B(px1 - px0 + 0.02, CH_ + 0.2, cs * 0.8), black, (px0 + px1) / 2, (CH_ + 0.2) / 2, pz);
+    place(B(px1 - px0 - 0.2, 0.04, 0.3), white, (px0 + px1) / 2, CH_ + 0.05, pz + cs * 0.4 + 0.12);
+    for (let k = 0; k < 22; k++) place(B(0.05, 0.05, 0.18), black, px0 + 0.2 + k * (px1 - px0 - 0.4) / 22, CH_ + 0.09, pz + cs * 0.4 + 0.08);
+    place(B(px1 - px0, 0.03, cs * 0.75), black, (px0 + px1) / 2, CH_ + 0.75, pz - 0.2, -0.6);
+    for (const [x, y] of [[43, 4], [45, 4], [47, 4], [43, 7], [46, 7]]) { place(B(0.03, 1.1, 0.03), steel, cellX(x), 0.55, cellZ(y)); place(B(0.45, 0.3, 0.02), steel, cellX(x), 1.15, cellZ(y), -0.3); }
+    const dx = cellX(42), dz = cellZ(2);
+    for (const [ox, oz, r, hh] of [[0, 0, 0.32, 0.45], [0.55, 0.1, 0.2, 0.6], [-0.5, 0.2, 0.2, 0.6], [0.3, -0.45, 0.18, 0.75]]) place(new THREE.CylinderGeometry(r, r, 0.25, 14), ox === 0 ? redM : white, dx + ox, hh, dz + oz, ox === 0 ? Math.PI / 2 : 0);
+    place(new THREE.CylinderGeometry(0.3, 0.3, 0.01, 14), L(0xc8a040), dx - 0.2, 1.1, dz - 0.5);
+  }
+  // ART: easels with creepy paintings, paint splats, paint pots on the shelves.
+  const art = roomOf('art');
+  if (art) {
+    const faces = ['eyes', 'smile', 'figure', 'hand'];
+    [[52, 3], [55, 3], [58, 4], [54, 7], [58, 10], [55, 11]].forEach(([x, y], i) => {
+      const ex = cellX(x), ez = cellZ(y), kind = faces[i % 4];
+      for (const [a, b] of [[-0.3, 0.2], [0.3, 0.2], [0, -0.3]]) place(B(0.04, 1.7, 0.04), L(0x7a5a34), ex + a, 0.85, ez + b, b < 0 ? 0.2 : -0.15);
+      const pm = canvasMat(256, 256, (g) => { g.fillStyle = '#e8e0cc'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#111';
+        if (kind === 'eyes') { for (const [cx2, cy2] of [[80, 110], [176, 110]]) { g.beginPath(); g.ellipse(cx2, cy2, 40, 26, 0, 0, 7); g.fill(); g.fillStyle = '#c00'; g.beginPath(); g.arc(cx2, cy2, 12, 0, 7); g.fill(); g.fillStyle = '#111'; } }
+        else if (kind === 'smile') { g.lineWidth = 10; g.strokeStyle = '#111'; g.beginPath(); g.arc(128, 100, 90, 0.2, Math.PI - 0.2); g.stroke(); for (let k = 0; k < 9; k++) g.fillRect(60 + k * 16, 170, 8, 24); }
+        else if (kind === 'figure') { g.fillRect(110, 60, 36, 150); g.beginPath(); g.arc(128, 50, 28, 0, 7); g.fill(); g.fillRect(70, 90, 116, 14); g.fillStyle = '#fff'; g.fillRect(116, 44, 8, 6); g.fillRect(134, 44, 8, 6); }
+        else { g.fillStyle = '#7a0a0a'; for (let k = 0; k < 5; k++) { g.save(); g.translate(128, 170); g.rotate(-0.8 + k * 0.4); g.fillRect(-10, -150, 20, 110); g.restore(); } g.beginPath(); g.arc(128, 170, 60, 0, 7); g.fill(); }
+        g.fillStyle = '#7a0a0a'; g.font = 'bold 22px sans-serif'; g.fillText(['I SEE YOU', 'SMILE', 'IT', 'HELP'][i % 4], 20, 240); });
+      const canvas2 = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), pm); canvas2.position.set(ex, 1.35, ez + 0.23); canvas2.rotation.x = -0.15; root.add(canvas2);
+    });
+    const paintC = [0xd02020, 0x2060d0, 0xf0c020, 0x20a040, 0x9030c0];
+    for (let k = 0; k < 30; k++) { const x = art.x0 + R() * (art.x1 - art.x0), y = art.y0 + R() * (art.y1 - art.y0); place(new THREE.CircleGeometry(0.1 + R() * 0.25, 8), new THREE.MeshBasicMaterial({ color: paintC[k % 5] }), cellX(0) + x * cs, 0.013, cellZ(0) + y * cs, -Math.PI / 2); }
+    for (const [x, y] of cellsIn('art', 'h')) for (let k = 0; k < 4; k++) place(new THREE.CylinderGeometry(0.08, 0.08, 0.18, 8), L(paintC[(x + k) % 5]), cellX(x) - 0.6 + k * 0.4, LH + 0.09, cellZ(y));
+  }
+  // AUDITORIUM: red seat backs on the rows, velvet curtains and a banner over the stage.
+  const stage = roomOf('stage');
+  if (stage) {
+    const seatM = L(0x7a1a1e);
+    for (const [x, y] of cellsIn('stage', 'b')) {
+      if (x >= 56) continue;
+      for (const o of [-0.5, 0.5]) { place(B(0.08, 0.55, 0.8), seatM, cellX(x) - 0.75, CH_ + 0.28, cellZ(y) + o * cs * 0.5); place(B(0.7, 0.08, 0.8), seatM, cellX(x) - 0.2, CH_ + 0.04, cellZ(y) + o * cs * 0.5); }
+    }
+    const sx = cellX(59) + cs / 2 - 0.08, sz0 = cellZ(20) - cs / 2, sz1 = cellZ(30) + cs / 2, curtain = L(0x8a0a14), gold = L(0xc89a30);
+    for (let z = sz0; z < sz1; z += 0.5) place(B(0.12, WH, 0.5), curtain, sx - (Math.round(z * 2) % 2) * 0.06, WH / 2, z + 0.25);
+    for (const zz of [sz0 + 1.2, sz1 - 1.2]) place(B(1.4, WH - 0.6, 1.6), curtain, cellX(55) + cs / 2 + 0.7, (WH - 0.6) / 2 + 0.3, zz);
+    place(B(4.2, 0.35, sz1 - sz0), curtain, cellX(57) + 0.3, WH - 0.2, (sz0 + sz1) / 2);
+    place(B(0.1, 0.1, sz1 - sz0), gold, cellX(55) + cs / 2 + 0.05, CH_ + 0.05, (sz0 + sz1) / 2);
+    sign('SPRING SHOW', sx - 0.15, WH - 0.85, (sz0 + sz1) / 2, -Math.PI / 2, 3.2, '#3a0a0e', '#f0d080');
+    const mic = cellZ(25); place(B(0.03, 1.5, 0.03), steel, cellX(57), CH_ + 0.75, mic); place(new THREE.SphereGeometry(0.06, 8, 6), black, cellX(57), CH_ + 1.55, mic);
+  }
+  // BATHROOMS: tiled stall partitions, toilets in the stalls, sinks with a mirror over them.
+  const bath = roomOf('bath');
+  if (bath) {
+    const tileM = L(0x8ab0b8), porc = L(0xf2f2ee);
+    cover(cellsIn('bath', 'h'), tileM, LH + 0.02);
+    for (const x of [3, 5, 7]) { const tx = cellX(x), tz = cellZ(34) - 0.2; place(B(0.42, 0.42, 0.55), porc, tx, 0.21, tz); place(B(0.44, 0.5, 0.2), porc, tx, 0.65, tz - 0.4); place(new THREE.TorusGeometry(0.17, 0.04, 6, 14), porc, tx, 0.44, tz + 0.05, Math.PI / 2); }
+    for (let x = 2; x <= 7; x++) { place(new THREE.CylinderGeometry(0.28, 0.2, 0.14, 12), porc, cellX(x), CH_ + 0.07, cellZ(44) + 0.15); place(B(0.04, 0.2, 0.04), steel, cellX(x), CH_ + 0.12, cellZ(44) + 0.55); }
+    const mirror = new THREE.Mesh(new THREE.PlaneGeometry(cellX(7) - cellX(2) + cs, 1.1), canvasMat(1024, 160, (g, W2, H2) => { const gr = g.createLinearGradient(0, 0, W2, H2); gr.addColorStop(0, '#b8c4c8'); gr.addColorStop(1, '#6a7880'); g.fillStyle = gr; g.fillRect(0, 0, W2, H2); g.fillStyle = 'rgba(140,6,6,0.9)'; g.font = 'bold 70px sans-serif'; g.textAlign = 'center'; g.fillText('IT IS BEHIND YOU', W2 / 2, 105); }));
+    mirror.position.set((cellX(2) + cellX(7)) / 2, 1.75, cellZ(45) + cs / 2 - 0.03); mirror.rotation.y = Math.PI; root.add(mirror);
+    sign('RESTROOM', midX(bath), 2.6, northWall(bath) + 0.01, 0, 1.8);
+  }
+  // NURSE: beds with sheets and pillows, a curtain, the medicine cabinet, a red cross.
+  const nurse = roomOf('nurse');
+  if (nurse) {
+    const sheet = L(0xe8ecee), pillow = L(0xf8f8f8), medM = L(0xf0f0f0);
+    const beds = cellsIn('nurse', 'b');
+    for (const [x, y] of beds) { if (beds.some(([a, b]) => a === x - 1 && b === y)) continue; const bx = cellX(x) + cs / 2; place(B(cs * 2 - 0.1, 0.18, cs * 0.75), sheet, bx, CH_ + 0.09, cellZ(y)); place(B(0.5, 0.14, cs * 0.55), pillow, bx - cs + 0.4, CH_ + 0.25, cellZ(y)); if (R() < 0.5) place(new THREE.CircleGeometry(0.2, 10), new THREE.MeshBasicMaterial({ color: 0x5a0808 }), bx + 0.3, CH_ + 0.19, cellZ(y), -Math.PI / 2); }
+    cover(cellsIn('nurse', 'h'), medM, LH + 0.02);
+    for (const [x, y] of cellsIn('nurse', 'h')) { place(B(0.5, 0.15, 0.02), redM, cellX(x), 1.4, cellZ(y) + cs / 2 + 0.02); place(B(0.15, 0.5, 0.02), redM, cellX(x), 1.4, cellZ(y) + cs / 2 + 0.02); }
+    sign("NURSE", midX(nurse), 2.6, northWall(nurse) + 0.01, 0, 1.6, '#f0f0f0', '#b01010');
+  }
+  // PRINCIPAL'S OFFICE: a dark desk with a lamp and a name plate, a big chair, a rug.
+  const office = roomOf('office');
+  if (office) {
+    const dk = cellsIn('office', 'b'), dx0 = cellX(Math.min(...dk.map((c) => c[0]))) - cs / 2, dx1 = cellX(Math.max(...dk.map((c) => c[0]))) + cs / 2, dz = cellZ(dk[0][1]);
+    place(B(dx1 - dx0 + 0.1, 0.06, cs + 0.1), L(0x3a2414), (dx0 + dx1) / 2, CH_ + 0.03, dz);
+    place(new THREE.CylinderGeometry(0.1, 0.14, 0.05, 10), L(0x2a5a2a), dx1 - 0.5, CH_ + 0.08, dz - 0.3); place(B(0.03, 0.4, 0.03), L(0xc8a040), dx1 - 0.5, CH_ + 0.3, dz - 0.3); place(new THREE.ConeGeometry(0.18, 0.2, 10, 1, true), L(0x2a6a2a, { side: THREE.DoubleSide }), dx1 - 0.5, CH_ + 0.55, dz - 0.3);
+    place(B(0.5, 0.12, 0.04), L(0xc8a040), (dx0 + dx1) / 2, CH_ + 0.12, dz + cs / 2 - 0.1);
+    place(B(0.7, 0.08, 0.7), black, (dx0 + dx1) / 2, 0.5, dz - cs); place(B(0.7, 1.0, 0.1), black, (dx0 + dx1) / 2, 1.0, dz - cs - 0.35);
+    place(B(5, 0.01, 4), L(0x5a1a1a), (dx0 + dx1) / 2, 0.011, dz + 1);
+    sign("PRINCIPAL", midX(office), 2.75, northWall(office) + 0.01, 0, 1.8, '#2a1a0e', '#e0c080');
+    const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), canvasMat(128, 160, (g) => { g.fillStyle = '#c8b890'; g.fillRect(0, 0, 128, 160); g.fillStyle = '#222'; g.beginPath(); g.arc(64, 60, 30, 0, 7); g.fill(); g.fillRect(24, 95, 80, 65); g.fillStyle = '#fff'; g.fillRect(50, 55, 8, 5); g.fillRect(70, 55, 8, 5); g.strokeStyle = '#5a3a1a'; g.lineWidth = 10; g.strokeRect(0, 0, 128, 160); }));
+    frame.position.set(cellX(office.x1) + cs / 2 - 0.03, 1.8, cellZ(39)); frame.rotation.y = -Math.PI / 2; root.add(frame);
+  }
+  // TEACHERS' LOUNGE: a couch, a coffee table with mugs, the fridge, a noticeboard.
+  const lounge = roomOf('lounge');
+  if (lounge) {
+    const couch = L(0x5a6a3a);
+    const cc = cellsIn('lounge', 'b').filter(([, y]) => y === 44), cx0 = cellX(Math.min(...cc.map((c) => c[0]))) - cs / 2, cx1 = cellX(Math.max(...cc.map((c) => c[0]))) + cs / 2, cz = cellZ(44);
+    place(B(cx1 - cx0, 0.2, cs * 0.8), couch, (cx0 + cx1) / 2, CH_ + 0.05, cz); place(B(cx1 - cx0, 0.7, 0.3), couch, (cx0 + cx1) / 2, CH_ + 0.35, cz + cs * 0.4); for (const xx of [cx0 + 0.15, cx1 - 0.15]) place(B(0.3, 0.45, cs * 0.8), couch, xx, CH_ + 0.2, cz);
+    for (const [x, y] of cellsIn('lounge', 'b').filter(([, y2]) => y2 === 39)) for (let k = 0; k < 2; k++) place(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8), k ? L(0xe0e0e0) : redM, cellX(x) + (k - 0.5) * 0.6, CH_ + 0.05, cellZ(y) + (R() - 0.5) * 0.6);
+    cover(cellsIn('lounge', 'h'), L(0xe8e8e4), LH + 0.02);
+    for (const [x, y] of cellsIn('lounge', 'h')) place(B(0.05, 0.5, 0.05), steel, cellX(x) + 0.6, 1.2, cellZ(y) + cs / 2 + 0.05);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1), canvasMat(360, 220, (g) => { g.fillStyle = '#a07848'; g.fillRect(0, 0, 360, 220); const notes = ['STAFF MEETING\nCANCELLED', 'WHO TOOK\nMY LUNCH', 'DO NOT GO\nTO THE GYM\nAFTER DARK', 'MISSING:\nMR. HALE']; notes.forEach((n, i) => { g.fillStyle = ['#f0e890', '#f0f0f0', '#f8c0c0', '#f0f0f0'][i]; const x = 20 + (i % 2) * 170, y = 15 + Math.floor(i / 2) * 105; g.fillRect(x, y, 150, 92); g.fillStyle = '#222'; g.font = 'bold 18px sans-serif'; n.split('\n').forEach((l, j) => g.fillText(l, x + 8, y + 26 + j * 22)); }); }));
+    board.position.set(midX(lounge), 1.7, northWall(lounge)); root.add(board);
+  }
+  // COMPUTER LAB: an old monitor on every desk; some screens glow with messages.
+  const comp = roomOf('computer');
+  if (comp) {
+    const caseM = L(0xc8c0a8), screens = ['HELP', 'RUN', ':)', 'IT SEES', 'ERROR', '', 'BEHIND', '404'].map((t2) => canvasMat(128, 96, (g) => { g.fillStyle = t2 ? '#0a2a10' : '#050805'; g.fillRect(0, 0, 128, 96); g.fillStyle = '#40ff60'; g.font = 'bold 26px monospace'; g.textAlign = 'center'; g.fillText(t2, 64, 58); }, true));
+    let k = 0;
+    for (const [x, y] of cellsIn('computer', 'D')) {
+      const mx = cellX(x), mz = cellZ(y) - 0.1;
+      place(B(0.5, 0.42, 0.42), caseM, mx, 0.97, mz); place(B(0.55, 0.03, 0.2), caseM, mx, 0.77, mz + 0.35);
+      const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), screens[k++ % screens.length]); sc.position.set(mx, 0.99, mz + 0.215); root.add(sc);
+    }
+  }
+  // JANITOR'S CLOSET: metal shelves of bottles and boxes, a mop and bucket, a dim bulb.
+  const jan = roomOf('janitor');
+  if (jan) {
+    cover(cellsIn('janitor', 'h'), L(0x6a7074), LH + 0.02);
+    const bottle = [L(0x2a6ad0), L(0xe0d020), L(0xe04040), L(0xf0f0f0)];
+    for (const [x, y] of cellsIn('janitor', 'h')) for (let k = 0; k < 3; k++) place(new THREE.CylinderGeometry(0.07, 0.08, 0.3, 8), bottle[(x + y + k) % 4], cellX(x) - 0.5 + k * 0.5, LH + 0.17, cellZ(y) + (R() - 0.5) * 0.6);
+    const bx = cellX(57), bz = cellZ(41);
+    place(new THREE.CylinderGeometry(0.25, 0.2, 0.4, 12), L(0xd0b020), bx, 0.2, bz); place(B(0.03, 1.4, 0.03), L(0x8a6a44), bx + 0.1, 0.9, bz, 0, 0, 0.25); place(B(0.3, 0.1, 0.12), L(0xd8d0c0), bx + 0.27, 0.15, bz, 0, 0, 0.25);
+    place(new THREE.CircleGeometry(0.6, 12), new THREE.MeshBasicMaterial({ color: 0x3a3a2a, transparent: true, opacity: 0.5 }), bx - 0.3, 0.012, bz + 0.5, -Math.PI / 2);
+    sign('STAFF ONLY', midX(jan), 2.6, northWall(jan) + 0.01, 0, 1.6, '#1a1a1a', '#e0c020');
+  }
+  // Room signs for the new rooms with a door to the main hallway.
+  sign('MUSIC', cellX(45), 2.9, cellZ(14) + cs / 2 + 0.03, 0, 1.4); sign('ART', cellX(55), 2.9, cellZ(14) + cs / 2 + 0.03, 0, 1.4);
+  sign('AUDITORIUM', cellX(48), 2.9, cellZ(18) - cs / 2 - 0.03, Math.PI, 2.0);
+
   for (const [mat, geos] of pending) root.add(new THREE.Mesh(mergeGeometries(geos), mat));
 }
 

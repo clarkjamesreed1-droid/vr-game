@@ -717,3 +717,8 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - OCEAN_SWIM = { sink 0.12, drag 0.5, push 3.4, min 0.2, max 8 } (Flooded Caves keep SWIM). swimStroke takes the params. ocean.swim = head below surface + 0.35.
 - Goggles: markers and green fog removed. Nearest untaken item within 25 m -> beep every 0.1 + d/25*1.3 s at 1300 - 28 d Hz, with a hand buzz under 4 m.
 - camera.far is set to 2200 in the ocean and restored in goHub (it's 80 elsewhere).
+
+## Build 159
+- hauntedschool.js: W 61 x H 47 (was 41 x 33). Old cells keep their coordinates; the old east/south outside walls became inside walls with doors at (40,8), (40,24), (26,32), (7,32), (48,32). The hallways simply extend along the same rows/columns, so the locker code's hall() needs no change.
+- New ROOMS kinds: music, art, stage, bath, nurse, office, lounge, computer, janitor. Decor in decorateHauntedSchool uses cellsIn(kind, char) to dress the 'b' crates / 'h' ledges of each room (cover() puts a coloured box over ledges, e.g. tiled stalls). Office shelves get library book spines.
+- The wall writing IT WALKS THE HALLS moved to the new east end (x 58).
