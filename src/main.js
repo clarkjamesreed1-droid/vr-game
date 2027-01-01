@@ -87,7 +87,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Mountains and the deep cave - build 156';
+export const BUILD = 'Night ocean and X-ray goggles - build 157';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -4057,7 +4057,7 @@ function frame(time) {
   }
   // Build 155: THE OCEAN.
   if (gameState === 'ocean' && ocean) {
-    const hands = [0, 1].map((i) => { if (!handLocals[i]) return null; const g = pressed(i, BTN.grip) || pressed(i, BTN.trigger), d = g && !oceanGrip[i]; oceanGrip[i] = g; return { pos: loco.hands[i].visual, grip: g, gripDown: d }; });
+    const hands = [0, 1].map((i) => { if (!handLocals[i]) return null; const g = pressed(i, BTN.grip) || pressed(i, BTN.trigger), d = g && !oceanGrip[i]; oceanGrip[i] = g; return { pos: loco.hands[i].visual, grip: g, gripDown: d, ax: pressed(i, BTN.ax) }; });
     if (ocean.update(dt, t, headWorld, hands) === 'home') {
       goHub(true);
       hud.announce(['BACK IN THE HUB', ocean.pack.length ? `Take your ${ocean.pack.length} things (worth ${packValue(ocean.pack)}) to the RECYCLER by the item shop` : 'Nothing in your backpack this time'], 5, '#80ff90');
@@ -4399,9 +4399,11 @@ function frame(time) {
   }
   if (gameState === 'ocean' && ocean && lighting) {   // build 155: blue water, darker the deeper you go; a blue sky above it
     const depth = Math.max(0, ocean.w.surfaceY - headWorld.y), k = Math.min(1, depth / 45);
-    lighting.hemi.color.setHex(0xa8d8ff); lighting.hemi.intensity = 2.4 - 1.2 * k; lighting.ambient.color.setHex(0xc0e0ff); lighting.ambient.intensity = 0.9 - 0.4 * k;
-    if (ocean.under) { scene.fog.color.setRGB(0.2 - 0.17 * k, 0.55 - 0.42 * k, 0.78 - 0.5 * k); setFog(1, 30 - 12 * k); }
-    else { scene.fog.color.setHex(0x9ad4ff); setFog(60, 400); }
+    // Build 157: it's NIGHT (dark sky, moonlight), and the X-ray goggles turn everything green and let you see further.
+    const xr = ocean.xray;
+    lighting.hemi.color.setHex(xr ? 0x80ff90 : 0x7890c0); lighting.hemi.intensity = (xr ? 1.6 : 1.0) - 0.5 * k; lighting.ambient.color.setHex(xr ? 0x60c070 : 0x6078a8); lighting.ambient.intensity = (xr ? 0.55 : 0.35) - 0.15 * k;
+    if (ocean.under) { if (xr) { scene.fog.color.setRGB(0.02, 0.16 - 0.08 * k, 0.05); setFog(2, 40); } else { scene.fog.color.setRGB(0.04 - 0.03 * k, 0.1 - 0.07 * k, 0.2 - 0.13 * k); setFog(1, 22 - 8 * k); } }
+    else { scene.fog.color.setHex(xr ? 0x031a08 : 0x050913); setFog(80, 600); }
     scene.background.copy(scene.fog.color);
   }
   if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)

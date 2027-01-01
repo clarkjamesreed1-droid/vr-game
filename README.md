@@ -591,3 +591,8 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 - **THE DEEP CAVE:** at the far (deep) end, about 50 m down, a cave mouth with old mine timbers and a sign leads into the big mountain. The rock tunnel winds down through the mountain to a **huge cavern about 85 m deep**, lit only by glowing crystals.
 - **The cave has the best trash:** 22 pieces along the tunnel and on the cavern floor, almost all gold and diamonds.
 - The tunnel and cavern walls are solid (you swim along inside them), and the rest of the ocean's edge is still the rocky cliffs, now with a gap for the cave mouth.
+
+### Build 157 - Night ocean and X-ray goggles
+- **It's night in the ocean:** a dark sky full of stars, a moon, dark water, and the mountains are black silhouettes. Underwater it's much darker, and the trash no longer glows: it's hard to spot.
+- **X-RAY GOGGLES** sit on the raft next to the backpack. Grab them and they go on: the world turns green, you see further, and every piece of trash within 45 m shows as a glowing marker **through rock, sand and coral**, coloured by what it's worth (copper, silver, gold, diamond). Markers stay big enough to see far away.
+- **A / X turns the goggles on and off.** You keep the goggles (saved with your backpack).

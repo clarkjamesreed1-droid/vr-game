@@ -704,3 +704,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Cave: CAVE.curve (CatmullRom from the mouth at z -139 to z -204) as a DoubleSide TubeGeometry, radius 3.6; the cavern is an ellipsoid (centre (0,-82,-216), radii 19/10/19, BackSide sphere) with a flat floor at -89.
 - Collision: caveAt() says tunnel/hall/null. Hall: floor + ellipsoid clamp. Tunnel (outside AREA or below the sea floor): clamp to radius R-0.7 from the nearest of 161 curve samples. Otherwise the old floor + AREA clamp. The south cliff has a gap at |x| < 8 for the mouth.
 - Cave trash: 22 extra items with it.cave, placed on the hall floor (65 %) or the tunnel bottom. tierAt() has a new band below 60 m: 35 % gold, 65 % diamond.
+
+## Build 157
+- Night: ocean lighting block in main.js uses dark fog/background (0x050913 above water, deep navy below, fog far 22 m -> 14 m deep), low blue hemi/ambient. Stars = Points (fog:false) on a 480 m dome, plus a moon disc and halo.
+- Trash: emissive 0.06 and glow sprite opacity 0.12 without goggles.
+- X-ray: per-item xr + ring sprites (depthTest false, renderOrder 990, fog false), shown within 45 m, scaled by max(1, d/7). setXray() also raises item emissive to 0.7. Green fog (far 40 m) and green light while on.
+- Goggles: on the raft; grab to own (saved as 'goggles' in hush-ocean-pack), on by default on entry; A/X (edge) toggles. Hands now pass ax.

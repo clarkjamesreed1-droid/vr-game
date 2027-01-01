@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [157, 'X-ray goggles', 'Night falls on the ocean. Grab the X-RAY GOGGLES on the raft to see trash glow through rock and sand (A/X: on-off).'],
   [156, 'Mountains and the deep cave', 'The ocean is ringed by snowy mountains. Find THE DEEP CAVE at the far end: it winds down to a cavern full of diamonds.'],
   [155, 'The Ocean', 'The dark opening drops you in the sea! Grab the backpack, collect trash (deeper = better), sell it at the RECYCLER.'],
   [154, 'The dark opening', 'High above Be The Monster is a dark hole in the wall. Jump in and fall all the way down into the caves (the Mines).'],

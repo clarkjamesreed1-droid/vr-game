@@ -62,8 +62,8 @@ export const packValue = (pack) => pack.reduce((s, t) => s + (TIERS.find((x) => 
 // ---- The backpack's contents are kept on the headset (so a reload doesn't lose your haul) ----
 const KEY = 'hush-ocean-pack';
 export const oceanSave = {
-  load() { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return { pack: Array.isArray(v.pack) ? v.pack.slice(0, PACK_SIZE) : [], worn: !!v.worn }; } catch { return { pack: [], worn: false }; } },
-  save(s) { try { localStorage.setItem(KEY, JSON.stringify({ pack: s.pack, worn: s.worn })); } catch {} },
+  load() { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return { pack: Array.isArray(v.pack) ? v.pack.slice(0, PACK_SIZE) : [], worn: !!v.worn, goggles: !!v.goggles }; } catch { return { pack: [], worn: false, goggles: false }; } },
+  save(s) { try { localStorage.setItem(KEY, JSON.stringify({ pack: s.pack, worn: s.worn, goggles: s.goggles })); } catch {} },
 };
 
 function canvasTex(w, h, draw) {
@@ -149,8 +149,16 @@ export function buildOcean(scene) {
   // ---- The water's surface (seen from below it shimmers; from above it's a blue sea) ----
   const waveTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#3aa8e0'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(255,255,255,${0.1 + Math.random() * 0.25})`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const x = Math.random() * w, y = Math.random() * h; g.ellipse(x, y, 8 + Math.random() * 20, 3 + Math.random() * 6, 0, 0, 7); g.stroke(); } });
   waveTex.repeat.set(24, 24);
-  const surf = new THREE.Mesh(new THREE.PlaneGeometry(W + 400, D + 400), new THREE.MeshBasicMaterial({ map: waveTex, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, fog: true }));
+  const surf = new THREE.Mesh(new THREE.PlaneGeometry(W + 400, D + 400), new THREE.MeshBasicMaterial({ map: waveTex, color: 0x2a3a5a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: true }));   // (build 157: night: a dark sea)
   surf.rotation.x = -Math.PI / 2; surf.position.set(0, 0, (AREA.z0 + AREA.z1) / 2); root.add(surf);
+
+  // ---- Build 157: NIGHT. Stars and a moon over the dark sea (they don't fade in the fog, so you see them from the surface) ----
+  { const n = 900, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, el = 0.08 + Math.pow(Math.random(), 0.7) * 1.45, r = 480; pos.set([Math.cos(a) * Math.cos(el) * r, Math.sin(el) * r, -70 + Math.sin(a) * Math.cos(el) * r], i * 3); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    root.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: true, fog: false })));
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xe8f0ff, fog: false })); moon.position.set(-140, 260, -380); moon.lookAt(0, 0, -70); root.add(moon);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: 0x6080b0, transparent: true, opacity: 0.18, fog: false, depthWrite: false })); halo.position.copy(moon.position).multiplyScalar(1.01); halo.lookAt(0, 0, -70); root.add(halo); }
 
   // ---- Coral reef (instanced: lots of it, cheap to draw). Thick on the shallow reef, thinner deep down ----
   const coralCols = [0xff6a8a, 0xff8a30, 0xa050e0, 0xffd040, 0xe83040, 0x30c8b0, 0xff50c0, 0x60a0ff];
@@ -225,9 +233,17 @@ export function buildOcean(scene) {
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.6), new THREE.MeshBasicMaterial({ map: signTex })); sign.position.set(-0.6, 1.6, 0.35); raft.add(sign);
   const packSign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.35), new THREE.MeshBasicMaterial({ map: canvasTex(512, 150, (g, w, h) => { g.fillStyle = '#102a18'; g.fillRect(0, 0, w, h); g.fillStyle = '#80ff90'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.fillText('BACKPACK: GRAB IT', w / 2, 95); }) }));
   packSign.position.set(0.4, 0.95, 0.2); raft.add(packSign);
+  // Build 157: the X-RAY GOGGLES, on the raft next to the backpack.
+  const goggles = new THREE.Group(); goggles.position.set(-0.05, 0.3, 0.55); raft.add(goggles);
+  { const lensM = new THREE.MeshBasicMaterial({ color: 0x40ff70 }), frameM = L(0x1a1a1a);
+    for (const x of [-0.08, 0.08]) { const f = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 16), frameM); f.position.x = x; goggles.add(f); const l = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), lensM); l.position.set(x, 0, 0.005); goggles.add(l); }
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 20, Math.PI), L(0x303a30)); strap.rotation.x = Math.PI / 2; strap.position.z = -0.01; goggles.add(strap);
+    goggles.rotation.x = -1.2;
+    const gs = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(512, 150, (g, w, h) => { g.fillStyle = '#0a2a10'; g.fillRect(0, 0, w, h); g.fillStyle = '#60ff80'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText('X-RAY GOGGLES', w / 2, 70); g.font = '30px sans-serif'; g.fillText('grab them  (A / X: on-off)', w / 2, 120); }) }));
+    gs.position.set(-0.05, 0.7, 0.75); raft.add(gs); }
 
   // ---- Trash on the sea floor ----
-  const itemMats = TIERS.map((t) => new THREE.MeshStandardMaterial({ color: t.col, metalness: 0.75, roughness: 0.3, emissive: t.col, emissiveIntensity: 0.28 }));
+  const itemMats = TIERS.map((t) => new THREE.MeshStandardMaterial({ color: t.col, metalness: 0.75, roughness: 0.3, emissive: t.col, emissiveIntensity: 0.06 }));   // (build 157: dull in the dark: find them with the X-ray goggles)
   const shapes = [
     () => new THREE.CylinderGeometry(0.07, 0.07, 0.24, 12),           // can / cup
     () => new THREE.TorusGeometry(0.12, 0.035, 8, 16),                 // watch / chain / ring
@@ -250,16 +266,25 @@ export function buildOcean(scene) {
     if (tier === 3) { const gm = new THREE.Mesh(gem, itemMats[3]); gm.position.y = 0.12; it.mesh.add(gm); }
     it.mesh.scale.setScalar(1.6); it.g.add(it.mesh); it.g.position.set(x, y + 0.2, z); it.g.visible = true;
     Object.assign(it, { tier, name: TIERS[tier].items[Math.floor(R() * TIERS[tier].items.length)], taken: false, back: 0 });
-    it.glow.material = glowMats[tier];
+    it.glow.material = glowMats[tier]; it.xr.material = xrayMats[tier]; it.ring.material = ringMats[tier];
   }
   const glowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-  const glowMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: glowTex, color: t.col, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
-  for (let i = 0; i < ITEM_COUNT; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const it = { g, glow }; placeItem(it); items.push(it); }
-  for (let i = 0; i < 22; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const it = { g, glow, cave: true }; placeItem(it); items.push(it); }
+  const glowMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: glowTex, color: t.col, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }));
+  // X-ray markers: seen through rock and sand (no depth test), only with the goggles on.
+  const xrayMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: glowTex, color: t.col, transparent: true, opacity: 1, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  const ringTex = canvasTex(64, 64, (g) => { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.stroke(); });
+  const ringMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: ringTex, color: t.col, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  for (let i = 0; i < ITEM_COUNT; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const xr = new THREE.Sprite(xrayMats[0]), ring = new THREE.Sprite(ringMats[0]); xr.scale.setScalar(0.9); ring.scale.setScalar(1.3); xr.renderOrder = ring.renderOrder = 990; xr.visible = ring.visible = false; g.add(xr, ring); const it = { g, glow, xr, ring }; placeItem(it); items.push(it); }
+  for (let i = 0; i < 22; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const xr = new THREE.Sprite(xrayMats[0]), ring = new THREE.Sprite(ringMats[0]); xr.scale.setScalar(0.9); ring.scale.setScalar(1.3); xr.renderOrder = ring.renderOrder = 990; xr.visible = ring.visible = false; g.add(xr, ring); const it = { g, glow, xr, ring, cave: true }; placeItem(it); items.push(it); }
 
   const W2 = (v) => v.clone().add(OCEAN_ORIGIN);
   return {
-    root, items, raft, pack, rope, surfaceY: OCEAN_ORIGIN.y,
+    root, items, raft, pack, goggles, rope, surfaceY: OCEAN_ORIGIN.y,
+    // X-ray on or off: trash within 45 m shows through everything, brighter the better it is.
+    setXray(on, headLocal) {
+      for (const m of itemMats) m.emissiveIntensity = on ? 0.7 : 0.06;
+      for (const it of items) { const d = it.g.position.distanceTo(headLocal), show = on && !it.taken && d < 45; it.xr.visible = it.ring.visible = show; if (show) { const k = Math.max(1, d / 7); it.xr.scale.setScalar(0.9 * k); it.ring.scale.setScalar(1.3 * k); } }
+    },
     dropPoint: W2(DROP), raftWorld: W2(RAFT), colliders: [new THREE.Box3(W2(RAFT).add(new THREE.Vector3(-1.3, -0.15, -1)), W2(RAFT).add(new THREE.Vector3(1.3, 0.2, 1)))],
     placeItem,
     tick(t) {
@@ -280,17 +305,17 @@ export function buildOcean(scene) {
 export class Ocean {
   constructor(world, host) {
     this.w = world; this.h = host; this.active = false; this.under = false;
-    const s = oceanSave.load(); this.pack = s.pack; this.worn = s.worn;
+    const s = oceanSave.load(); this.pack = s.pack; this.worn = s.worn; this.hasGoggles = s.goggles; this.xray = false; this.axPrev = [false, false];
   }
-  save() { oceanSave.save({ pack: this.pack, worn: this.worn }); }
+  save() { oceanSave.save({ pack: this.pack, worn: this.worn, goggles: this.hasGoggles }); }
   enter() {
     this.active = true; this.w.root.visible = true; this.under = false; this.climb = 0;
-    this.w.pack.visible = !this.worn;
+    this.w.pack.visible = !this.worn; this.w.goggles.visible = !this.hasGoggles; this.xray = this.hasGoggles;
     this.h.teleport(this.w.dropPoint);
     this.h.loco.velocity.set(0, -6, 0);
     this.fresh = 2;   // (the frame you fell in on can still move you: put you at the drop point again next frame)
   }
-  leave() { this.active = false; this.w.root.visible = false; this.under = false; }
+  leave() { this.xray = false; this.w.setXray(false, _v); this.active = false; this.w.root.visible = false; this.under = false; }
   // hands: [{ pos, gripDown, grip }]. Returns 'home' when you climb the rope.
   update(dt, t, head, hands) {
     if (!this.active) return null;
@@ -324,8 +349,17 @@ export class Ocean {
     this.under = under;
     if (!under && head.y < O.y + 0.6 && loco.velocity.y < 0) loco.velocity.y *= 0.5;   // bobbing at the surface
     // Hands: grab the backpack, the rope, or trash.
+    // X-ray goggles: A / X turns them on and off.
+    for (let i = 0; i < 2; i++) { const a = !!hands[i]?.ax; if (a && !this.axPrev[i] && this.hasGoggles) { this.xray = !this.xray; this.h.sound.beep(this.xray ? 880 : 440, 0.08, 0.15, 'square'); this.h.hud.toast(this.xray ? 'X-RAY ON' : 'X-RAY OFF', 1.5, '#60ff80'); } this.axPrev[i] = a; }
+    w.setXray(this.xray, _v.copy(head).sub(O));
     for (let i = 0; i < 2; i++) {
       const hd = hands[i]; if (!hd || !hd.gripDown) continue;
+      if (!this.hasGoggles && hd.pos.distanceTo(w.goggles.getWorldPosition(_v)) < 0.5) {
+        this.hasGoggles = true; this.xray = true; w.goggles.visible = false; this.save();
+        this.h.sound.chime(); this.h.pulse(i, 0.5, 80);
+        this.h.hud.announce(['X-RAY GOGGLES ON', 'Trash glows through rock and sand. A / X: on-off'], 4, '#60ff80');
+        continue;
+      }
       const p = hd.pos;
       if (!this.worn && p.distanceTo(w.pack.getWorldPosition(_v)) < 0.55) {
         this.worn = true; w.pack.visible = false; this.save();
