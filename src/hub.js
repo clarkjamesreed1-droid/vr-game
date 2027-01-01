@@ -27,9 +27,13 @@ export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 6
 export const SHOP_ROOM = { at: new THREE.Vector3(SHOP_DOOR_X, 0, HALL.z1 + 0.4), rotY: 0 };
 const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-width, back wall (z = -HD), front wall (z = HZ1), height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
-const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
+const RW = 9, RH = 19, RZ = -46;          // (build 151: 19 m tall, for the trampoline and the portal ledges)          // modes room half-width, height, back wall
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
-export const F2 = 5.2, H2 = 5.8, STAIR_Z = -42.5;   // build 150: floor 2 is a BALCONY inside the modes room (was a closed room on top)
+export const F2 = 5.2, H2 = 5.8, STAIR_Z = -42.5;   // (build 150 balcony; build 151 replaced it with ledges, see LEDGES)
+// Build 151: THE GIANT TRAMPOLINE. The game modes room's floor is one huge trampoline; the portals
+// sit on ledges up the side walls at three heights. Bounce higher and higher to reach the high ones.
+export const TRAMP = { x0: -6, x1: 6, z0: -43, z1: -33 };   // the springy mat (local); a solid floor rim goes round it
+export const LEDGE_Y = [4.5, 9, 13.5];
 const T = 0.4;                           // wall thickness
 // Build 93: the long hallway out of the hall's left wall to the abandoned school.
 export const SCHOOL_HALL = { z: 10, half: 2, len: 46, h: 4.5 };
@@ -421,72 +425,52 @@ export function buildHub(scene, portalDefs) {
   roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
   group.add(roomLight);
 
-  // ---- Floor 2 (build 150): a BALCONY round the modes room, open to the floor below, so you can
-  // see the floor-2 portals from floor 1. A U shape: along the left wall, the right wall and the
-  // front wall (over the tunnel). Real stairs go up beside the left balcony; the old stair
-  // doorways still work as a shortcut. Railings are real, visible rails (no invisible walls).
-  { const BD = 3.4, FD = 1.9, BX = RW - BD, FZ = TZ - FD, RAIL = 1.05;
-    const deck = L(0x4a4844), railM = yellow;
-    box(-RW, F2 - 0.3, RZ, -BX, F2, TZ, deck);                 // left balcony
-    box(BX, F2 - 0.3, RZ, RW, F2, TZ, deck);                   // right balcony
-    box(-BX, F2 - 0.3, FZ, BX, F2, TZ, deck);                  // front balcony, over the tunnel
-    // steel beams under the balconies, and posts down to the floor
-    for (const x of [-BX, BX]) { box(x - 0.12, F2 - 0.6, RZ, x + 0.12, F2 - 0.3, FZ, darkSteel, false);
-      for (const z of [RZ + 2, -38, FZ + 0.15]) box(x - 0.12, 0, z - 0.12, x + 0.12, F2 - 0.3, z + 0.12, steel); }
-    box(-BX, F2 - 0.6, FZ - 0.12, BX, F2 - 0.3, FZ + 0.12, darkSteel, false);
-    // railings: posts, a top rail and a middle rail (solid, so you can't fall off by accident)
-    const SZ = -40, SW = 1.7;                                  // the stairs come up at the front of the left balcony
-    const rail = (x0, z0, x1, z1) => {
-      box(x0 - 0.04, F2 + RAIL - 0.06, z0 - 0.04, x1 + 0.04, F2 + RAIL, z1 + 0.04, railM);
-      box(x0 - 0.03, F2 + 0.45, z0 - 0.03, x1 + 0.03, F2 + 0.5, z1 + 0.03, railM, false);
-      const L2 = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L2 / 1.2));
-      for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; box(x - 0.04, F2, z - 0.04, x + 0.04, F2 + RAIL, z + 0.04, railM, false); }
-    };
-    rail(-BX, RZ, -BX, SZ - 1.2);                               // left, behind the stair landing
-    rail(-BX, SZ, -BX, FZ);                                     // left, beside the stairs (the gap is the landing)
-    rail(BX, RZ, BX, FZ);                                       // right
-    rail(-BX, FZ, BX, FZ);                                      // front
-    // THE STAIRS: up beside the left balcony, from the front of the room (z -33) to the balcony at z -40
-    const N = 17, rise = F2 / N, run = (SZ - (-31.9 - 0.3)) / N;   // (run is negative: they climb towards the back)
-    for (let i = 0; i < N; i++) {
-      const z0 = -32.2 + run * i, z1 = z0 + run;
-      box(-BX, 0, Math.min(z0, z1), -BX + SW, rise * (i + 1), Math.max(z0, z1), i % 2 ? steel : darkSteel);
-    }
-    // a top landing joins the stairs to the balcony, and a rail on the stairs' open side
-    box(-BX, F2 - 0.3, SZ - 1.2, -BX + SW, F2, SZ, deck);
-    for (let i = 0; i <= 6; i++) { const z = -32.2 + (SZ - -32.2) * i / 6, y = F2 * i / 6; box(-BX + SW - 0.04, y, z - 0.04, -BX + SW + 0.04, y + RAIL, z + 0.04, railM, false); }
-    { const a = new THREE.Vector3(-BX + SW, RAIL, -32.2), b = new THREE.Vector3(-BX + SW, F2 + RAIL, SZ); const d = b.clone().sub(a);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, d.length()), railM); m.position.copy(a).add(b).multiplyScalar(0.5); m.rotation.x = Math.atan2(d.y, -d.z); group.add(m); }
-    rail(-BX + SW, SZ - 1.2, -BX + SW, SZ);
-    rail(-BX, SZ - 1.2, -BX + SW, SZ - 1.2);
-    // signs: FLOOR 2 on the front balcony, facing the room; STAIRS at the bottom of the steps
-    plane(3.2, 0.7, signTex('FLOOR 2 \u25b2 MORE GAME MODES', { fg: '#f0d070' }), 0, F2 - 0.9, FZ - 0.14, Math.PI);
-    plane(2.2, 0.6, signTex('STAIRS \u25b2 FLOOR 2', { fg: '#f0d070' }), -BX + SW / 2, 2.6, -31.7, Math.PI);
+  // ---- Build 151: THE GIANT TRAMPOLINE and the portal ledges ----
+  const trampMat = new THREE.MeshLambertMaterial({ map: tex(256, 256, (g, w, h) => {
+    g.fillStyle = '#141416'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(70,70,80,0.5)'; g.lineWidth = 1;
+    for (let i = 0; i < w; i += 6) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+  }, [8, 7]) });
+  const T0 = TRAMP, TW2 = T0.x1 - T0.x0, TD = T0.z1 - T0.z0;
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(TW2, TD, 24, 20), trampMat);
+  mat.rotation.x = -Math.PI / 2; mat.position.set((T0.x0 + T0.x1) / 2, 0.06, (T0.z0 + T0.z1) / 2); group.add(mat);
+  const matBase = mat.geometry.attributes.position.array.slice();
+  // the padded frame round the mat: blue pads with a red stripe, and springs
+  const padBlue = L(0x2060c0), padRed = L(0xd03030), springM = L(0x5a5e62);
+  for (const [x0, z0, x1, z1] of [[T0.x0 - 0.7, T0.z0 - 0.7, T0.x1 + 0.7, T0.z0], [T0.x0 - 0.7, T0.z1, T0.x1 + 0.7, T0.z1 + 0.7], [T0.x0 - 0.7, T0.z0, T0.x0, T0.z1], [T0.x1, T0.z0, T0.x1 + 0.7, T0.z1]]) {
+    box(x0, 0, z0, x1, 0.2, z1, padBlue, false);
+    box(x0 + 0.05, 0.2, z0 + 0.05, x1 - 0.05, 0.23, z1 - 0.05, padRed, false);
   }
-  const roomLight2 = new THREE.PointLight(0xffd8a0, 3.2, 26);
-  roomLight2.position.set(0, F2 + H2 - 1.2, (RZ + TZ) / 2);
-  group.add(roomLight2);
-  // The stairs: a doorway in the left wall on both floors (walk in and you come out on the other floor).
-  const stairDoor = (y, up) => {
-    const x = -RW, z = STAIR_Z;
-    box(x, y, z - 1.3, x + 0.3, y + 3.0, z - 1.0, steel, false);
-    box(x, y, z + 1.0, x + 0.3, y + 3.0, z + 1.3, steel, false);
-    box(x, y + 3.0, z - 1.3, x + 0.3, y + 3.3, z + 1.3, steel, false);
-    plane(2.0, 3.0, null, x + 0.02, y + 1.5, z, Math.PI / 2, { color: 0x060606 });
-    // a few steps poking out of the doorway, going up or down
-    for (let i = 0; i < 4; i++) {
-      const h = up ? 0.06 + i * 0.07 : 0.3 - i * 0.07;
-      box(x + 0.3 + (3 - i) * 0.28, y, z - 0.95, x + 0.3 + (4 - i) * 0.28, y + h, z + 0.95, i % 2 ? wood : steel, false);
-    }
-    plane(2.6, 0.75, signTex(up ? 'STAIRS UP \u25b2 FLOOR 2' : 'STAIRS DOWN \u25bc', { fg: '#f0d070' }), x + 0.05, y + 3.95, z, Math.PI / 2);
+  for (let x = T0.x0 + 0.3; x < T0.x1; x += 0.6) for (const z of [T0.z0 - 0.35, T0.z1 + 0.35]) cyl(0.018, 0.5, x, 0.1, z, springM, 5, Math.PI / 2);
+  for (let z = T0.z0 + 0.3; z < T0.z1; z += 0.6) for (const x of [T0.x0 - 0.35, T0.x1 + 0.35]) cyl(0.018, 0.5, x, 0.1, z, springM, 5, 0, Math.PI / 2);
+  plane(5.5, 1.0, signTex('BOUNCE! HIGHER PORTALS \u25b2', { fg: '#60c0ff', border: '#2060c0' }), 0, 2.6, T0.z1 + 2.9, Math.PI);
+  let trampSquash = 0, trampWas = false; const trampAt = new THREE.Vector2();
+  // LEDGES: one for each portal up the side walls, sticking out over the trampoline's edge so you
+  // can grab them as you fly up. A coloured edge strip and a big level number make them easy to see.
+  const ledgeCols = [0x40c060, 0xe0a020, 0xe04040];
+  const ledges = [];
+  const addLedge = (side, z, y, lvl) => {
+    const x0 = side < 0 ? -RW : RW - 3.4, x1 = side < 0 ? -RW + 3.4 : RW;
+    box(x0, y - 0.35, z - 2.2, x1, y, z + 2.2, L(0x4a4844));
+    box(x0, y - 0.6, z - 2.2, x1, y - 0.35, z + 2.2, darkSteel, false);
+    const ex = side < 0 ? x1 : x0;   // the open edge
+    box(ex - 0.06, y - 0.36, z - 2.2, ex + 0.06, y + 0.05, z + 2.2, L(ledgeCols[lvl - 1]), false);
+    // a low lip to grab (not a wall: you can climb straight over it)
+    box(ex - 0.05, y, z - 2.2, ex + 0.05, y + 0.18, z + 2.2, yellow, false);
+    // brace under it, down the wall
+    for (const dz of [-1.8, 1.8]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 3.6), darkSteel); m.position.set((x0 + x1) / 2 + side * 0.9, y - 1.6, z + dz); m.rotation.set(0, Math.PI / 2, side * -0.75); group.add(m); }
+    plane(1.6, 0.9, signTex('LEVEL ' + (lvl + 1), { fg: '#fff', bg: '#' + new THREE.Color(ledgeCols[lvl - 1]).multiplyScalar(0.45).getHexString(), border: '#' + new THREE.Color(ledgeCols[lvl - 1]).getHexString() }),
+      ex + side * -0.08, y - 0.9, z, side < 0 ? Math.PI / 2 : -Math.PI / 2);
+    ledges.push({ side, z, y });
   };
-  stairDoor(0, true);
-  stairDoor(F2, false);
-
+  const roomLight2 = new THREE.PointLight(0xffd8a0, 3.2, 30);
+  roomLight2.position.set(0, 12, (RZ + TZ) / 2);
+  group.add(roomLight2);
+  const stairDoor = () => {};   // (build 151: no stairs any more: the trampoline takes you up)
   // Doors: real portals for the modes we have, boarded up "coming soon" ones.
   const doorXs = [-6.2, 6.2]; // the blast door is in the middle
   const back = portalDefs.filter((d) => d.wall !== 'left' && d.wall !== 'right' && d.wall !== 'front');
-  const fy = (def) => (def.floor === 2 ? F2 : 0);   // build 79: which floor the door is on
+  const fy = (def) => def.y ?? (def.floor === 2 ? F2 : 0);   // build 79: which floor the door is on (build 151: or its ledge's height)
   // A stone portal arch (rippling surface, glowing runes) at (x, z), turned ry.
   const arches = [];
   const arch = (def, x, z, ry) => {
@@ -498,6 +482,7 @@ export function buildHub(scene, portalDefs) {
   // Doors on the room's left wall (x = -RW), facing into the room.
   const sidePortals = portalDefs.filter((d) => d.wall === 'left').map((def) => {
     const z = def.z ?? -38, x = -RW;
+    if (def.y) addLedge(-1, z, def.y, LEDGE_Y.indexOf(def.y) + 1);
     arch(def, x + 0.02, z, Math.PI / 2);
     plane(2.6, 0.75, signTex(def.label), x + 0.05, fy(def) + 3.95, z, Math.PI / 2);
     return { ...def, x, z, side: true, world: new THREE.Vector3(O.x + x, O.y + fy(def), O.z + z) };
@@ -511,6 +496,7 @@ export function buildHub(scene, portalDefs) {
   // Doors on the room's right wall (x = +RW), facing into the room ('bare': no arch, e.g. the elevator).
   const rightPortals = portalDefs.filter((d) => d.wall === 'right').map((def) => {
     const z = def.z ?? -38, x = RW;
+    if (def.y) addLedge(1, z, def.y, LEDGE_Y.indexOf(def.y) + 1);
     if (def.bare) {
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.0), new THREE.MeshBasicMaterial({ color: def.color ?? 0xb01010 }));
       glow.position.set(x - 0.02, fy(def) + 1.5, z); glow.rotation.y = -Math.PI / 2;
@@ -561,6 +547,12 @@ export function buildHub(scene, portalDefs) {
     blastDoor: blast,
     tick(t) {
       blast.tick(t);
+      if (trampSquash > 0 || trampWas) {   // build 151: the mat dips where you landed, then wobbles back
+        trampSquash = Math.max(0, trampSquash - 0.03); trampWas = trampSquash > 0;
+        const P = mat.geometry.attributes.position, A = P.array, cx = mat.position.x, cz = mat.position.z;
+        for (let i = 0; i < P.count; i++) { const x = matBase[i * 3] + cx, z = -matBase[i * 3 + 1] + cz, d = Math.hypot(x - trampAt.x, z - trampAt.y); A[i * 3 + 2] = -trampSquash * 0.45 * Math.exp(-d * d / 6) * Math.cos(Math.min(d, 6) * 0.3); }
+        P.needsUpdate = true;
+      }
       arches.forEach((a, i) => a.tick(t, i * 1.7));
       if (t > next) { flickerUntil = t + 0.8; next = t + 3 + Math.random() * 6; }
       // (build 148: the spawn's lamps stay on, no flicker)
@@ -576,9 +568,9 @@ export function buildHub(scene, portalDefs) {
     },
     // Which portal (if any) is the player's head inside?
     portalAt(headWorld) {
-      const up = headWorld.y > O.y + F2 - 0.3;   // build 79: on floor 2?
       for (const p of portals) {
-        if ((p.floor === 2) !== up) continue;
+        const py = O.y + fy(p);   // build 151: you have to be up at the portal's height
+        if (headWorld.y < py - 0.2 || headWorld.y > py + 3.2) continue;
         if (p.front) { if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z > p.world.z - 0.6 && headWorld.z < p.world.z + 0.6) return p; continue; }
         if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 && (p.right ? headWorld.x > p.world.x - 0.6 : headWorld.x < p.world.x + 0.6)) return p; continue; }
         if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
@@ -586,11 +578,12 @@ export function buildHub(scene, portalDefs) {
       return null;
     },
     // Build 79: walking into the stairs doorway -> 'up' (floor 1) or 'down' (floor 2), else null.
-    stairAt(headWorld) {
-      if (headWorld.x > O.x - RW + 0.6 || Math.abs(headWorld.z - (O.z + STAIR_Z)) > 1.0) return null;
-      return headWorld.y > O.y + F2 - 0.3 ? 'down' : 'up';
-    },
-    onFloor2(headWorld) { return headWorld.y > O.y + F2 - 0.3; },
+    stairAt() { return null; },   // (build 151: no stairs)
+    onFloor2(headWorld) { return headWorld.y > O.y + 3; },   // up off the floor (on a ledge or in the air)
+    // Build 151: the trampoline. onTramp: is this spot over the mat? bounceFx: make the mat dip.
+    onTramp(p) { return p.x > O.x + TRAMP.x0 && p.x < O.x + TRAMP.x1 && p.z > O.z + TRAMP.z0 && p.z < O.z + TRAMP.z1; },
+    bounceFx(p, k = 1) { trampSquash = Math.min(1, k); trampAt.set(p.x - O.x, p.z - O.z); },
+    ledges,
     stairLanding(floor) { return new THREE.Vector3(O.x - RW + 2.6, O.y + (floor === 2 ? F2 : 0), O.z + STAIR_Z); },
   };
 }

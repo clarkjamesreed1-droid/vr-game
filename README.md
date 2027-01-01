@@ -551,3 +551,14 @@ A new **Be the Monster** map (it comes up in the random 3-map vote like the othe
 - **Floor 2 is a balcony:** instead of a closed room on top, floor 2 is a **U-shaped balcony inside the game modes room** (along the left wall, the right wall and over the tunnel), so **you can see the floor-2 portals from floor 1**.
 - **Real stairs** go up beside the left balcony to a landing. The old stair doorways still work as a shortcut. The balcony has **yellow railings** you can see (no invisible walls).
 - The modes room roof is light grey now, and the CHOOSE A GAME MODE sign moved above the blast door.
+
+### Build 151 - The giant trampoline
+The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a padded blue and red frame and springs). The room is now 19 m tall.
+- **Bounce:** land on the mat and it throws you back up, **a bit higher each bounce**. The first bounce is about 2 m, and after about 8 bounces you reach about 15 m (that's the most). The mat dips where you land, you hear a boing, and the controllers buzz. **MAX BOUNCE!** pops up at full height. To stop, walk off onto the solid floor round the edge.
+- **Portals on ledges at different heights:**
+  - **Level 1** (the floor): Escape the Monsters, Extreme Survival (the blast door) and Be the Monster.
+  - **Level 2** (4.5 m, green): Hotel Hide & Seek and the Haunted Elevator.
+  - **Level 3** (9 m, orange): Escape the Lab and Monster vs Monster.
+  - **Level 4** (13.5 m, red): Gravity Tag and Paintball Wars.
+- The ledges stick out over the trampoline's edge, with a coloured edge strip and a big LEVEL sign under each. **Grab the yellow lip** as you fly past and pull yourself up. Fall off and you just land back on the trampoline.
+- The build 150 balcony and stairs are gone (the trampoline replaces them).

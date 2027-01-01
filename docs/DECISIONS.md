@@ -670,3 +670,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - hub.js: F2 = 5.2 (was RH + 0.3). Floor 2 is a U-shaped deck (left/right 3.4 m deep, front 1.9 m) inside the modes room, with beams, posts and solid railings. The floor-2 portals keep their positions on the left and right walls, now at y 5.2. portalAt, stairAt, onFloor2 and stairLanding all use F2, so they work unchanged.
 - Stairs: 17 steps, x -5.6..-3.9, from z -32.2 up to z -40, then a landing at z -41.2..-40 joining the left balcony (that rail has a gap there). A sloped handrail sits on the open side.
 - Lore: loreTex() draws a cork board, paper (lined, torn, missing poster or lab report), a title, wrapped body text and a pin. Six 1.5 x 1.875 m planes hang at y 2.0 on the hall walls, away from doors and signs.
+
+## Build 151
+- hub.js: RH 11 -> 19. TRAMP = {x -6..6, z -43..-33} (local); a 3 m solid rim stays round it for the floor portals and the tunnel. The mat is a 24x20-segment plane whose vertices dip (Gaussian) where you land (bounceFx), then settle back.
+- Portal defs take `y` (ledge height: LEDGE_Y = 4.5 / 9 / 13.5); fy(def) = def.y. portalAt now checks that your head is between the portal's y - 0.2 and y + 3.2, instead of floor 1 / floor 2. stairAt returns null; onFloor2 = head more than 3 m up (keeps the ESC portal from triggering in the air).
+- Ledges: 3.4 m deep, 4.4 m wide, a 0.18 m grab lip (not a wall), and a LEVEL sign. Staggered in z (-38, -33.5, -42.5) so the ledges don't stack over each other.
+- main.js bounce: while over the mat, low (head within body + 0.5 m of the floor) and not rising: vy = clamp(lastFallSpeed + 1.7, 6, 17.5). Headless test peaks (rig y): 2.4, 3.6, 5.0, 6.5, 8.2, 10.1, 12.3, 14.6, then about 14.7 steady.

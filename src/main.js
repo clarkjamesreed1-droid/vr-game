@@ -86,7 +86,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Lore walls and the balcony - build 150';
+export const BUILD = 'The giant trampoline - build 151';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -194,13 +194,14 @@ const hub = TEST_ROOM ? null : buildHub(scene, [
   // Build 73: the spot right of the blast door gets covered when the door rolls open,
   // so ESCAPE THE MONSTERS is left of it and BE THE MONSTER is on the front wall, by the tunnel.
   { id: 'btm', label: 'BE THE MONSTER', color: 0xb01010, wall: 'front', x: 5.5 },
-  { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38 },
-  { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, bare: true },
+  // Build 151: the portals up the walls sit on ledges at 3 heights (bounce up on the giant trampoline).
+  { id: 'hotel', label: 'HOTEL HIDE & SEEK', color: 0x2a8ad0, wall: 'left', z: -38, y: 4.5 },
+  { id: 'elev', label: 'HAUNTED ELEVATOR', color: 0x200808, wall: 'right', z: -38, y: 4.5, bare: true },
   // Build 79: these four moved up to FLOOR 2 (stairs in the left wall).
-  { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -38, floor: 2 },
-  { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'left', z: -33.5, floor: 2 },
-  { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'right', z: -33.5, floor: 2 },
-  { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -38, floor: 2 },
+  { id: 'lab', label: 'ESCAPE THE LAB', color: 0x30c080, wall: 'left', z: -33.5, y: 9 },
+  { id: 'mvm', label: 'MONSTER VS MONSTER', color: 0xc03060, wall: 'right', z: -33.5, y: 9 },
+  { id: 'grav', label: 'GRAVITY TAG', color: 0x5a50ff, wall: 'left', z: -42.5, y: 13.5 },
+  { id: 'pb', label: 'PAINTBALL WARS', color: 0xe0a020, wall: 'right', z: -42.5, y: 13.5 },
   // (Build 93: the salvage places are no longer a portal: walk down the
   // school hallway off the hall's left wall.)
 ]);
@@ -224,6 +225,9 @@ const grannyWorld = TEST_ROOM ? null : buildGrandmaHouse(scene);
 // Escape the Monsters: the vote room, and the countdown spot at the hub portal.
 const escRoom = TEST_ROOM ? null : buildEscapeRoom(scene);
 let hubStairWait = 0;
+// Build 151: the giant trampoline (m/s up: first bounce, extra each bounce, most).
+const TRAMP_MIN = 6, TRAMP_GAIN = 1.7, TRAMP_MAX = 17.5;
+let trampFall = 0, trampCool = 0;
 const escPortal = hub?.portals.find((p) => p.id === 'esc');
 const escSpot = escPortal ? buildBoardSpot(hub.group, escPortal.x, escPortal.world.z - HUB_ORIGIN.z) : null;
 const saved = parseFloat(localStorage.getItem('hush.bodyLength'));
@@ -3896,6 +3900,19 @@ function frame(time) {
     if (portal?.id === 'grav') { pulseBoth(0.5, 100); sound.chime(); goGrav(); }
     if (portal?.id === 'pb') { pulseBoth(0.5, 100); sound.chime(); goPb(); }
     if (portal?.id === 'carn') { pulseBoth(0.5, 100); sound.chime(); goCarn(); }
+    // Build 151: THE GIANT TRAMPOLINE. Land on the mat and it throws you back up, a bit higher each
+    // bounce (up to about 15 m), so you can reach the portal ledges. Walk off onto the rim to stop.
+    if (loco.velocity.y < 0) trampFall = -loco.velocity.y;
+    trampCool = Math.max(0, trampCool - dt);
+    if (hub.onTramp(headWorld) && trampCool <= 0 && loco.velocity.y <= 1 && headWorld.y - hub.group.position.y < (loco.cfg.bodyLength ?? 0.75) + 0.5) {
+      const vy = Math.min(TRAMP_MAX, Math.max(TRAMP_MIN, trampFall + TRAMP_GAIN));
+      for (const h of loco.hands) h.contact = false;
+      loco.grounded = false; loco.velocity.y = vy; trampFall = 0; trampCool = 0.3;
+      hub.bounceFx(headWorld, vy / TRAMP_MAX + 0.3);
+      sound.beep(140 + vy * 14, 0.12, 0.22, 'sine'); setTimeout(() => sound.beep(260 + vy * 24, 0.2, 0.15, 'triangle'), 50);
+      pulseBoth(0.3 + 0.5 * vy / TRAMP_MAX, 80);
+      if (vy >= TRAMP_MAX - 0.01) hud.toast('MAX BOUNCE!');
+    }
     // Build 79: the stairs between the two floors of the modes room.
     const stair = hub.stairAt(headWorld);
     if (stair && t > (hubStairWait || 0)) {
