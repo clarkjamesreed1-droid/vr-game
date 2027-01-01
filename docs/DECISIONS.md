@@ -636,3 +636,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 142
 - monkeyMaterials: eye is a dark Phong glass (shininess 220), plus a new grey 'rim' material for the old socket mesh (made a bit bigger). Iris and pupil moved onto the front of the deeper dome, with a very thin ring. Two shine decals. The mouth is a flattened sphere line, and lowerLip is hidden.
+
+## Build 143
+- monkeyMaterials fur: no emissive map (emissive black). pulseMonkeyGlow is a no-op. The painted markings have no shadowBlur halo. The survivor aura is hidden (and not ticked). irisMaterial has no emissive. The look-code 'glow' index is now the marking colour; the network format is unchanged.

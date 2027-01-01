@@ -507,3 +507,7 @@ It plays wherever the jump scare played before (Be The Monster and the other mod
 - **Glassy eyes:** survivors' eyes are now big, glossy, dark glass domes that catch the light (a wide reflection and a small one), set in **soft grey rims**. A thin ring in your **glow colour** stays round each pupil, so they're still HUSH's own.
 - **Calm mouth:** the open screaming mouth is now a short, flat, closed line (no tongue).
 - Inspired by a reference picture of a furry monkey character, but HUSH's own design, not a copy.
+
+### Build 143 - No glow on the players
+- Survivors **don't glow** any more. The glowing cracks and patterns no longer light up or pulse, and the floating sparkles (embers) round the body are gone. The eye rings don't glow either.
+- Your pattern (cracks, stripes, spots, patches) stays as plain **fur markings** in the colour you pick. The lobby computer's G key is now the **marking colour**.

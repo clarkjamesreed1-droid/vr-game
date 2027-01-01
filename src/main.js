@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Glassy eyes - build 142';
+export const BUILD = 'No glow on players - build 143';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1005,7 +1005,7 @@ function terminalKey(k) {
   if (termPage === 'color') {   // build 137: G = next glow colour, P = next fur pattern
     if (k === 'G') { myGlow = (myGlow + 1) % GLOWS.length; localStorage.setItem('hush.glow', String(myGlow)); setPlayerLook(playerLook); return; }
     if (k === 'P') { myPattern = (myPattern + 1) % PATTERNS.length; localStorage.setItem('hush.pattern', String(myPattern)); setPlayerLook(playerLook); return; }
-    note('COLOR: next colour  ·  G: glow  ·  P: pattern'); return;
+    note('COLOR: next colour  ·  G: marking colour  ·  P: pattern'); return;
   }
   if (k === 'DEL') typedCode = typedCode.slice(0, -1);
   else if (k === 'I' || k === 'O') note('Room codes never use I or O');
@@ -1023,7 +1023,7 @@ function drawTerminal(T, dt) {
   else if (termPage === 'name') T.show(isDev ? 'YOUR NAME TAG \u2605 DEVELOPER' : 'YOUR NAME TAG', myName || '_', isDev ? 'Type your name (DEL erases). Others see it with a gold DEVELOPER label.' : 'Type your name (DEL erases). Other players see it above your head.');
   else if (termPage === 'color') {
     const c = MONKEY_COLORS[myColor], gl = GLOWS[myGlow];
-    T.show(`YOUR LOOK  ·  ${PATTERNS[myPattern]}  ·  ${gl.name} GLOW`, c.name, 'COLOR: next colour  ·  G: glow colour  ·  P: fur pattern', '#60ff80', gl.hex || c.crack);
+    T.show(`YOUR LOOK  ·  ${PATTERNS[myPattern]}  ·  ${gl.name} MARKS`, c.name, 'COLOR: next colour  ·  G: marking colour  ·  P: fur pattern', '#60ff80', gl.hex || c.crack);
   }
   else if (typedCode) T.show('JOIN A FRIEND', typed, 'Type their 4 letters, then press JOIN.', '#60ff80');
   else if (st === 'waiting') T.show('YOUR PRIVATE ROOM', net.code, `Friends join with this code (up to ${MAX_PLAYERS}). Or type a friend's code + JOIN.`);

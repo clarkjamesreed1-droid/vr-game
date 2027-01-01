@@ -198,7 +198,7 @@ function irisMaterial(hex) {
     g.lineTo(S / 2 + Math.cos(a) * r1, S / 2 + Math.sin(a) * r1); g.stroke();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.6, roughness: 0.1, fog: false });
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.1, fog: false });   // (build 143: no glow)
 }
 
 export function monkeyMaterials(code = 0) {
@@ -246,7 +246,7 @@ export function monkeyMaterials(code = 0) {
       paths.push({ pts, w: 2 + Math.random() * 2.5 });
     }
     for (const ctx of [g, eg]) {
-      ctx.strokeStyle = col.crack; ctx.lineCap = 'round'; ctx.shadowColor = col.crack; ctx.shadowBlur = 6;
+      ctx.strokeStyle = col.crack; ctx.lineCap = 'round'; ctx.shadowBlur = 0;
       for (const { pts, w } of paths) {
         ctx.lineWidth = w;
         ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
@@ -260,7 +260,7 @@ export function monkeyMaterials(code = 0) {
     }
   } else {
     // Build 137 patterns, glowing like the cracks (drawn on the colour and the glow map).
-    for (const ctx of [g, eg]) { ctx.strokeStyle = ctx.fillStyle = col.crack; ctx.shadowColor = col.crack; ctx.shadowBlur = 6; ctx.lineCap = 'round'; }
+    for (const ctx of [g, eg]) { ctx.strokeStyle = ctx.fillStyle = col.crack; ctx.shadowBlur = 0; ctx.lineCap = 'round'; }
     if (L.pattern === 1) {   // STRIPES: jagged tiger stripes running round the body
       for (let i = 0; i < 9; i++) {
         const y0 = (i + Math.random() * 0.4) * 28, w = 3 + Math.random() * 4, pts = [];
@@ -285,7 +285,7 @@ export function monkeyMaterials(code = 0) {
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   const mats = {
     fur: new THREE.MeshStandardMaterial({ map: tex(c), bumpMap: tex(bc), bumpScale: 2.2, roughness: 0.92, metalness: 0,
-      emissive: 0xffffff, emissiveMap: tex(ec), emissiveIntensity: 1.2 }),
+      emissive: 0x000000 }),   // build 143: no glow on the players (the cracks/patterns are plain markings now)
     mask: skinMaterial(),
     socket: new THREE.MeshBasicMaterial({ color: MONKEY.socket }),
     // build 142: glossy dark glass eyes that catch the light (our own look: a thin ring of your glow colour stays)
@@ -303,7 +303,7 @@ export function monkeyMaterials(code = 0) {
 
 // Make the glowing cracks pulse (call once per frame).
 export function pulseMonkeyGlow(t) {
-  for (const m of _monkeyMats.values()) m.fur.emissiveIntensity = 1.0 + 0.45 * Math.sin(t * 2.2) + 0.15 * Math.sin(t * 7.3);
+  // build 143: the players don't glow any more (kept so callers still work)
 }
 
 // Purple embers drifting up around a body.
@@ -835,6 +835,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const neck = limb(fur, 0.15, 0.135, 18);   // build 140: a thick neck (was 0.09 / 0.08)
   upper.add(neck);
   const aura = makeAura(40, 0.34, 1.0, 0.35, M.crack);
+  aura.visible = false;   // build 143: no glowing embers round the players
   upper.add(aura);
 
   // No legs: the round body just ends (it floats on its arms).
@@ -1001,7 +1002,7 @@ export function makeSurvivor(ci = 0, size = 1) {
         _tilt.setFromAxisAngle(_xAxis, mode === 'walk' ? 0.5 : -0.4);
         A.hand.quaternion.copy(_tilt).multiply(A.turn);
       }
-      aura.tick(dt);
+      if (aura.visible) aura.tick(dt);
     },
 
     // Close the hands into fists: [left, right], 0 = open, 1 = fist.
