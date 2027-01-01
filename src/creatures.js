@@ -900,23 +900,23 @@ export function makeSurvivor(ci = 0, size = 1) {
   lowerLip.position.set(0, -0.122, 0.22);
   head.add(mouth, lowerLip);
   head.position.copy(HEAD);
-  head.scale.setScalar(0.8);   // build 111: a smaller head (hats scale with it)
+  head.scale.setScalar(0.72);   // build 111: a smaller head (hats scale with it); build 141: a tad smaller again (was 0.8)
 
   // Hands are built in the grip frame (fingers along -Y, palm sideways);
   // turn them so the palm faces down and the fingers point forward.
   const handTurn = (side) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
     V(0, side, 0), V(0, 0, -1), V(-side, 0, 0)));
   const arms = [-1, 1].map((side) => {
-    const a = roundLimb(fur, 0.064, 0.05);
-    const hand = makeMonkeyHand(1.8, ci, side);
+    const a = roundLimb(fur, 0.046, 0.036);   // build 141: thinner arms (were 0.064 / 0.05)
+    const hand = makeMonkeyHand(1.45, ci, side);   // and smaller hands (was 1.8)
     // A round shoulder so the arm grows smoothly out of the body.
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.068, 20, 14), fur);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 14), fur);
     ball.position.set(-side * SH_X, 0.97, 0.04);
     a.userData.ball = ball;
     upper.add(a, hand, ball);
     // Bloody shoulder stump, shown when the arm is ripped off.
     const stump = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), gore);
-    stump.scale.set(0.07, 0.07, 0.07);
+    stump.scale.set(0.052, 0.052, 0.052);
     stump.position.set(-side * SH_X, 0.97, 0.04);
     stump.visible = false;
     upper.add(stump);
@@ -1096,7 +1096,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     setArm(k, c) {
       const A = arms[k];
       if (c >= 0 && c !== A.handColor) { // an arm of another colour
-        const hand = makeMonkeyHand(1.8, c, A.side);
+        const hand = makeMonkeyHand(1.45, c, A.side);
         hand.position.copy(A.hand.position); hand.quaternion.copy(A.hand.quaternion);
         upper.remove(A.hand); upper.add(hand); A.hand = hand; A.handColor = c;
         A.a.material = A.a.userData.ball.material = c === ci ? fur : monkeyMaterials(c).fur;
@@ -1126,12 +1126,12 @@ export function makeSurvivor(ci = 0, size = 1) {
 export function makeLooseArm(ci = 0, size = 1) {
   const g = new THREE.Group();
   const M = monkeyMaterials(ci);
-  const a = limb(M.fur, 0.075, 0.055, 6);
+  const a = limb(M.fur, 0.054, 0.04, 8);
   a.span(V(0, 0.42, 0), V(0, -0.36, 0));
-  const hand = makeMonkeyHand(1.8, ci, 1);
+  const hand = makeMonkeyHand(1.45, ci, 1);
   hand.position.set(0, -0.38, 0);
   const flesh = organMats();
-  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), crossSectionMat('cheese-arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
+  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.054, 16), crossSectionMat('cheese-arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
   stump.rotation.x = -Math.PI / 2; stump.position.y = 0.425;
   const bone = stringCheese(0.6, 2);   // (build 140) a glob of cheese where the bone was
   bone.position.y = 0.44;

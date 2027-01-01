@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Cheese insides, thick neck - build 140';
+export const BUILD = 'Smaller arms and heads - build 141';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1521,6 +1521,7 @@ const clawHands = [0, 1].map(() => {
   return c;
 });
 const armGeo = new THREE.CylinderGeometry(0.026, 0.033, 1, 10);
+const SURV_ARM = 0.72, SURV_HAND = 1.0;   // build 141: your own survivor arms are thinner and your hands smaller (were 1, 1.25)
 armGeo.translate(0, 0.5, 0); // pivot at the shoulder end
 const armMeshes = [0, 1].map(() => {
   const m = new THREE.Mesh(armGeo, monsterArmMat);
@@ -1650,7 +1651,7 @@ function setPlayerLook(r) {
   for (const m of armMeshes) m.material = r === 'monster' ? monsterArmMat : fur;
   if (handColor !== myCode()) {
     for (const h of handMeshes) if (h) scene.remove(h);
-    handMeshes = [0, 1].map((i) => { const m = makeMonkeyHand(1.25, myCode(), i ? 1 : -1); m.visible = false; scene.add(m); return m; });
+    handMeshes = [0, 1].map((i) => { const m = makeMonkeyHand(SURV_HAND, myCode(), i ? 1 : -1); m.visible = false; scene.add(m); return m; });
     handColor = myCode();
     handMeshColor[0] = handMeshColor[1] = myCode();
   }
@@ -1662,7 +1663,7 @@ function setPlayerLook(r) {
   loco.cfg.maxArmLength = 1.8 * s;
   loco.cfg.headRadius = 0.17 * s;
   loco.cfg.bodyRadius = 0.16 * s;
-  handMeshes.forEach((h) => h.scale.setScalar(1.25 * s));
+  handMeshes.forEach((h) => h.scale.setScalar(SURV_HAND * s));
   clawHands.forEach((h) => h.scale.setScalar(1.15 * s));
   loco.cfg.moveBoost = r === 'monster' ? mySkin().speed : 1;
   applyMyArms();
@@ -1676,8 +1677,8 @@ function applyMyArms() {
     armMeshes[i].material = monkeyMaterials(c).fur;
     if (handMeshColor[i] === c) continue;
     scene.remove(handMeshes[i]);
-    handMeshes[i] = makeMonkeyHand(1.25, c, i ? 1 : -1);
-    handMeshes[i].scale.setScalar(1.25 * playerSize);
+    handMeshes[i] = makeMonkeyHand(SURV_HAND, c, i ? 1 : -1);
+    handMeshes[i].scale.setScalar(SURV_HAND * playerSize);
     handMeshes[i].visible = false;
     scene.add(handMeshes[i]);
     handMeshColor[i] = c;
@@ -4307,7 +4308,8 @@ function frame(time) {
     const len = tmp.length();
     const arm = armMeshes[i];
     arm.position.copy(shoulder);
-    arm.scale.set(playerSize, Math.max(len, 0.01), playerSize);
+    const thin = playerLook === 'monster' ? 1 : SURV_ARM;   // build 141: thinner survivor arms
+    arm.scale.set(playerSize * thin, Math.max(len, 0.01), playerSize * thin);
     arm.quaternion.setFromUnitVectors(up, tmp.divideScalar(len || 1));
   }
 

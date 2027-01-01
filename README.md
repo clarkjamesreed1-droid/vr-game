@@ -498,3 +498,7 @@ It plays wherever the jump scare played before (Be The Monster and the other mod
 - **Survivors are full of melted cheese:** stringy, slimy, glossy yellow cheese instead of organs. It's everywhere a survivor's insides showed: torn halves (globs of cheese inside, gooey strings dangling), a torn-off head (a long stretched string of cheese hanging from it), ripped-off arms, the cut faces, the string stretching between two torn halves, and the "organs" that spill out and can be picked up and squeezed (now cheese globs).
 - **Thick necks:** the survivors' necks are much thicker (0.15 m instead of 0.09 m).
 - Monsters and the lab's display organs are unchanged.
+
+### Build 141 - Smaller arms and heads
+- **Thinner arms, smaller hands:** the survivors' arms are about 28% thinner and their hands about 20% smaller. That covers your own arms and hands in first person, other players' models, swapped arms and ripped-off arms. Arm **reach is unchanged**, because the arms still stretch to wherever your controllers are, so climbing and running feel the same.
+- **Slightly smaller heads:** survivor heads are 10% smaller (head scale 0.8 to 0.72). Hats shrink with them.

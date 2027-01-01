@@ -630,3 +630,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 140
 - organs.js: cheeseMats() (yellow, glossy Phong, streaks and bubbles), stringCheese (a lumpy glob with drooping strings and drips), cheeseDangle, cheeseCoil, cheeseBundle, cheeseString (has userData.tip, like hangingSpine, so the head still drips from its end). crossSectionMat('cheese-*') draws a fur ring filled with cheese.
 - creatures.js makeSurvivor and makeLooseArm use the cheese versions. gore.spill/burst make stringCheese globs (they stay pickable organs, p.organ). gore.tether uses the cheese material. Blood splashes are unchanged.
+
+## Build 141
+- Model arms: roundLimb 0.064/0.05 -> 0.046/0.036, hand 1.8 -> 1.45, shoulder ball 0.068 -> 0.05 (the loose arm and the stumps match). First person: SURV_ARM 0.72 thins the arm cylinders (only as a survivor; monster arms unchanged), SURV_HAND 1.0 (was 1.25). Reach (maxArmLength) isn't touched.
