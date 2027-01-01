@@ -710,3 +710,10 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Trash: emissive 0.06 and glow sprite opacity 0.12 without goggles.
 - X-ray: per-item xr + ring sprites (depthTest false, renderOrder 990, fog false), shown within 45 m, scaled by max(1, d/7). setXray() also raises item emissive to 0.7. Green fog (far 40 m) and green light while on.
 - Goggles: on the raft; grab to own (saved as 'goggles' in hush-ocean-pack), on by default on entry; A/X (edge) toggles. Hands now pass ax.
+
+## Build 158
+- AREA x ±260, z 8 .. -660. floorY scales with ZD = 640 and adds large hills and two trenches (clamped to at most -3). The cave's curve, cavern and mouth group are shifted by DZ = AREA.z0 + 148.
+- The reef, rocks and seaweed are InstancedMeshes per 80 m chunk; cull() shows only chunks within 35 m of your head (60 m at the surface). Cliffs are one InstancedMesh.
+- OCEAN_SWIM = { sink 0.12, drag 0.5, push 3.4, min 0.2, max 8 } (Flooded Caves keep SWIM). swimStroke takes the params. ocean.swim = head below surface + 0.35.
+- Goggles: markers and green fog removed. Nearest untaken item within 25 m -> beep every 0.1 + d/25*1.3 s at 1300 - 28 d Hz, with a hand buzz under 4 m.
+- camera.far is set to 2200 in the ocean and restored in goHub (it's 80 elsewhere).

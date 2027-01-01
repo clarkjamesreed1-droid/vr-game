@@ -87,7 +87,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Night ocean and X-ray goggles - build 157';
+export const BUILD = 'The huge ocean - build 158';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1700,6 +1700,7 @@ function setFog(near, far) { if (scene.fog) { scene.fog.near = near; scene.fog.f
 function goHub(quiet = false) {
   clearAI();
   ocean?.leave();   // build 155
+  if (oceanFar != null) { camera.far = oceanFar; camera.updateProjectionMatrix(); oceanFar = null; }
   vents?.leave(0);
   if (survival?.active) survival.leave();
   if (forest?.active) forest.leave();
@@ -1877,12 +1878,13 @@ const ocean = TEST_ROOM ? null : new Ocean(oceanWorld, {
   splash: (vy) => { sound.whoosh(); pulseBoth(Math.min(1, 0.3 + Math.abs(vy) / 20), 200); },
   pulse: (i, a, ms) => pulse(i, a, ms),
 });
-let oceanGrip = [false, false], recyclerNear = false;
+let oceanGrip = [false, false], recyclerNear = false, oceanFar = null;
 function goOcean() {
   clearAI(); vents?.leave(0);
   gameState = 'ocean';
   sound.stopSiren(); scrolls.clear(); useMap(null); showPlace(null);
   loco.boxes = oceanWorld.colliders;
+  if (oceanFar == null) { oceanFar = camera.far; camera.far = 2200; camera.updateProjectionMatrix(); }   // (build 158: so you can see the mountains, the moon and the stars)
   ocean.enter();
   hud.announce(['THE OCEAN', ocean.worn ? `Backpack: ${ocean.pack.length}/${PACK_SIZE}. The deeper, the better the trash.` : 'Swim with your arms. Grab the backpack on the raft, then pick up trash.'], 5, '#60d0ff');
 }
@@ -1919,19 +1921,21 @@ const mine = TEST_ROOM ? null : new Mine(mineWorld, {
 // your hand's speed: a fast pull moves you far, bringing your arms back slowly
 // hardly pulls you back at all.
 const SWIM = { sink: 0.35, drag: 1.25, push: 1.8, min: 0.45, max: 4.6 };
+// Build 158: the ocean swims much easier: less drag, a stronger pull, even slow strokes count, a higher top speed.
+const OCEAN_SWIM = { sink: 0.12, drag: 0.5, push: 3.4, min: 0.2, max: 8 };
 const swimPrev = [null, null];
-function swimStroke(dt, handLocals) {
+function swimStroke(dt, handLocals, S = SWIM) {
   handLocals.forEach((h, i) => {
     if (!h) { swimPrev[i] = null; return; }
     const prev = swimPrev[i];
     if (prev && !loco.hands[i].contact) {
       const v = h.clone().sub(prev).divideScalar(Math.max(dt, 1e-4));
       const sp = v.length();
-      if (sp > SWIM.min && sp < 12) loco.velocity.addScaledVector(v, -SWIM.push * sp * dt);
+      if (sp > S.min && sp < 12) loco.velocity.addScaledVector(v, -S.push * sp * dt);
     }
     swimPrev[i] = h.clone();
   });
-  if (loco.velocity.length() > SWIM.max) loco.velocity.setLength(SWIM.max);
+  if (loco.velocity.length() > S.max) loco.velocity.setLength(S.max);
 }
 // The rusty elevator at the end of the hub's hallway (build 93).
 const hubLiftE = false && hub && !TEST_ROOM ? buildLift(   // build 154: no hallway elevator (the caves are down the dark shaft)
@@ -3834,11 +3838,13 @@ function frame(time) {
     // Developer fly mode: no gravity; hold GRIP to fly where that hand points.
     const flying = isDev && devPowers.state.fly;
     const zeroG = gameState === 'grav';
-    const swimming = ((gameState === 'mine' && mine?.inWater) || (gameState === 'ocean' && ocean?.under)) && !flying;   // (build 155: the ocean too)
-    loco.cfg.gravity = flying || zeroG ? 0 : swimming ? SWIM.sink : 9.8;
-    loco.cfg.airDrag = zeroG && !flying ? DRIFT.drag : swimming ? SWIM.drag : 0;
+    const inOcean = gameState === 'ocean' && ocean?.swim;
+    const swimming = ((gameState === 'mine' && mine?.inWater) || inOcean) && !flying;   // (build 155: the ocean too)
+    const SW = inOcean ? OCEAN_SWIM : SWIM;
+    loco.cfg.gravity = flying || zeroG ? 0 : swimming ? SW.sink : 9.8;
+    loco.cfg.airDrag = zeroG && !flying ? DRIFT.drag : swimming ? SW.drag : 0;
     loco.cfg.minDrift = zeroG && !flying ? DRIFT.min : 0;
-    if (swimming) swimStroke(dt, handLocals);
+    if (swimming) swimStroke(dt, handLocals, SW);
     if (flying) {
       flyWant(headLocal, handLocals, [pressed(0, BTN.grip), pressed(1, BTN.grip)], _devFly);
       if (_devFly.lengthSq() > 0) loco.velocity.lerp(_devFly, 1 - Math.exp(-4 * dt));
@@ -4400,10 +4406,9 @@ function frame(time) {
   if (gameState === 'ocean' && ocean && lighting) {   // build 155: blue water, darker the deeper you go; a blue sky above it
     const depth = Math.max(0, ocean.w.surfaceY - headWorld.y), k = Math.min(1, depth / 45);
     // Build 157: it's NIGHT (dark sky, moonlight), and the X-ray goggles turn everything green and let you see further.
-    const xr = ocean.xray;
-    lighting.hemi.color.setHex(xr ? 0x80ff90 : 0x7890c0); lighting.hemi.intensity = (xr ? 1.6 : 1.0) - 0.5 * k; lighting.ambient.color.setHex(xr ? 0x60c070 : 0x6078a8); lighting.ambient.intensity = (xr ? 0.55 : 0.35) - 0.15 * k;
-    if (ocean.under) { if (xr) { scene.fog.color.setRGB(0.02, 0.16 - 0.08 * k, 0.05); setFog(2, 40); } else { scene.fog.color.setRGB(0.04 - 0.03 * k, 0.1 - 0.07 * k, 0.2 - 0.13 * k); setFog(1, 22 - 8 * k); } }
-    else { scene.fog.color.setHex(xr ? 0x031a08 : 0x050913); setFog(80, 600); }
+    lighting.hemi.color.setHex(0x7890c0); lighting.hemi.intensity = 1.0 - 0.5 * k; lighting.ambient.color.setHex(0x6078a8); lighting.ambient.intensity = 0.35 - 0.15 * k;
+    if (ocean.under) { scene.fog.color.setRGB(0.04 - 0.03 * k, 0.1 - 0.07 * k, 0.2 - 0.13 * k); setFog(1, 22 - 8 * k); }
+    else { scene.fog.color.setHex(0x050913); setFog(120, 1400); }
     scene.background.copy(scene.fog.color);
   }
   if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)

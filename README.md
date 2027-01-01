@@ -596,3 +596,10 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 - **It's night in the ocean:** a dark sky full of stars, a moon, dark water, and the mountains are black silhouettes. Underwater it's much darker, and the trash no longer glows: it's hard to spot.
 - **X-RAY GOGGLES** sit on the raft next to the backpack. Grab them and they go on: the world turns green, you see further, and every piece of trash within 45 m shows as a glowing marker **through rock, sand and coral**, coloured by what it's worth (copper, silver, gold, diamond). Markers stay big enough to see far away.
 - **A / X turns the goggles on and off.** You keep the goggles (saved with your backpack).
+
+### Build 158 - The huge ocean
+- **Swimming is much easier:** far less drag, a stronger pull from each stroke, gentle strokes count too, and a higher top speed (8 m/s). You can also swim along at the surface, not only under it.
+- **The ocean is about 20 times bigger:** 520 m wide and almost 670 m long, with big rolling hills, valleys and deep grooves on the sea floor, about 800 coral patches, 28 schools of fish and 360 pieces of trash. The Deep Cave is now at the new far end, and the mountains are bigger to match.
+- **The X-ray goggles don't show where trash is any more.** They **beep** instead, faster and higher the closer you get (hot and cold), and buzz your hands when you're right on top of something. A / X still turns them on and off. The green view is gone.
+- **Fixed:** the game camera only drew things up to 80 m away, so the mountains, moon and stars from the last two builds never showed up in the headset. It now sees far while you're in the ocean.
+- Fixed: the rocky cliff along the near edge (behind the raft) was missing.

@@ -14,7 +14,9 @@ import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
 
 export const OCEAN_ORIGIN = new THREE.Vector3(-4000, 100, -4000);
-export const AREA = { x0: -58, x1: 58, z0: -148, z1: 8 };
+export const AREA = { x0: -260, x1: 260, z0: -660, z1: 8 };   // (build 158: about 20 times bigger than before)
+const DZ = AREA.z0 + 148;                                      // the deep cave moved out to the new far end
+const ZD = -AREA.z0 - 20;                                     // how far out the floor keeps getting deeper
 export const TIERS = [
   { id: 'copper', name: 'COPPER', col: 0xc87533, value: 2, items: ['SODA CAN', 'COPPER PIPE', 'OLD WIRE'] },
   { id: 'silver', name: 'SILVER', col: 0xd8dde2, value: 5, items: ['SILVER FORK', 'OLD PHONE', 'SILVER CUP'] },
@@ -24,24 +26,25 @@ export const TIERS = [
 export const PACK_SIZE = 10;
 const DROP = new THREE.Vector3(0, 14, -8);           // where you fall in from
 const RAFT = new THREE.Vector3(3.2, 0, -5);           // the raft with the backpack and the rope up
-const ITEM_COUNT = 70;
+const ITEM_COUNT = 360;
 
 // ---- Build 156: THE DEEP CAVE. In the far (deep) end, a cave mouth in the mountain; the tunnel winds
 // down through the rock into a big cavern about 85 m deep, where the best trash is (mostly diamonds).
 export const CAVE = {
   R: 3.6,                                                   // tunnel radius
   pts: null,                                                // the tunnel's centre line (set below: needs floorY)
-  hall: { c: new THREE.Vector3(0, -82, -216), r: new THREE.Vector3(19, 10, 19), floor: -89 },
+  hall: { c: new THREE.Vector3(0, -82, -216 + DZ), r: new THREE.Vector3(19, 10, 19), floor: -89 },
 };
 // How deep the sea floor is here (negative y, local).
 export function floorY(x, z) {
-  const t = THREE.MathUtils.clamp(-z / 140, 0, 1);
+  const t = THREE.MathUtils.clamp(-z / ZD, 0, 1);
   const bumps = Math.sin(x * 0.21) * Math.cos(z * 0.17) * 1.2 + Math.sin(x * 0.05 + z * 0.08) * 2.0;
-  const trench = -6 * Math.exp(-((x - 18) ** 2) / 90) * t;   // a deep groove running out to sea
-  return -5 - 45 * t ** 1.25 + bumps * (0.4 + t) + trench;
+  const hills = Math.sin(x * 0.017 + 1) * Math.cos(z * 0.012) * 5 + Math.sin(x * 0.006 - z * 0.004) * 4;   // big rolling hills and valleys
+  const trench = -8 * (Math.exp(-((x - 18 - Math.sin(z * 0.01) * 30) ** 2) / 200) + Math.exp(-((x + 150) ** 2) / 400)) * t;   // deep grooves running out to sea
+  return Math.min(-3, -5 - 45 * t ** 1.25 + bumps * (0.4 + t) + hills * Math.min(1, t * 3) + trench);
 }
-{ const f = floorY(0, -143);
-  CAVE.curve = new THREE.CatmullRomCurve3([[0, f + 3.2, -139], [0, f + 2.4, -147], [2.5, f - 6, -158], [5, -66, -170], [-1, -74, -182], [-4, -80, -193], [0, -84, -204]].map((a) => new THREE.Vector3(...a)));
+{ const f = floorY(0, -143 + DZ);
+  CAVE.curve = new THREE.CatmullRomCurve3([[0, f + 3.2, -139], [0, f + 2.4, -147], [2.5, f - 6, -158], [5, -66, -170], [-1, -74, -182], [-4, -80, -193], [0, -84, -204]].map((a) => new THREE.Vector3(a[0], a[1], a[2] + DZ)));
   CAVE.samples = CAVE.curve.getSpacedPoints(160); }
 // Where you are: 'tunnel', 'hall' or null (the open sea).
 export function caveAt(p) {
@@ -78,7 +81,7 @@ export function buildOcean(scene) {
 
   // ---- Sea floor: sand, getting darker and bluer the deeper it goes ----
   const W = AREA.x1 - AREA.x0 + 24, D = AREA.z1 - AREA.z0 + 24;
-  const fg = new THREE.PlaneGeometry(W, D, 72, 96); fg.rotateX(-Math.PI / 2); fg.translate((AREA.x0 + AREA.x1) / 2, 0, (AREA.z0 + AREA.z1) / 2);
+  const fg = new THREE.PlaneGeometry(W, D, 150, 190); fg.rotateX(-Math.PI / 2); fg.translate((AREA.x0 + AREA.x1) / 2, 0, (AREA.z0 + AREA.z1) / 2);
   const P = fg.attributes.position, cols = [];
   const sandA = new THREE.Color(0xe8d8a8), sandB = new THREE.Color(0x3a5a6a), tmp = new THREE.Color();
   for (let i = 0; i < P.count; i++) {
@@ -88,15 +91,19 @@ export function buildOcean(scene) {
   fg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); fg.computeVertexNormals();
   const sandTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
     g.strokeStyle = 'rgba(0,0,0,0.08)'; g.lineWidth = 3; for (let y = 10; y < h; y += 22) { g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * 0.05) * 5); g.stroke(); } });
-  sandTex.repeat.set(30, 40);
+  sandTex.repeat.set(130, 170);
   root.add(new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ map: sandTex, vertexColors: true })));
 
   // ---- Rocky cliffs all round the edge (so the edge is something you can see, not an invisible wall) ----
   const rockM = L(0x4a5660);
-  const cliff = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 6); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n, s = 5 + R() * 4;
-    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); m.scale.set(s, 30 + R() * 20, s); m.position.set(x, floorY(x, z) + 5, z); m.rotation.y = R() * 6; root.add(m); } };
+  const cliffPts = [];
+  const cliff = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 6); for (let i = 0; i <= n; i++) cliffPts.push([x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n]); };
   cliff(AREA.x0 - 4, AREA.z1 + 4, AREA.x0 - 4, AREA.z0 - 4); cliff(AREA.x1 + 4, AREA.z1 + 4, AREA.x1 + 4, AREA.z0 - 4);
-  cliff(AREA.x0 - 4, AREA.z0 - 4, -8, AREA.z0 - 4); cliff(8, AREA.z0 - 4, AREA.x1 + 4, AREA.z0 - 4);   // (a gap for the cave mouth) cliff(AREA.x0 - 4, AREA.z1 + 4, AREA.x1 + 4, AREA.z1 + 4);
+  cliff(AREA.x0 - 4, AREA.z0 - 4, -8, AREA.z0 - 4); cliff(8, AREA.z0 - 4, AREA.x1 + 4, AREA.z0 - 4);   // (a gap for the cave mouth)
+  cliff(AREA.x0 - 4, AREA.z1 + 4, AREA.x1 + 4, AREA.z1 + 4);
+  { const im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), rockM, cliffPts.length), d = new THREE.Object3D();
+    cliffPts.forEach(([x, z], i) => { const sc = 5 + R() * 4; d.position.set(x, floorY(x, z) + 5, z); d.rotation.set(0, R() * 6, 0); d.scale.set(sc, 30 + R() * 20, sc); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+    root.add(im); }
 
   // ---- Build 156: MOUNTAINS all the way round, rising out of the sea (craggy, grassy low down, snow on top) ----
   const mountain = (x, z, r, h, col = 0x5a6258) => {
@@ -109,13 +116,13 @@ export function buildOcean(scene) {
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: true })); m.position.set(x, -55 + h / 2, z); m.rotation.y = R() * 6; root.add(m); return m;
   };
   const ring = [];
-  for (let z = AREA.z1 + 10; z > AREA.z0 - 30; z -= 26) { ring.push([AREA.x0 - 34 - R() * 10, z]); ring.push([AREA.x1 + 34 + R() * 10, z]); }
-  for (let x = AREA.x0 - 20; x < AREA.x1 + 30; x += 28) { ring.push([x, AREA.z1 + 36 + R() * 10]); if (Math.abs(x) > 30) ring.push([x, AREA.z0 - 38 - R() * 10]); }
-  for (const [x, z] of ring) mountain(x, z, 30 + R() * 14, 90 + R() * 70, R() < 0.5 ? 0x4e6a48 : 0x5a6258);
+  for (let z = AREA.z1 + 20; z > AREA.z0 - 40; z -= 55) { ring.push([AREA.x0 - 60 - R() * 20, z]); ring.push([AREA.x1 + 60 + R() * 20, z]); }
+  for (let x = AREA.x0 - 40; x < AREA.x1 + 50; x += 60) { ring.push([x, AREA.z1 + 60 + R() * 20]); if (Math.abs(x) > 60) ring.push([x, AREA.z0 - 62 - R() * 20]); }
+  for (const [x, z] of ring) mountain(x, z, 55 + R() * 25, 160 + R() * 120, R() < 0.5 ? 0x4e6a48 : 0x5a6258);
   // The big mountain over the cave (the tunnel and cavern are inside it).
-  mountain(0, -232, 70, 190, 0x505650);
+  mountain(0, -232 + DZ, 80, 240, 0x505650);
   // Far peaks behind, hazy.
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, d = 230 + R() * 60; mountain(Math.cos(a) * d, -70 + Math.sin(a) * d, 60 + R() * 30, 160 + R() * 110); }
+  for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, d = 620 + R() * 120; mountain(Math.cos(a) * d * 0.8, (AREA.z0 + AREA.z1) / 2 + Math.sin(a) * d, 120 + R() * 60, 300 + R() * 200); }
 
   // ---- THE DEEP CAVE: the mouth, the winding tunnel and the cavern at the bottom ----
   const caveRock = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5a5650'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { const v = 60 + Math.random() * 60; g.fillStyle = `rgb(${v},${v * 0.95},${v * 0.88})`; g.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 10, 2 + Math.random() * 6); } });
@@ -128,15 +135,15 @@ export function buildOcean(scene) {
     const hf = new THREE.Mesh(new THREE.CircleGeometry(fr, 40), new THREE.MeshLambertMaterial({ map: sandTex, color: 0x8a8a90 })); hf.rotation.x = -Math.PI / 2; hf.position.set(CAVE.hall.c.x, CAVE.hall.floor, CAVE.hall.c.z); root.add(hf);
     CAVE.hall.floorR = fr - 1.2; }
   // Boulders heaped round the mouth, with old mine timbers holding it open and a sign.
-  { const f = floorY(0, -143), mouth = new THREE.Vector3(0, f + 3.2, -143);
+  { const mg = new THREE.Group(); mg.position.z = DZ; root.add(mg); const f = floorY(0, -143 + DZ), mouth = new THREE.Vector3(0, f + 3.2, -143);
     for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 1.15 - 0.07, rr = CAVE.R + 2.6 + R() * 2.2, s = 1.4 + R() * 1.4;
-      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); m.scale.set(s, s * (0.8 + R() * 0.5), s * 1.6); m.position.set(Math.cos(a) * rr, mouth.y - 2.2 + Math.sin(a) * rr, -145 - R() * 4); m.rotation.set(R(), R(), R()); root.add(m); }
-    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); const s = 6 + R() * 3; m.scale.set(s * 0.8, s * 1.2, s * 0.8); m.position.set((i < 3 ? -1 : 1) * (12 + (i % 3) * 8), f + 5 + R() * 5, -151 - R() * 4); root.add(m); }
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); m.scale.set(s, s * (0.8 + R() * 0.5), s * 1.6); m.position.set(Math.cos(a) * rr, mouth.y - 2.2 + Math.sin(a) * rr, -145 - R() * 4); m.rotation.set(R(), R(), R()); mg.add(m); }
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); const s = 6 + R() * 3; m.scale.set(s * 0.8, s * 1.2, s * 0.8); m.position.set((i < 3 ? -1 : 1) * (12 + (i % 3) * 8), f + 5 + R() * 5, -151 - R() * 4); mg.add(m); }
     const beam = L(0x5a3e22);
-    for (const x of [-2.4, 2.4]) { const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 0.35), beam); p2.position.set(x, mouth.y - 1.0, -140); p2.rotation.z = x > 0 ? -0.08 : 0.08; root.add(p2); }
-    const top = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.4, 0.4), beam); top.position.set(0, mouth.y + 1.6, -140); root.add(top);
+    for (const x of [-2.4, 2.4]) { const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 0.35), beam); p2.position.set(x, mouth.y - 1.0, -140); p2.rotation.z = x > 0 ? -0.08 : 0.08; mg.add(p2); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.4, 0.4), beam); top.position.set(0, mouth.y + 1.6, -140); mg.add(top);
     const caveSign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.1), new THREE.MeshBasicMaterial({ map: canvasTex(512, 166, (g, w, h) => { g.fillStyle = '#1a120a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffb040'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffd070'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText('THE DEEP CAVE', w / 2, 72); g.fillStyle = '#ffe8c0'; g.font = '30px sans-serif'; g.fillText('deeper = better trash', w / 2, 128); }) }));
-    caveSign.position.set(0, mouth.y + 2.6, -139.6); root.add(caveSign); }
+    caveSign.position.set(0, mouth.y + 2.6, -139.6); mg.add(caveSign); }
   // Glowing crystals along the tunnel and all over the cavern (the only light down there).
   const crystals = [];
   { const cg = new THREE.OctahedronGeometry(0.35, 0); cg.scale(0.6, 1.8, 0.6);
@@ -154,11 +161,11 @@ export function buildOcean(scene) {
 
   // ---- Build 157: NIGHT. Stars and a moon over the dark sea (they don't fade in the fog, so you see them from the surface) ----
   { const n = 900, pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, el = 0.08 + Math.pow(Math.random(), 0.7) * 1.45, r = 480; pos.set([Math.cos(a) * Math.cos(el) * r, Math.sin(el) * r, -70 + Math.sin(a) * Math.cos(el) * r], i * 3); }
+    for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, el = 0.08 + Math.pow(Math.random(), 0.7) * 1.45, r = 1400; pos.set([Math.cos(a) * Math.cos(el) * r, Math.sin(el) * r, -330 + Math.sin(a) * Math.cos(el) * r], i * 3); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    root.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: true, fog: false })));
-    const moon = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshBasicMaterial({ color: 0xe8f0ff, fog: false })); moon.position.set(-140, 260, -380); moon.lookAt(0, 0, -70); root.add(moon);
-    const halo = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: 0x6080b0, transparent: true, opacity: 0.18, fog: false, depthWrite: false })); halo.position.copy(moon.position).multiplyScalar(1.01); halo.lookAt(0, 0, -70); root.add(halo); }
+    root.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false })));
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(40, 32), new THREE.MeshBasicMaterial({ color: 0xe8f0ff, fog: false })); moon.position.set(-400, 750, -1300); moon.lookAt(0, 0, -330); root.add(moon);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(90, 32), new THREE.MeshBasicMaterial({ color: 0x6080b0, transparent: true, opacity: 0.18, fog: false, depthWrite: false })); halo.position.copy(moon.position).multiplyScalar(1.01); halo.lookAt(0, 0, -330); root.add(halo); }
 
   // ---- Coral reef (instanced: lots of it, cheap to draw). Thick on the shallow reef, thinner deep down ----
   const coralCols = [0xff6a8a, 0xff8a30, 0xa050e0, 0xffd040, 0xe83040, 0x30c8b0, 0xff50c0, 0x60a0ff];
@@ -179,41 +186,46 @@ export function buildOcean(scene) {
   const anemone = (() => { const out = [new THREE.CylinderGeometry(0.16, 0.2, 0.22, 10).toNonIndexed()]; const t = new THREE.CylinderGeometry(0.012, 0.025, 0.35, 4);
     for (let k = 0; k < 14; k++) { const a = k * 0.45, r = 0.05 + (k % 3) * 0.04; out.push(part(t.toNonIndexed(), M4(Math.cos(a) * r, 0.25, Math.sin(a) * r, Math.sin(a) * 0.5, Math.cos(a) * 0.5))); } return mergeGeometries(out); })();
   const kinds = [
-    { geo: branchy, n: 520, s: [0.7, 1.8] },
-    { geo: brain, n: 260, s: [0.6, 1.6] },
-    { geo: tubes, n: 340, s: [0.6, 1.5], side: THREE.DoubleSide },
-    { geo: fan, n: 240, s: [0.6, 1.4], side: THREE.DoubleSide, upright: true },
-    { geo: anemone, n: 260, s: [0.8, 1.8] },
+    { geo: branchy, n: 5200, s: [0.7, 1.8] },
+    { geo: brain, n: 2600, s: [0.6, 1.6] },
+    { geo: tubes, n: 3400, s: [0.6, 1.5], side: THREE.DoubleSide },
+    { geo: fan, n: 2400, s: [0.6, 1.4], side: THREE.DoubleSide, upright: true },
+    { geo: anemone, n: 2600, s: [0.8, 1.8] },
+    { geo: new THREE.DodecahedronGeometry(0.8, 0), n: 2000, s: [0.4, 2.0], scatter: true, col: 0x6a7278, rock: true },
+    { geo: (() => { const g = new THREE.PlaneGeometry(0.25, 2.4, 1, 4); g.translate(0, 1.2, 0); return g; })(), n: 1800, s: [0.7, 1.9], scatter: true, col: 0x2a8a3a, side: THREE.DoubleSide, upright: true },
   ];
   // Reef patches: thick clumps on the shallow reef, fewer and smaller out in the deep.
   const patches = [];
-  for (let i = 0; i < 70; i++) { const deep = i > 52; const x = AREA.x0 + 4 + R() * (AREA.x1 - AREA.x0 - 8), z = deep ? -60 - R() * 80 : 2 - Math.pow(R(), 1.3) * 60; if (Math.hypot(x - RAFT.x, z - RAFT.z) > 5) patches.push({ x, z, r: deep ? 2 + R() * 2 : 3 + R() * 4 }); }
-  const dummy = new THREE.Object3D(), icol = new THREE.Color();
-  for (const k of kinds) {
-    const im = new THREE.InstancedMesh(k.geo, L(0xffffff, { side: k.side || THREE.FrontSide }), k.n);
+  for (let i = 0; i < 780; i++) { const deep = i > 560; const x = AREA.x0 + 4 + R() * (AREA.x1 - AREA.x0 - 8), z = deep ? -300 - R() * (-AREA.z0 - 310) : 2 - Math.pow(R(), 1.2) * 300; if (Math.hypot(x - RAFT.x, z - RAFT.z) > 5) patches.push({ x, z, r: deep ? 2 + R() * 3 : 3 + R() * 5 }); }
+  // Build 158: the reef is cut into 80 m squares, and only the squares near you are drawn (the ocean is huge now).
+  const CH = 80, chunks = new Map(), dummy = new THREE.Object3D(), icol = new THREE.Color();
+  const chunkOf = (x, z) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let c = chunks.get(k); if (!c) { c = { x: (Math.floor(x / CH) + 0.5) * CH, z: (Math.floor(z / CH) + 0.5) * CH, lists: kinds.map(() => []), meshes: [] }; chunks.set(k, c); } return c; };
+  kinds.forEach((k, ki) => {
     for (let i = 0; i < k.n; i++) {
-      const pt = patches[Math.floor(R() * patches.length)], a = R() * 6.28, d = Math.sqrt(R()) * pt.r;
-      const x = pt.x + Math.cos(a) * d, z = pt.z + Math.sin(a) * d, s = k.s[0] + R() * (k.s[1] - k.s[0]);
-      dummy.position.set(x, floorY(x, z) - 0.05, z); dummy.rotation.set(k.upright ? 0 : (R() - 0.5) * 0.3, R() * 6.28, k.upright ? (R() - 0.5) * 0.3 : (R() - 0.5) * 0.3);
-      dummy.scale.setScalar(s); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-      im.setColorAt(i, icol.setHex(coralCols[Math.floor(R() * coralCols.length)]).multiplyScalar(0.6 + 0.4 * THREE.MathUtils.clamp(1 + floorY(x, z) / 40, 0, 1)));
+      let x, z;
+      if (k.scatter) { x = AREA.x0 + R() * (AREA.x1 - AREA.x0); z = AREA.z1 - Math.pow(R(), k.rock ? 1 : 1.6) * (AREA.z1 - AREA.z0); }
+      else { const pt = patches[Math.floor(R() * patches.length)], a = R() * 6.28, d = Math.sqrt(R()) * pt.r; x = pt.x + Math.cos(a) * d; z = pt.z + Math.sin(a) * d; }
+      const sc = k.s[0] + R() * (k.s[1] - k.s[0]);
+      dummy.position.set(x, floorY(x, z) + (k.rock ? sc * 0.25 : -0.05), z);
+      if (k.rock) dummy.rotation.set(R() * 3, R() * 3, R() * 3); else dummy.rotation.set(k.upright ? 0 : (R() - 0.5) * 0.3, R() * 6.28, (R() - 0.5) * 0.3);
+      dummy.scale.set(sc, k.rock ? sc * 0.7 : sc, sc); dummy.updateMatrix();
+      const col = k.col ? icol.setHex(k.col).multiplyScalar(0.8 + R() * 0.4) : icol.setHex(coralCols[Math.floor(R() * coralCols.length)]).multiplyScalar(0.6 + 0.4 * THREE.MathUtils.clamp(1 + floorY(x, z) / 40, 0, 1));
+      chunkOf(x, z).lists[ki].push([dummy.matrix.clone(), col.clone()]);
     }
-    root.add(im);
+  });
+  const kindMats = kinds.map((k) => L(0xffffff, { side: k.side || THREE.FrontSide }));
+  for (const c of chunks.values()) {
+    c.g = new THREE.Group(); root.add(c.g);
+    c.lists.forEach((list, ki) => { if (!list.length) return; const im = new THREE.InstancedMesh(kinds[ki].geo, kindMats[ki], list.length); list.forEach(([m, col], i) => { im.setMatrixAt(i, m); im.setColorAt(i, col); }); im.computeBoundingSphere(); c.g.add(im); });
+    delete c.lists;
   }
-  // Rocks and seaweed.
-  { const im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.8, 0), L(0x6a7278), 180);
-    for (let i = 0; i < 180; i++) { const x = AREA.x0 + R() * (AREA.x1 - AREA.x0), z = AREA.z0 + R() * (AREA.z1 - AREA.z0), s = 0.4 + R() * 1.6; dummy.position.set(x, floorY(x, z) + s * 0.3, z); dummy.rotation.set(R() * 3, R() * 3, R() * 3); dummy.scale.set(s, s * 0.7, s); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }
-    root.add(im); }
-  const weeds = [];
-  { const wm = L(0x2a8a3a, { side: THREE.DoubleSide }), wg = new THREE.PlaneGeometry(0.25, 2.4, 1, 6); wg.translate(0, 1.2, 0);
-    for (let i = 0; i < 90; i++) { const x = AREA.x0 + R() * (AREA.x1 - AREA.x0), z = AREA.z1 - Math.pow(R(), 1.4) * (AREA.z1 - AREA.z0); const m = new THREE.Mesh(wg, wm); m.position.set(x, floorY(x, z), z); m.rotation.y = R() * 6; m.scale.y = 0.7 + R() * 1.2; root.add(m); weeds.push(m); } }
 
   // ---- Fish: little schools circling over the reef ----
   const fishGeo = new THREE.ConeGeometry(0.09, 0.32, 5); fishGeo.rotateX(Math.PI / 2);
   const schools = [];
-  for (let k = 0; k < 7; k++) {
-    const im = new THREE.InstancedMesh(fishGeo, L([0xffd020, 0x30a0ff, 0xff7030, 0xf0f0f0, 0xff4080, 0x40e0a0, 0xa0a0ff][k]), 14);
-    const cz = -8 - R() * 100, cx = AREA.x0 + 10 + R() * (AREA.x1 - AREA.x0 - 20);
+  for (let k = 0; k < 28; k++) {
+    const im = new THREE.InstancedMesh(fishGeo, L([0xffd020, 0x30a0ff, 0xff7030, 0xf0f0f0, 0xff4080, 0x40e0a0, 0xa0a0ff][k % 7]), 14);
+    const cz = -8 - Math.pow(R(), 1.5) * (-AREA.z0 - 30), cx = AREA.x0 + 10 + R() * (AREA.x1 - AREA.x0 - 20);
     schools.push({ im, c: new THREE.Vector3(cx, floorY(cx, cz) + 2 + R() * 4, cz), r: 3 + R() * 5, sp: 0.3 + R() * 0.4, off: [...Array(14)].map(() => [R() * 6, (R() - 0.5) * 1.5, (R() - 0.5) * 1.2]) });
     root.add(im);
   }
@@ -239,11 +251,11 @@ export function buildOcean(scene) {
     for (const x of [-0.08, 0.08]) { const f = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 16), frameM); f.position.x = x; goggles.add(f); const l = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), lensM); l.position.set(x, 0, 0.005); goggles.add(l); }
     const strap = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 20, Math.PI), L(0x303a30)); strap.rotation.x = Math.PI / 2; strap.position.z = -0.01; goggles.add(strap);
     goggles.rotation.x = -1.2;
-    const gs = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(512, 150, (g, w, h) => { g.fillStyle = '#0a2a10'; g.fillRect(0, 0, w, h); g.fillStyle = '#60ff80'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText('X-RAY GOGGLES', w / 2, 70); g.font = '30px sans-serif'; g.fillText('grab them  (A / X: on-off)', w / 2, 120); }) }));
+    const gs = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(512, 150, (g, w, h) => { g.fillStyle = '#0a2a10'; g.fillRect(0, 0, w, h); g.fillStyle = '#60ff80'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText('X-RAY GOGGLES', w / 2, 70); g.font = '30px sans-serif'; g.fillText('they beep near trash (A / X)', w / 2, 120); }) }));
     gs.position.set(-0.05, 0.7, 0.75); raft.add(gs); }
 
   // ---- Trash on the sea floor ----
-  const itemMats = TIERS.map((t) => new THREE.MeshStandardMaterial({ color: t.col, metalness: 0.75, roughness: 0.3, emissive: t.col, emissiveIntensity: 0.06 }));   // (build 157: dull in the dark: find them with the X-ray goggles)
+  const itemMats = TIERS.map((t) => new THREE.MeshStandardMaterial({ color: t.col, metalness: 0.75, roughness: 0.3, emissive: t.col, emissiveIntensity: 0.06 }));   // (dull in the dark: the X-ray goggles beep when you're near)
   const shapes = [
     () => new THREE.CylinderGeometry(0.07, 0.07, 0.24, 12),           // can / cup
     () => new THREE.TorusGeometry(0.12, 0.035, 8, 16),                 // watch / chain / ring
@@ -266,30 +278,22 @@ export function buildOcean(scene) {
     if (tier === 3) { const gm = new THREE.Mesh(gem, itemMats[3]); gm.position.y = 0.12; it.mesh.add(gm); }
     it.mesh.scale.setScalar(1.6); it.g.add(it.mesh); it.g.position.set(x, y + 0.2, z); it.g.visible = true;
     Object.assign(it, { tier, name: TIERS[tier].items[Math.floor(R() * TIERS[tier].items.length)], taken: false, back: 0 });
-    it.glow.material = glowMats[tier]; it.xr.material = xrayMats[tier]; it.ring.material = ringMats[tier];
+    it.glow.material = glowMats[tier];
   }
   const glowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const glowMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: glowTex, color: t.col, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }));
-  // X-ray markers: seen through rock and sand (no depth test), only with the goggles on.
-  const xrayMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: glowTex, color: t.col, transparent: true, opacity: 1, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-  const ringTex = canvasTex(64, 64, (g) => { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.stroke(); });
-  const ringMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: ringTex, color: t.col, transparent: true, depthTest: false, depthWrite: false, fog: false }));
-  for (let i = 0; i < ITEM_COUNT; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const xr = new THREE.Sprite(xrayMats[0]), ring = new THREE.Sprite(ringMats[0]); xr.scale.setScalar(0.9); ring.scale.setScalar(1.3); xr.renderOrder = ring.renderOrder = 990; xr.visible = ring.visible = false; g.add(xr, ring); const it = { g, glow, xr, ring }; placeItem(it); items.push(it); }
-  for (let i = 0; i < 22; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const xr = new THREE.Sprite(xrayMats[0]), ring = new THREE.Sprite(ringMats[0]); xr.scale.setScalar(0.9); ring.scale.setScalar(1.3); xr.renderOrder = ring.renderOrder = 990; xr.visible = ring.visible = false; g.add(xr, ring); const it = { g, glow, xr, ring, cave: true }; placeItem(it); items.push(it); }
+  for (let i = 0; i < ITEM_COUNT; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow);  const it = { g, glow }; placeItem(it); items.push(it); }
+  for (let i = 0; i < 22; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow);  const it = { g, glow, cave: true }; placeItem(it); items.push(it); }
 
   const W2 = (v) => v.clone().add(OCEAN_ORIGIN);
   return {
     root, items, raft, pack, goggles, rope, surfaceY: OCEAN_ORIGIN.y,
-    // X-ray on or off: trash within 45 m shows through everything, brighter the better it is.
-    setXray(on, headLocal) {
-      for (const m of itemMats) m.emissiveIntensity = on ? 0.7 : 0.06;
-      for (const it of items) { const d = it.g.position.distanceTo(headLocal), show = on && !it.taken && d < 45; it.xr.visible = it.ring.visible = show; if (show) { const k = Math.max(1, d / 7); it.xr.scale.setScalar(0.9 * k); it.ring.scale.setScalar(1.3 * k); } }
-    },
+    // Build 158: only the reef squares near you are drawn.
+    cull(headLocal) { const r = headLocal.y > -0.5 ? 60 : 35; for (const c of chunks.values()) c.g.visible = Math.hypot(Math.max(0, Math.abs(c.x - headLocal.x) - CH / 2), Math.max(0, Math.abs(c.z - headLocal.z) - CH / 2)) < r; },
     dropPoint: W2(DROP), raftWorld: W2(RAFT), colliders: [new THREE.Box3(W2(RAFT).add(new THREE.Vector3(-1.3, -0.15, -1)), W2(RAFT).add(new THREE.Vector3(1.3, 0.2, 1)))],
     placeItem,
     tick(t) {
       waveTex.offset.set(t * 0.01, t * 0.007);
-      for (const w of weeds) w.rotation.z = Math.sin(t * 0.8 + w.position.x) * 0.15;
       for (const s of schools) {
         for (let i = 0; i < 14; i++) { const [o, dy, dr] = s.off[i], a = t * s.sp + o * 0.15;
           dummy.position.set(s.c.x + Math.cos(a) * (s.r + dr), s.c.y + dy + Math.sin(t * 1.3 + o) * 0.2, s.c.z + Math.sin(a) * (s.r + dr));
@@ -305,7 +309,7 @@ export function buildOcean(scene) {
 export class Ocean {
   constructor(world, host) {
     this.w = world; this.h = host; this.active = false; this.under = false;
-    const s = oceanSave.load(); this.pack = s.pack; this.worn = s.worn; this.hasGoggles = s.goggles; this.xray = false; this.axPrev = [false, false];
+    const s = oceanSave.load(); this.pack = s.pack; this.worn = s.worn; this.hasGoggles = s.goggles; this.xray = false; this.axPrev = [false, false]; this.beepT = 0; this.swim = false;
   }
   save() { oceanSave.save({ pack: this.pack, worn: this.worn, goggles: this.hasGoggles }); }
   enter() {
@@ -315,13 +319,13 @@ export class Ocean {
     this.h.loco.velocity.set(0, -6, 0);
     this.fresh = 2;   // (the frame you fell in on can still move you: put you at the drop point again next frame)
   }
-  leave() { this.xray = false; this.w.setXray(false, _v); this.active = false; this.w.root.visible = false; this.under = false; }
+  leave() { this.xray = false; this.active = false; this.w.root.visible = false; this.under = false; }
   // hands: [{ pos, gripDown, grip }]. Returns 'home' when you climb the rope.
   update(dt, t, head, hands) {
     if (!this.active) return null;
     const w = this.w, loco = this.h.loco, O = OCEAN_ORIGIN;
     if (this.fresh > 0) { this.fresh--; this.h.teleport(w.dropPoint); loco.velocity.set(0, -6, 0); return null; }
-    w.tick(t);
+    w.tick(t); w.cull(_v.set(head.x - O.x, head.y - O.y, head.z - O.z));
     const lx = head.x - O.x, lz = head.z - O.z;
     const body = loco.cfg.bodyLength ?? 0.75;
     const mid = _m.set(lx, head.y - O.y - body * 0.5, lz);   // the middle of your body (local)
@@ -345,19 +349,30 @@ export class Ocean {
     }
     // In and out of the water.
     const under = head.y < O.y - 0.1;
+    this.swim = head.y < O.y + 0.35;   // (build 158: you can swim along at the surface too, not only under it)
     if (under && !this.under) { this.h.splash(loco.velocity.y); loco.velocity.multiplyScalar(0.35); }
     this.under = under;
     if (!under && head.y < O.y + 0.6 && loco.velocity.y < 0) loco.velocity.y *= 0.5;   // bobbing at the surface
     // Hands: grab the backpack, the rope, or trash.
     // X-ray goggles: A / X turns them on and off.
-    for (let i = 0; i < 2; i++) { const a = !!hands[i]?.ax; if (a && !this.axPrev[i] && this.hasGoggles) { this.xray = !this.xray; this.h.sound.beep(this.xray ? 880 : 440, 0.08, 0.15, 'square'); this.h.hud.toast(this.xray ? 'X-RAY ON' : 'X-RAY OFF', 1.5, '#60ff80'); } this.axPrev[i] = a; }
-    w.setXray(this.xray, _v.copy(head).sub(O));
+    for (let i = 0; i < 2; i++) { const a = !!hands[i]?.ax; if (a && !this.axPrev[i] && this.hasGoggles) { this.xray = !this.xray; this.h.sound.beep(this.xray ? 880 : 440, 0.08, 0.15, 'square'); this.h.hud.toast(this.xray ? 'GOGGLES ON' : 'GOGGLES OFF', 1.5, '#60ff80'); } this.axPrev[i] = a; }
+    // Build 158: the goggles don't show where trash is: they BEEP, faster and higher the closer you get (hot and cold).
+    if (this.xray && this.hasGoggles) {
+      let nd = Infinity; const hl = _v.set(head.x - O.x, head.y - O.y, head.z - O.z);
+      for (const it of w.items) if (!it.taken) { const d = it.g.position.distanceTo(hl); if (d < nd) nd = d; }
+      this.near = nd;
+      if (nd < 25 && (this.beepT -= dt) <= 0) {
+        this.beepT = 0.1 + (nd / 25) * 1.3;
+        this.h.sound.beep(1300 - nd * 28, 0.05, 0.13, 'sine');
+        if (nd < 4) { this.h.pulse(0, 0.15, 25); this.h.pulse(1, 0.15, 25); }
+      }
+    }
     for (let i = 0; i < 2; i++) {
       const hd = hands[i]; if (!hd || !hd.gripDown) continue;
       if (!this.hasGoggles && hd.pos.distanceTo(w.goggles.getWorldPosition(_v)) < 0.5) {
         this.hasGoggles = true; this.xray = true; w.goggles.visible = false; this.save();
         this.h.sound.chime(); this.h.pulse(i, 0.5, 80);
-        this.h.hud.announce(['X-RAY GOGGLES ON', 'Trash glows through rock and sand. A / X: on-off'], 4, '#60ff80');
+        this.h.hud.announce(['X-RAY GOGGLES ON', 'They beep faster the closer you get to trash. A / X: on-off'], 4, '#60ff80');
         continue;
       }
       const p = hd.pos;
@@ -370,7 +385,7 @@ export class Ocean {
       const rx = w.raftWorld.x - 0.6, rz = w.raftWorld.z;
       if (Math.hypot(p.x - rx, p.z - rz) < 0.35 && p.y > O.y - 0.5 && p.y < O.y + 7) { this.h.sound.chime(); return 'home'; }
       let best = null, bd = 0.55;
-      for (const it of w.items) { if (it.taken) continue; const d = p.distanceTo(it.g.position.clone().add(O)); if (d < bd) { bd = d; best = it; } }
+      for (const it of w.items) { if (it.taken) continue; const d = p.distanceTo(_c2.copy(it.g.position).add(O)); if (d < bd) { bd = d; best = it; } }
       if (best) {
         if (!this.worn) { this.h.sound.beep(180, 0.15, 0.15); this.h.hud.announce(['PUT ON THE BACKPACK FIRST', 'It floats on the raft where you fell in'], 3, '#ffb060'); continue; }
         if (this.pack.length >= PACK_SIZE) { this.h.sound.beep(160, 0.2, 0.15); this.h.hud.announce(['BACKPACK FULL', 'Climb the rope on the raft and sell it at the RECYCLER'], 3, '#ffb060'); continue; }
