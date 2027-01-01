@@ -86,7 +86,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Be The Monster on top - build 152';
+export const BUILD = 'Faster bounces - build 153';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -226,7 +226,7 @@ const grannyWorld = TEST_ROOM ? null : buildGrandmaHouse(scene);
 const escRoom = TEST_ROOM ? null : buildEscapeRoom(scene);
 let hubStairWait = 0;
 // Build 151: the giant trampoline (m/s up: first bounce, extra each bounce, most).
-const TRAMP_MIN = 6, TRAMP_GAIN = 1.7, TRAMP_MAX = 20.5;   // (build 152: higher, for level 5)
+const TRAMP_MIN = 7, TRAMP_GAIN = 3.2, TRAMP_MAX = 20.5;   // (build 152: higher max, for level 5; build 153: builds up about twice as fast)
 let trampFall = 0, trampCool = 0;
 const escPortal = hub?.portals.find((p) => p.id === 'esc');
 const escSpot = escPortal ? buildBoardSpot(hub.group, escPortal.x, escPortal.world.z - HUB_ORIGIN.z) : null;

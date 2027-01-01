@@ -680,3 +680,6 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 152
 - The btm portal def is now `wall: 'left', z: -38, y: 18, scale: 2.5`. arch() scales the arch group. Its sign is scaled and raised. Its ledge half-width is 1.36 * scale (so it stays clear of the level-4 Gravity Tag sign). portalAt scales the side z tolerance and the height window by p.scale.
 - LEDGE_Y gets 18 (purple). RH 19 -> 28. TRAMP_MAX 17.5 -> 20.5 and locomotion maxFallSpeed 20 -> 21 (otherwise a fall-speed cap would stop the bounces building up). Headless peaks: ... 14.8, 17.5, 20.3.
+
+## Build 153
+- TRAMP_MIN 6 -> 7 and TRAMP_GAIN 1.7 -> 3.2 (TRAMP_MAX stays 20.5). Headless peaks: 2.4, 6.8, 10.7, 15.6, 20.6.

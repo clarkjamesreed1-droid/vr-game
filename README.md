@@ -567,3 +567,7 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 - **BE THE MONSTER** moved off the floor up to a new **LEVEL 5** ledge (18 m, purple edge), the highest one, on the left wall above the Hotel.
 - It's a **giant portal**: 2.5 times the size of the others (about 6 m wide and 7.5 m tall), just smaller than the Extreme Survival blast door. Its ledge is wider to fit it, and its sign is bigger.
 - The trampoline now bounces you up to about 20 m (about 9 bounces), and the room is 28 m tall, so you can reach it.
+
+### Build 153 - Faster bounces
+- The giant trampoline **builds up about twice as fast**. Each bounce adds much more height, so **about 5 bounces** take you to the top (Be The Monster on level 5) instead of about 10.
+- Bounce heights now: about 2.4 m, 6.8 m, 10.7 m, 15.6 m, then 20.6 m (the most).
