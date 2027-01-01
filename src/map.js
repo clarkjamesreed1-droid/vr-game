@@ -114,6 +114,13 @@ const STYLES = {
     crate: 0x5a2a18, ledge: 0x4a0e12, slab: 0x3a1a1a,
     light: 0xffc890, ambient: 0x7a5a60, fog: 0x0a0406, panel: 0x4a3020, lightMul: 0.8,   // dim house lights
   },
+  hschool: {   // build 148: the Haunted School (a Be the Monster map; not the build 93 salvage school)
+    wall: () => hsWall(),
+    floor: () => hsLinoleum(),
+    ceiling: () => hsCeiling(),
+    crate: 0x8a8478, ledge: 0x4a3420, slab: 0x8a8478,
+    light: 0xe4eedc, ambient: 0xb8c4b4, fog: 0x07090a, panel: 0xe8f4e4,
+  },
   circus: {
     wall: () => circusCanvas(),
     floor: () => sawdust(),
@@ -122,6 +129,40 @@ const STYLES = {
     light: 0xffd0a0, ambient: 0xd8a080, fog: 0x10060a, panel: 0xffb060,
   },
 };
+
+// Haunted School (build 148): painted cinder blocks, mint green below and cream above,
+// with a dark stripe between; scuffs and grime low down.
+function hsWall() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d8d2b8'; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = '#7a9a84'; g.fillRect(0, 150, 128, 106);
+  g.fillStyle = '#3a4a40'; g.fillRect(0, 144, 128, 8);
+  g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 2;
+  for (let r = 0; r < 16; r++) { const y = r * 16; g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); for (let x = (r % 2) * 32; x < 128; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } }
+  for (let k = 0; k < 50; k++) { g.fillStyle = `rgba(30,25,15,${Math.random() * 0.15})`; g.fillRect(Math.random() * 128, 180 + Math.random() * 76, 4 + Math.random() * 14, 2 + Math.random() * 4); }
+  const gr = g.createLinearGradient(0, 200, 0, 256); gr.addColorStop(0, 'rgba(20,15,5,0)'); gr.addColorStop(1, 'rgba(20,15,5,0.4)'); g.fillStyle = gr; g.fillRect(0, 200, 128, 56);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Checkered linoleum, worn and dirty.
+function hsLinoleum() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = (x + y) % 2 ? '#8a8470' : '#c8c0a4'; g.fillRect(x * 32, y * 32, 32, 32); }
+  for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(40,30,20,${Math.random() * 0.12})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
+  for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(40,30,15,0.18)'; g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 8 + Math.random() * 14, 5 + Math.random() * 8, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// Dropped-ceiling tiles with water stains.
+function hsCeiling() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b8b4a4'; g.fillRect(0, 0, 64, 64);
+  for (let k = 0; k < 300; k++) { g.fillStyle = `rgba(80,70,60,${Math.random() * 0.2})`; g.fillRect(Math.random() * 64, Math.random() * 64, 1, 1); }
+  g.strokeStyle = '#6a665a'; g.lineWidth = 3; g.strokeRect(0, 0, 64, 64);
+  if (Math.random() < 0.6) { g.fillStyle = 'rgba(120,90,40,0.25)'; g.beginPath(); g.ellipse(20 + Math.random() * 24, 20 + Math.random() * 24, 10, 7, 0, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
 
 // Playplace: faded foam play-mat squares (red, blue, yellow, green), dirty and worn.
 function playMat() {
@@ -696,6 +737,9 @@ export function buildMap(scene, def, lighting) {
           colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
           const q = new THREE.BoxGeometry(cs, FH - 0.2, cs); q.translate(px, y0 + (FH - 0.2) / 2, pz); rampGeos.push(q);
         }
+        if (ch === 'D') {   // build 148: a school desk (decorateHauntedSchool draws it and its chair)
+          colliders.push({ min: new THREE.Vector3(px - 0.5, y0, pz - 0.32), max: new THREE.Vector3(px + 0.5, y0 + 0.75, pz + 0.32) });
+        }
         if (ch === 'w' || ch === 'W') {
           // A window: solid like a wall, drawn as wall below the sill and above the top, glass between (buildFeatures).
           colliders.push({ min: new THREE.Vector3(ox + x * cs, y0, oz + y * cs), max: new THREE.Vector3(ox + (x + 1) * cs, y0 + FH, oz + (y + 1) * cs) });
@@ -903,6 +947,7 @@ export function buildMap(scene, def, lighting) {
   const deco = def.style === 'labyrinth' ? decorateLabyrinth(mainG, own, { cellX: ownX, cellZ: ownZ, cs, WH: FH }) : null;
   if (def.style === 'circus') decorateCircus(mainG, own, { cellX: ownX, cellZ: ownZ, cs, WH: FH });
   const theaterDeco = def.style === 'theater' ? decorateTheater(mainG, own, { cellX: ownX, cellZ: ownZ, cs, WH: FH }) : null;
+  if (def.style === 'hschool') decorateHauntedSchool(mainG, colliders, own, boxes, { cellX: ownX, cellZ: ownZ, cs, WH: FH, def });
   if (def.style === 'playplace') decoratePlayplace(mainG, own, { cellX: ownX, cellZ: ownZ, cs });
   if (!def.style || def.style === 'backrooms') decorateBackrooms(root, colliders, levels, { cellX, cellZ, FH, cs, seed: def.name || 'backrooms' });
   buildFeatures(root, feats, levels, { cellX, cellZ, cs, FH, TOP, colliders, style, styleName: def.style || 'backrooms', ox, oz, w, h });
@@ -1397,6 +1442,150 @@ function decorateTheater(root, rows, { cellX, cellZ, cs, WH }) {
   };
 }
 
+// ---- The Haunted School (build 148) --------------------------------------------
+// Lockers along the hallways, desks + chairs, chalkboards with creepy writing,
+// book spines on the library shelves, a wooden gym floor with hoops,
+// cafeteria trays, papers and blood on the floors, a clock and a trophy case.
+function decorateHauntedSchool(root, colliders, rows, boxes, { cellX, cellZ, cs, WH, def }) {
+  let seed = 82;
+  const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const h = rows.length, w = rows[0].length;
+  const at = (x, y) => rows[y]?.[x] ?? '#';
+  const wall = (x, y) => at(x, y) === '#';
+  const hall = (x, y) => ',sP'.includes(at(x, y)) && x >= 19 && x <= 21 || (y >= 15 && y <= 17 && ',sP'.includes(at(x, y)));
+  const L = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+  const pending = new Map();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  const place = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    geo.applyMatrix4(m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), one));
+    if (!pending.has(mat)) pending.set(mat, []);
+    pending.get(mat).push(geo.index ? geo.toNonIndexed() : geo);
+  };
+  const B = (sx, sy, sz) => new THREE.BoxGeometry(sx, sy, sz);
+  const solid = (x0, y0, z0, x1, y1, z1) => colliders.push({ min: new THREE.Vector3(x0, y0, z0), max: new THREE.Vector3(x1, y1, z1) });
+
+  // Lockers: on every wall face beside a hallway cell (three per cell), some hanging open.
+  const lockerM = [L(0x3a5a8a), L(0x8a2a24), L(0x4a6a4a)], lockerD = L(0x1a1a1c), vent = L(0x2a2a2a);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    if (!hall(x, y)) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (!wall(x + dx, y + dy)) continue;
+      if (x + dx === 0 || x + dx === w - 1 || y + dy === 0 || y + dy === h - 1) continue;   // not on the outside walls
+      if (x + dx === 22 && y === 28) continue;   // the trophy case goes there
+      const mat = lockerM[(x + y) % 3];
+      const fx = cellX(x) + dx * (cs / 2 - 0.2), fz = cellZ(y) + dy * (cs / 2 - 0.2);
+      const along = dx === 0;   // the wall runs along x
+      solid(fx - (along ? cs / 2 : 0.2), 0, fz - (along ? 0.2 : cs / 2), fx + (along ? cs / 2 : 0.2), 1.9, fz + (along ? 0.2 : cs / 2));
+      for (let k = 0; k < 3; k++) {
+        const u = (k - 1) * cs / 3;
+        const lx = fx + (along ? u : 0), lz = fz + (along ? 0 : u);
+        place(B(along ? cs / 3 - 0.04 : 0.4, 1.9, along ? 0.4 : cs / 3 - 0.04), mat, lx, 0.95, lz);
+        place(B(along ? 0.3 : 0.02, 0.2, along ? 0.02 : 0.3), vent, lx - dx * 0.21, 1.6, lz - dy * 0.21);   // the vents
+        if (R() < 0.12) place(B(along ? cs / 3 - 0.06 : 0.03, 1.8, along ? 0.03 : cs / 3 - 0.06), lockerD, lx - dx * 0.21, 0.95, lz - dy * 0.21);   // open and dark inside
+      }
+    }
+  }
+  // Desks (with a chair behind each; some pushed crooked).
+  const deskTop = L(0x9a7a4a), metal = L(0x3a3c40), seatM = L(0x2a4a7a);
+  const desks = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 'D') desks.push([cellX(x), cellZ(y)]);
+  for (const [x, z] of desks) {
+    const tw = R() < 0.25 ? (R() - 0.5) * 0.8 : 0;
+    place(B(1.0, 0.05, 0.62), deskTop, x, 0.73, z, 0, tw);
+    for (const [sx, sz] of [[-0.44, -0.26], [0.44, -0.26], [-0.44, 0.26], [0.44, 0.26]]) place(B(0.04, 0.72, 0.04), metal, x + sx, 0.36, z + sz);
+    place(B(0.95, 0.2, 0.02), metal, x, 0.6, z - 0.28, 0, tw);
+    const cz = z + 0.6;   // the chair (the board is to the north: -z)
+    if (R() < 0.15) { place(B(0.45, 0.04, 0.42), seatM, x + 0.4, 0.05, cz + 0.2, Math.PI / 2 * 0.95, R() * 3); continue; }   // knocked over
+    place(B(0.45, 0.04, 0.42), seatM, x, 0.44, cz, 0, tw);
+    place(B(0.45, 0.4, 0.04), seatM, x, 0.7, cz + 0.2, 0, tw);
+    for (const [sx, sz] of [[-0.2, -0.18], [0.2, -0.18], [-0.2, 0.18], [0.2, 0.18]]) place(B(0.03, 0.44, 0.03), metal, x + sx, 0.22, cz + sz);
+  }
+  // Library: book spines on both long sides of every shelf.
+  const bookM = [L(0x8a2020), L(0x204a8a), L(0x2a6a2a), L(0x8a6a20), L(0x4a2a6a), L(0x6a4a2a)];
+  for (const [x0, y0, z0, x1, y1, z1] of boxes.ledge) {
+    const rm = def.rooms.find((r) => r.kind === 'library' && x0 > cellX(r.x0) - cs && x1 < cellX(r.x1) + cs && z0 > cellZ(r.y0) - cs && z1 < cellZ(r.y1) + cs);
+    if (!rm) continue;
+    for (const zf of [z0 - 0.02, z1 + 0.02]) for (const yy of [0.35, 0.95, 1.55]) {
+      let bx = x0 + 0.03;
+      while (bx < x1 - 0.1) { const bw = 0.05 + R() * 0.07, bh = 0.3 + R() * 0.15; place(B(bw, bh, 0.04), bookM[Math.floor(R() * 6)], bx + bw / 2, yy + bh / 2 - 0.15, zf); bx += bw + 0.01; }
+    }
+  }
+  // Chalkboards (with creepy writing) on the north wall of each classroom and the lab.
+  for (const r of def.rooms) {
+    if (!r.board) continue;
+    const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+    const g = c.getContext('2d');
+    g.fillStyle = '#1e3a2a'; g.fillRect(0, 0, 512, 192);
+    for (let k = 0; k < 30; k++) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(Math.random() * 512, Math.random() * 192, 20 + Math.random() * 60, 6 + Math.random() * 14); }   // old smudges
+    g.fillStyle = '#eeeee0'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center';
+    const lines = r.board.split('\n'); lines.forEach((l, i) => g.fillText(l, 256, 80 + i * 54 - (lines.length - 1) * 20));
+    g.fillStyle = 'rgba(160,10,10,0.8)'; g.font = 'italic 26px sans-serif'; g.fillText('2 + 2 = 5', 90, 170); g.fillText('help', 440, 40);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.5), new THREE.MeshLambertMaterial({ map: tex }));
+    const mx = (cellX(r.x0) + cellX(r.x1)) / 2;
+    board.position.set(mx, 1.7, cellZ(r.y0) - cs / 2 + 0.03); root.add(board);
+    place(B(4.4, 0.1, 0.12), L(0x6a4a2a), mx, 0.93, cellZ(r.y0) - cs / 2 + 0.06);   // chalk tray / frame
+    place(B(4.4, 0.08, 0.06), L(0x6a4a2a), mx, 2.48, cellZ(r.y0) - cs / 2 + 0.03);
+    // a clock above it, stopped at 3:00
+    const clock = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), L(0xf0ece0)); clock.position.set(mx + 2.6, 2.6, cellZ(r.y0) - cs / 2 + 0.03); root.add(clock);
+    place(B(0.02, 0.16, 0.01), metal, mx + 2.6, 2.66, cellZ(r.y0) - cs / 2 + 0.05); place(B(0.12, 0.02, 0.01), metal, mx + 2.66, 2.6, cellZ(r.y0) - cs / 2 + 0.05);
+  }
+  // Gym: a wooden floor with court lines, a hoop at each end.
+  const gym = def.rooms.find((r) => r.kind === 'gym');
+  if (gym) {
+    const gx0 = cellX(gym.x0) - cs / 2, gx1 = cellX(gym.x1) + cs / 2, gz0 = cellZ(gym.y0) - cs / 2, gz1 = cellZ(gym.y1) + cs / 2;
+    const c = document.createElement('canvas'); c.width = 512; c.height = 384;
+    const g = c.getContext('2d');
+    for (let y = 0; y < 384; y += 12) { g.fillStyle = ['#b07a3a', '#a06a30', '#b8844a'][(y / 12) % 3]; g.fillRect(0, y, 512, 11); }
+    g.strokeStyle = '#f0f0f0'; g.lineWidth = 5; g.strokeRect(30, 30, 452, 324); g.beginPath(); g.moveTo(256, 30); g.lineTo(256, 354); g.stroke();
+    g.beginPath(); g.arc(256, 192, 50, 0, 7); g.stroke(); g.strokeStyle = '#c02020'; g.strokeRect(30, 130, 70, 124); g.strokeRect(412, 130, 70, 124);
+    for (let k = 0; k < 5; k++) { g.fillStyle = 'rgba(90,0,0,0.5)'; g.beginPath(); g.ellipse(Math.random() * 512, Math.random() * 384, 10 + Math.random() * 20, 6 + Math.random() * 10, Math.random() * 3, 0, 7); g.fill(); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0), new THREE.MeshLambertMaterial({ map: tex }));
+    fl.rotation.x = -Math.PI / 2; fl.position.set((gx0 + gx1) / 2, 0.01, (gz0 + gz1) / 2); root.add(fl);
+    for (const [hx, s] of [[gx0, 1], [gx1, -1]]) {
+      const zc = (gz0 + gz1) / 2;
+      place(B(0.06, 1.1, 1.8), L(0xf0f0f0), hx + s * 0.05, 2.9, zc);                 // backboard
+      place(new THREE.TorusGeometry(0.25, 0.02, 6, 16), L(0xe05010), hx + s * 0.35, 2.6, zc, Math.PI / 2);   // rim
+    }
+  }
+  // Cafeteria: trays, cartons and spilled food on the tables.
+  const cafe = def.rooms.find((r) => r.kind === 'cafe');
+  const trayM = L(0xa8a090), milkM = L(0xf0f0f0), foodM = [L(0x8a5a20), L(0x6a8a2a), L(0xb03020)];
+  for (const [x0, y0, z0, x1, y1, z1] of boxes.crate) {
+    if (!cafe || x0 < cellX(cafe.x0) - cs || x1 > cellX(cafe.x1) + cs || z0 < cellZ(cafe.y0) - cs || z1 > cellZ(cafe.y1) + cs) continue;
+    if (R() < 0.5) { const x = x0 + R() * (x1 - x0), z = z0 + 0.2 + R() * (z1 - z0 - 0.4); place(B(0.45, 0.03, 0.32), trayM, x, y1 + 0.015, z, 0, R()); place(new THREE.SphereGeometry(0.07, 6, 4), foodM[Math.floor(R() * 3)], x + 0.08, y1 + 0.06, z); }
+    if (R() < 0.4) place(B(0.07, 0.12, 0.07), milkM, x0 + R() * (x1 - x0), y1 + 0.06, z0 + 0.3, 0, 0, R() < 0.3 ? Math.PI / 2 : 0);
+  }
+  // Papers, blood and a few fallen books all over the floor; a trophy case in the middle hallway.
+  const paper = L(0xecece0), blood = new THREE.MeshBasicMaterial({ color: 0x4a0606, transparent: true, opacity: 0.8 });
+  for (let k = 0; k < 160; k++) {
+    const x = 1 + Math.floor(R() * (w - 2)), y = 1 + Math.floor(R() * (h - 2));
+    if (!'.,sP'.includes(at(x, y))) continue;
+    const px = cellX(x) + (R() - 0.5) * cs * 0.8, pz = cellZ(y) + (R() - 0.5) * cs * 0.8;
+    if (k % 4 === 0) place(new THREE.CircleGeometry(0.2 + R() * 0.4, 10), blood, px, 0.012, pz, -Math.PI / 2);
+    else place(B(0.21, 0.004, 0.29), paper, px, 0.006, pz, 0, R() * 3);
+  }
+  const caseX = cellX(22) - cs / 2 + 0.01;   // on the east wall of the middle hallway, by the gym door
+  const glass = new THREE.MeshLambertMaterial({ color: 0x9ab8c8, transparent: true, opacity: 0.3 });
+  place(B(0.02, 1.2, 1.6), glass, caseX - 0.32, 1.5, cellZ(28)); place(B(0.3, 0.05, 1.6), L(0x5a3a1a), caseX - 0.16, 0.9, cellZ(28));
+  for (let k = 0; k < 4; k++) place(new THREE.CylinderGeometry(0.05, 0.08, 0.3, 8), L(0xd8b030, { emissive: 0x302000 }), caseX - 0.15, 1.08, cellZ(28) - 0.6 + k * 0.4);
+  solid(caseX - 0.33, 0, cellZ(28) - 0.8, caseX, 2.1, cellZ(28) + 0.8);
+  // Writing on the walls.
+  for (const [x, y, txt, dz] of [[20, 13, 'RUN', 0], [2, 16, 'NO ESCAPE', 0], [38, 16, 'IT WALKS THE HALLS', 0]]) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+    const g = c.getContext('2d'); g.fillStyle = 'rgba(120,8,8,0.9)'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center'; g.fillText(txt, 128, 64);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.68), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    // on the nearest wall: west/east ends of the main hallway, the north end of the middle one
+    if (x === 2) { m.position.set(cellX(1) - cs / 2 + 0.02, 2.3, cellZ(y)); m.rotation.y = Math.PI / 2; }
+    else if (x === 38) { m.position.set(cellX(39) + cs / 2 - 0.02, 2.3, cellZ(y)); m.rotation.y = -Math.PI / 2; }
+    else { m.position.set(cellX(x), 2.5, cellZ(1) - cs / 2 + 0.02); }
+    root.add(m);
+  }
+  for (const [mat, geos] of pending) root.add(new THREE.Mesh(mergeGeometries(geos), mat));
+}
+
 function decorateCircus(root, rows, { cellX, cellZ, cs, WH }) {
   const h = rows.length, w = rows[0].length, cx = (w - 1) / 2, cy = (h - 1) / 2;
   const X = cellX(cx), Z = cellZ(cy);
@@ -1616,6 +1805,7 @@ const FEATURE_COLORS = {
   workshop: { sofa: 0x8a1a1a, rug: 0x2a4a2a, accent: 0xd0a040 },
   circus: { sofa: 0x5a2a7a, rug: 0x7a1a2a, accent: 0xf0c040 },
   theater: { sofa: 0x6a1018, rug: 0x3a0c18, accent: 0xd0a040 },
+  hschool: { sofa: 0x4a5a3a, rug: 0x3a3a2a, accent: 0xc0a040 },
   playplace: { sofa: 0x2a8a8a, rug: 0x3a5aa0, accent: 0xff6040 },
   labyrinth: { sofa: 0x6a6258, rug: 0x3a3028, accent: 0x9a8a60 },
   hospital: { sofa: 0x3a5a6a, rug: 0x2a3a3a, accent: 0x90a0a0 },

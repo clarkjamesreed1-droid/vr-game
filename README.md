@@ -534,8 +534,14 @@ The survivors are no longer monkeys: they're **lemurs** (picked from six concept
 - The 8 fur colours are now normal animal colours: **grey, charcoal, brown, russet, tan, ginger, cream and black**. The bright neon ones are gone.
 - **Patterns** (cracks, stripes, spots, patches) are now painted in a **darker shade of your own fur**, so they blend in like real markings instead of glowing bright.
 - The lobby computer's G key (marking colour) is turned off, since markings follow your fur now. COLOR still changes your fur and P still changes your pattern.
+### Build 148 - The Haunted School
+A new **Be the Monster** map (it comes up in the random 3-map vote like the others).
+- **Hallways:** two long hallways lined with **lockers** (some hanging open) cross in the middle. Survivors start where they cross.
+- **North:** two **classrooms** (rows of desks and chairs, chalkboards with creepy writing, a clock stopped at 3:00), a **library** (tall bookshelves you can climb, scrolls on top) and a **science lab** (long benches).
+- **South:** the **cafeteria** (long tables with trays and milk cartons) and the **gym** (wooden court, hoops, bleachers to climb). The monster starts at the far end of the gym.
+- **The front doors** at the south end of the middle hallway are the escape gate. Papers and blood on the floors, writing on the walls and a trophy case.
 
-### Build 148 - Normal lights in the spawn
+### Build 149 - Normal lights in the spawn
 - The **warehouse spawn** (the hub) has normal lighting now: **brighter and steady**. It no longer flickers (the Backrooms' flicker was leaking into it), and the hanging lamps stay on.
 - The dusty **fake light beams are gone**, the **roof is light grey** instead of pitch black, the haze is soft grey, and the floor has **no dark oil-stain blotches**.
 - Rounds, the Backrooms and the other places keep their own spooky lighting.

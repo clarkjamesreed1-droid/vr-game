@@ -27,6 +27,7 @@ import labyrinth from './maps/labyrinth.js';
 import circus from './maps/circus.js';
 import playplace from './maps/playplace.js';
 import theater from './maps/theater.js';
+import hauntedschool from './maps/hauntedschool.js';
 import { buildStation } from './survival/station.js';
 import { buildItemRoom } from './survival/itemroom.js';
 import { Survival } from './survival/survival.js';
@@ -85,7 +86,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Normal lights in the spawn - build 148';
+export const BUILD = 'Normal lights in the spawn - build 149';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -142,7 +143,7 @@ let headLampOn = (() => { try { return localStorage.getItem('hush.headlamp') ===
 // Maps: all built at load (far apart); only the one being played is shown.
 // Build 135: every map is a MINUSCULE amount different (a few crates/scrolls shifted, a rail or two opened), see maps/nudge.js.
 // St. Ash Hospital is left exactly as it is (Extreme Survival is built on its layout).
-const MAPS = Object.fromEntries(Object.entries({ backrooms1, workshop, hospital, labyrinth, circus, playplace, theater }).map(([id, d]) => [id, id === 'hospital' ? d : nudge(d, 'build135')]));
+const MAPS = Object.fromEntries(Object.entries({ backrooms1, workshop, hospital, labyrinth, circus, playplace, theater, hauntedschool }).map(([id, d]) => [id, id === 'hospital' ? d : nudge(d, 'build135')]));
 const lighting = TEST_ROOM ? null : makeLighting(scene);
 const worlds = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, buildMap(scene, def, lighting)]));
 const grids = TEST_ROOM ? {} : Object.fromEntries(Object.entries(MAPS).map(([id, def]) => [id, new Grid(gridFromDef(def))]));

@@ -657,5 +657,11 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - monkeyMaterials draws pattern strokes in `mark` = fur * 0.5 instead of the glow colour. The G key handler is disabled. The glow index is still packed in look codes for compatibility, but it no longer changes anything you can see on the fur.
 
 ## Build 148
+- The Haunted School (`src/maps/hauntedschool.js`, map id `hauntedschool`, style `hschool`) is a normal text-layout Be the Monster map built by a generator like the Circus/Theater, so the AI, scrolls, gate, themes and monsters work with no special code. Its own design (the Gilla VR school idea, not a copy). Separate from the build 93 salvage school (`src/school.js`, style `school`).
+- Origin (-1800, -1800), away from everything else. No atrium wing / openUp / addCreative, so `ROOMS` cell bounds stay right for the decorations; main.js nudges it like the other maps.
+- New layout characters: `,` hallway floor (lockers go on the inner walls beside it; solid 0.4 m deep) and `D` a desk (solid 1 x 0.75 x 0.64 m, blocked in the AI grid; `d` is already the bed). `decorateHauntedSchool` draws desks, chairs, lockers, books, chalkboards, gym floor and hoops, trays, papers, blood, trophy case, wall writing as merged meshes.
+- Written as build 82 in another session, which collided with builds 82-146 pushed meanwhile; re-done on top (build 148).
+- tests/hauntedschool.test.mjs: every spawn, scroll spot, the monster and the gate reachable; every room walkable; every shelf/bleacher climbable. vote.test counts maps from PHASES instead of a fixed 6.
+
 - main loop: while gameState === 'hub', after world.tick the hemi (0xfff6e8, 2.6) and ambient (0xf0ece4, 0.9) are set to steady values, and the fog/background is 0x4a4842. This overrides the Backrooms world's flicker, which ran in the hub because `world` is still backrooms1 there.
 - hub.js: lamp and tunnel-lamp flicker removed, light shafts removed (empty list), roof is a light grey Standard material, and the concrete texture has no radial oil stains (they also showed up as squares where they were clipped).
