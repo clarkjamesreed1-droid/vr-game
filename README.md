@@ -577,3 +577,11 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 - **Step in and you fall.** Past a short lip with a dark red edge there's nothing: you drop for a long time in total darkness, then you land in **the caves (the Starter Mine camp)**, still falling, with a whoosh and a rumble.
 - **The old way to the caves is gone:** the Mines hallway off the spawn hall (lockers, rusty elevator, THE MINES sign) is removed and its doorway is walled up. The elevator up out of the Mines still works and brings you back to the hub spawn.
 - The trampoline now bounces you up to about 30 m to reach the opening (about 7 bounces), and the room is 41 m tall.
+
+### Build 155 - The Ocean
+- **The dark opening in the game modes room now drops you into THE OCEAN**, not the caves. You fall out of the sky and splash into the sea over a **coral reef** (branching coral, brain coral, tube coral, sea fans, anemones, seaweed, schools of fish) that slopes away from about 5 m deep to about 50 m deep, with rocky cliffs all round the edge.
+- **Swim with your arms** (the same stroke as the Flooded Caves).
+- **The backpack** floats on the raft where you land: grab it to put it on. It holds 10 things.
+- **Trash glows on the sea floor:** grab it to put it in your backpack. COPPER (2 coins), SILVER (5), GOLD (12), DIAMOND (30). **The deeper, the better:** the shallow reef is mostly copper, the deep end has the gold and diamonds. Picked-up trash comes back somewhere else later.
+- **Grab the rope on the raft to climb back up to the hub**, then walk up to the **RECYCLER** (the green machine by the item shop) to turn your trash into coins. Your backpack's contents are saved, so a reload doesn't lose your haul.
+- The caves (Mines) are no longer reachable from the hub for now.

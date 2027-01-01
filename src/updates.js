@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [155, 'The Ocean', 'The dark opening drops you in the sea! Grab the backpack, collect trash (deeper = better), sell it at the RECYCLER.'],
   [154, 'The dark opening', 'High above Be The Monster is a dark hole in the wall. Jump in and fall all the way down into the caves (the Mines).'],
   [153, 'Faster bounces', 'The giant trampoline builds up twice as fast: about 5 bounces takes you all the way up to Be The Monster.'],
   [152, 'Be The Monster: top level', 'Be The Monster is a giant portal on level 5, the highest ledge. Bounce all the way up to reach it!'],

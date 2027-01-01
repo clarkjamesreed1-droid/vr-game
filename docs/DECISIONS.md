@@ -689,3 +689,12 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - fellInPit: head inside the shaft and below y -8 (locomotion's respawnBelowY is -20, so it fires first) -> goMine(true): mine.enter(fall) teleports you 2.5 m above campSpawn, skips the lift, and sets velocity.y = -14.
 - Side portals only trigger from the room side of the wall (x within 1.5 m of it). Otherwise falling down the shaft behind the wall set off BE THE MONSTER.
 - TRAMP_MAX 24.5 and maxFallSpeed 25. Peaks: 3.7, 6.8, 10.7, 15.5, 21.3, 27.8, 29.5.
+
+## Build 155
+- New src/ocean.js: buildOcean (world at OCEAN_ORIGIN (-4000, 100, -4000), high up so locomotion's respawnBelowY -20 never fires underwater) and Ocean (enter/leave/update/sell). gameState 'ocean'.
+- Sea floor is a height function floorY(x,z) (5 m -> ~50 m deep over 140 m); update() keeps the body above it and inside AREA (rock cliffs mark the edge, no invisible wall).
+- Swimming reuses swimStroke/SWIM when ocean.under. Fog colour and distance shrink with depth.
+- Trash tier by depth: tierAt() bands (<12 m mostly copper ... >36 m mostly gold/diamond). Values 2/5/12/30. Pack size 10, saved in localStorage 'hush-ocean-pack'.
+- Coral: 5 merged-geometry shapes as InstancedMeshes (about 1600 instances) in reef patches.
+- Exit = grip the rope at the raft -> goHub. Selling = walking within 2.2 m of hub.recycler (edge-triggered).
+- On entry the first 2 update frames re-teleport to the drop point: the frame you fall in can still move the rig (it came out ~100 m too high otherwise).

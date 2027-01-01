@@ -67,6 +67,7 @@ import { MONSTER_SKINS, skinById, escapes, addEscape, setEscapes, mySkin, select
 import { progress, ESCAPE_XP, nameplateTier, TIER_COLOR } from './progress.js';
 import { buildLift, Lift } from './salvage.js';
 import { buildMine, Mine, mineSave } from './mine.js';
+import { buildOcean, Ocean, packValue, PACK_SIZE } from './ocean.js';
 import { buildLobbyFun } from './lobbyfun.js';
 import { buildHubFun } from './hubfun.js';
 import { VoteCycle, PHASES } from './vote.js';
@@ -86,7 +87,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The dark opening to the caves - build 154';
+export const BUILD = 'The Ocean - build 155';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1698,6 +1699,7 @@ function setFog(near, far) { if (scene.fog) { scene.fog.near = near; scene.fog.f
 
 function goHub(quiet = false) {
   clearAI();
+  ocean?.leave();   // build 155
   vents?.leave(0);
   if (survival?.active) survival.leave();
   if (forest?.active) forest.leave();
@@ -1867,6 +1869,23 @@ function leaveLab() {
 // ---- The Mines (build 95; replaces the salvage school + Junkyard) -------------
 // The rusty elevator at the end of the hub's long hallway goes down to the
 // Starter Mine. Everyone in the mine sees each other (gameState 'mine').
+// Build 155: THE OCEAN (down the dark opening in the game modes room).
+const oceanWorld = TEST_ROOM ? null : buildOcean(scene);
+const ocean = TEST_ROOM ? null : new Ocean(oceanWorld, {
+  loco, sound, hud,
+  teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y, p.z)); loco.respawn(); rig.position.copy(loco.rig); },
+  splash: (vy) => { sound.whoosh(); pulseBoth(Math.min(1, 0.3 + Math.abs(vy) / 20), 200); },
+  pulse: (i, a, ms) => pulse(i, a, ms),
+});
+let oceanGrip = [false, false], recyclerNear = false;
+function goOcean() {
+  clearAI(); vents?.leave(0);
+  gameState = 'ocean';
+  sound.stopSiren(); scrolls.clear(); useMap(null); showPlace(null);
+  loco.boxes = oceanWorld.colliders;
+  ocean.enter();
+  hud.announce(['THE OCEAN', ocean.worn ? `Backpack: ${ocean.pack.length}/${PACK_SIZE}. The deeper, the better the trash.` : 'Swim with your arms. Grab the backpack on the raft, then pick up trash.'], 5, '#60d0ff');
+}
 const mineWorld = TEST_ROOM ? null : buildMine(scene, lighting);
 const waterWorld = TEST_ROOM ? null : buildMine(scene, lighting, true);   // build 125: the Flooded Caves (level 20+, through the water hole)
 let mineFogColor = null;
@@ -3815,7 +3834,7 @@ function frame(time) {
     // Developer fly mode: no gravity; hold GRIP to fly where that hand points.
     const flying = isDev && devPowers.state.fly;
     const zeroG = gameState === 'grav';
-    const swimming = gameState === 'mine' && mine?.inWater && !flying;
+    const swimming = ((gameState === 'mine' && mine?.inWater) || (gameState === 'ocean' && ocean?.under)) && !flying;   // (build 155: the ocean too)
     loco.cfg.gravity = flying || zeroG ? 0 : swimming ? SWIM.sink : 9.8;
     loco.cfg.airDrag = zeroG && !flying ? DRIFT.drag : swimming ? SWIM.drag : 0;
     loco.cfg.minDrift = zeroG && !flying ? DRIFT.min : 0;
@@ -3900,7 +3919,11 @@ function frame(time) {
     if (portal?.id === 'pb') { pulseBoth(0.5, 100); sound.chime(); goPb(); }
     if (portal?.id === 'carn') { pulseBoth(0.5, 100); sound.chime(); goCarn(); }
     // Build 154: fell down the dark shaft: into the caves (the Mines), still falling.
-    if (hub.fellInPit(headWorld)) { sound.whoosh(); pulseBoth(0.9, 250); goMine(true); }
+    if (hub.fellInPit(headWorld)) { sound.whoosh(); pulseBoth(0.9, 250); goOcean(); }   // (build 155: the ocean, not the caves)
+    // Build 155: THE RECYCLER: walk up to it with ocean trash in your backpack and it pays you.
+    { const near = Math.hypot(headWorld.x - hub.recycler.x, headWorld.z - hub.recycler.z) < 2.2;
+      if (near && !recyclerNear) { const r = ocean?.sell(); if (r) { sound.chime(); pulseBoth(0.6, 200); earnCoins(r.coins, 'OCEAN TRASH'); hud.announce(['RECYCLED!', `${r.n} things for ${r.coins} coins`], 4, '#80ff90'); } else hud.toast('RECYCLER: bring trash from the ocean (the dark opening at the top of the game modes room)', 4, '#80ff90'); }
+      recyclerNear = near; }
     // Build 151: THE GIANT TRAMPOLINE. Land on the mat and it throws you back up, a bit higher each
     // bounce (up to about 15 m), so you can reach the portal ledges. Walk off onto the rim to stop.
     if (loco.velocity.y < 0) trampFall = -loco.velocity.y;
@@ -4031,6 +4054,14 @@ function frame(time) {
         if (best && bd > 1.7) { loco.velocity.copy(best.sub(headWorld).setLength(1.2)); hud.toast('Drifting to the nearest thing...', 2, '#a0c8ff'); }
       }
     } else gravStill = 0;
+  }
+  // Build 155: THE OCEAN.
+  if (gameState === 'ocean' && ocean) {
+    const hands = [0, 1].map((i) => { if (!handLocals[i]) return null; const g = pressed(i, BTN.grip) || pressed(i, BTN.trigger), d = g && !oceanGrip[i]; oceanGrip[i] = g; return { pos: loco.hands[i].visual, grip: g, gripDown: d }; });
+    if (ocean.update(dt, t, headWorld, hands) === 'home') {
+      goHub(true);
+      hud.announce(['BACK IN THE HUB', ocean.pack.length ? `Take your ${ocean.pack.length} things (worth ${packValue(ocean.pack)}) to the RECYCLER by the item shop` : 'Nothing in your backpack this time'], 5, '#80ff90');
+    }
   }
   // The Salvage Maze.
   // Build 93: the rusty elevator at the end of the school hallway (hub).
@@ -4366,6 +4397,13 @@ function frame(time) {
     lighting.ambient.color.setHex(0xf0ece4); lighting.ambient.intensity = 0.9;
     scene.fog.color.setHex(0x4a4842); scene.background.copy(scene.fog.color);
   }
+  if (gameState === 'ocean' && ocean && lighting) {   // build 155: blue water, darker the deeper you go; a blue sky above it
+    const depth = Math.max(0, ocean.w.surfaceY - headWorld.y), k = Math.min(1, depth / 45);
+    lighting.hemi.color.setHex(0xa8d8ff); lighting.hemi.intensity = 2.4 - 1.2 * k; lighting.ambient.color.setHex(0xc0e0ff); lighting.ambient.intensity = 0.9 - 0.4 * k;
+    if (ocean.under) { scene.fog.color.setRGB(0.2 - 0.17 * k, 0.55 - 0.42 * k, 0.78 - 0.5 * k); setFog(1, 30 - 12 * k); }
+    else { scene.fog.color.setHex(0x9ad4ff); setFog(60, 400); }
+    scene.background.copy(scene.fog.color);
+  }
   if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)
   if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(1, 10); scene.background.copy(scene.fog.color); }
   if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }
@@ -4416,4 +4454,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { replay, lastS, nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { ocean, oceanWorld, goOcean, replay, lastS, nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

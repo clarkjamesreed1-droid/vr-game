@@ -382,6 +382,18 @@ export function buildHub(scene, portalDefs) {
   [[-HW + 0.03, 22, Math.PI / 2], [-HW + 0.03, 28.5, Math.PI / 2], [HW - 0.03, 18, -Math.PI / 2], [HW - 0.03, 26, -Math.PI / 2], [-16, HZ1 - 0.03, Math.PI], [18, HZ1 - 0.03, Math.PI]]
     .forEach(([x, z, ry], i) => plane(1.5, 1.875, loreTex(LORE[i]), x, 2.0, z, ry));
 
+  // ---- Build 155: THE RECYCLER (front wall, left of the item shop door): bring your backpack of
+  // ocean trash here and it's turned into coins. A big green machine with a hopper and a screen.
+  const RECYCLER = { x: -11.5, z: HZ1 - 1.0 };
+  { const { x, z } = RECYCLER, gM = L(0x2a7a3a), dM = L(0x1a3a22);
+    box(x - 1.3, 0, z - 0.7, x + 1.3, 2.2, z + 0.9, gM);
+    box(x - 1.0, 2.2, z - 0.5, x + 1.0, 2.5, z + 0.6, dM, false);
+    box(x - 0.9, 1.0, z - 0.72, x + 0.9, 1.9, z - 0.7, L(0x0a1a10), false);                   // the screen
+    for (const dx of [-0.8, 0, 0.8]) box(x + dx - 0.25, 0.1, z - 0.75, x + dx + 0.25, 0.5, z - 0.7, [L(0xc87533), L(0xd8dde2), L(0xffc42a)][Math.round(dx / 0.8) + 1], false);   // copper / silver / gold bins
+    plane(2.4, 0.7, signTex('RECYCLER', { bg: '#0c2a14', fg: '#80ff90', border: '#80ff90' }), x, 2.95, z - 0.55, Math.PI);
+    plane(1.75, 0.85, signTex('BRING OCEAN TRASH\nGET COINS', { bg: '#0a1a10', fg: '#c0ffc8', border: '#2a6a3a' }), x, 1.45, z - 0.74, Math.PI);
+  }
+
   // Computer near the front wall.
   const terminal = buildTerminal(group, new THREE.Vector3(3, 0, HZ1), Math.PI);
   colliders.push(terminal.deskCollider());
@@ -606,6 +618,7 @@ export function buildHub(scene, portalDefs) {
     // Build 79: walking into the stairs doorway -> 'up' (floor 1) or 'down' (floor 2), else null.
     stairAt() { return null; },   // (build 151: no stairs)
     // Build 154: fallen far enough down the dark shaft to land in the caves.
+    recycler: new THREE.Vector3(O.x + RECYCLER.x, O.y, O.z + RECYCLER.z),   // build 155
     fellInPit(p) { return p.x < O.x - RW - T - 0.5 && p.z > O.z + PIT.z0 && p.z < O.z + PIT.z1 && p.y < O.y - 8; },   // (above locomotion's respawnBelowY of -20)
     onFloor2(headWorld) { return headWorld.y > O.y + 3; },   // up off the floor (on a ledge or in the air)
     // Build 151: the trampoline. onTramp: is this spot over the mat? bounceFx: make the mat dip.
