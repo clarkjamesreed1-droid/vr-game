@@ -26,6 +26,13 @@ const DROP = new THREE.Vector3(0, 14, -8);           // where you fall in from
 const RAFT = new THREE.Vector3(3.2, 0, -5);           // the raft with the backpack and the rope up
 const ITEM_COUNT = 70;
 
+// ---- Build 156: THE DEEP CAVE. In the far (deep) end, a cave mouth in the mountain; the tunnel winds
+// down through the rock into a big cavern about 85 m deep, where the best trash is (mostly diamonds).
+export const CAVE = {
+  R: 3.6,                                                   // tunnel radius
+  pts: null,                                                // the tunnel's centre line (set below: needs floorY)
+  hall: { c: new THREE.Vector3(0, -82, -216), r: new THREE.Vector3(19, 10, 19), floor: -89 },
+};
 // How deep the sea floor is here (negative y, local).
 export function floorY(x, z) {
   const t = THREE.MathUtils.clamp(-z / 140, 0, 1);
@@ -33,9 +40,21 @@ export function floorY(x, z) {
   const trench = -6 * Math.exp(-((x - 18) ** 2) / 90) * t;   // a deep groove running out to sea
   return -5 - 45 * t ** 1.25 + bumps * (0.4 + t) + trench;
 }
+{ const f = floorY(0, -143);
+  CAVE.curve = new THREE.CatmullRomCurve3([[0, f + 3.2, -139], [0, f + 2.4, -147], [2.5, f - 6, -158], [5, -66, -170], [-1, -74, -182], [-4, -80, -193], [0, -84, -204]].map((a) => new THREE.Vector3(...a)));
+  CAVE.samples = CAVE.curve.getSpacedPoints(160); }
+// Where you are: 'tunnel', 'hall' or null (the open sea).
+export function caveAt(p) {
+  const H = CAVE.hall, q = _c.copy(p).sub(H.c).divide(H.r);
+  if (q.lengthSq() < 1 && p.y > H.floor - 0.5) return 'hall';
+  let best = Infinity; for (const s of CAVE.samples) best = Math.min(best, s.distanceToSquared(p));
+  return best < CAVE.R * CAVE.R ? 'tunnel' : null;
+}
+export function nearestTunnel(p) { let b = null, bd = Infinity; for (const s of CAVE.samples) { const d = s.distanceToSquared(p); if (d < bd) { bd = d; b = s; } } return b; }
+const _c = new THREE.Vector3();
 // Which tier of trash turns up at this depth (deeper = better).
 export function tierAt(depth, r = Math.random()) {
-  const bands = depth < 12 ? [0.8, 1, 1, 1] : depth < 24 ? [0.3, 0.8, 1, 1] : depth < 36 ? [0.05, 0.35, 0.88, 1] : [0, 0.1, 0.55, 1];
+  const bands = depth > 60 ? [0, 0, 0.35, 1] : depth < 12 ? [0.8, 1, 1, 1] : depth < 24 ? [0.3, 0.8, 1, 1] : depth < 36 ? [0.05, 0.35, 0.88, 1] : [0, 0.1, 0.55, 1];
   return bands.findIndex((b) => r < b);
 }
 export const packValue = (pack) => pack.reduce((s, t) => s + (TIERS.find((x) => x.id === t)?.value || 0), 0);
@@ -77,7 +96,55 @@ export function buildOcean(scene) {
   const cliff = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 6); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n, s = 5 + R() * 4;
     const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); m.scale.set(s, 30 + R() * 20, s); m.position.set(x, floorY(x, z) + 5, z); m.rotation.y = R() * 6; root.add(m); } };
   cliff(AREA.x0 - 4, AREA.z1 + 4, AREA.x0 - 4, AREA.z0 - 4); cliff(AREA.x1 + 4, AREA.z1 + 4, AREA.x1 + 4, AREA.z0 - 4);
-  cliff(AREA.x0 - 4, AREA.z0 - 4, AREA.x1 + 4, AREA.z0 - 4); cliff(AREA.x0 - 4, AREA.z1 + 4, AREA.x1 + 4, AREA.z1 + 4);
+  cliff(AREA.x0 - 4, AREA.z0 - 4, -8, AREA.z0 - 4); cliff(8, AREA.z0 - 4, AREA.x1 + 4, AREA.z0 - 4);   // (a gap for the cave mouth) cliff(AREA.x0 - 4, AREA.z1 + 4, AREA.x1 + 4, AREA.z1 + 4);
+
+  // ---- Build 156: MOUNTAINS all the way round, rising out of the sea (craggy, grassy low down, snow on top) ----
+  const mountain = (x, z, r, h, col = 0x5a6258) => {
+    const g = new THREE.ConeGeometry(r, h, 11, 6); const P2 = g.attributes.position;
+    for (let i = 0; i < P2.count; i++) { const y = P2.getY(i); if (y > h / 2 - 0.01) continue; const k = 1 + (R() - 0.5) * 0.35; P2.setXYZ(i, P2.getX(i) * k, y + (R() - 0.5) * h * 0.06, P2.getZ(i) * k); }
+    g.computeVertexNormals();
+    const cl = []; const lo = new THREE.Color(col), mid = new THREE.Color(0x6e6a62), snow = new THREE.Color(0xf4f6fa);
+    for (let i = 0; i < P2.count; i++) { const f = (P2.getY(i) + h / 2) / h; const c = f > 0.78 ? snow : lo.clone().lerp(mid, Math.min(1, f * 1.6)); cl.push(c.r, c.g, c.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: true })); m.position.set(x, -55 + h / 2, z); m.rotation.y = R() * 6; root.add(m); return m;
+  };
+  const ring = [];
+  for (let z = AREA.z1 + 10; z > AREA.z0 - 30; z -= 26) { ring.push([AREA.x0 - 34 - R() * 10, z]); ring.push([AREA.x1 + 34 + R() * 10, z]); }
+  for (let x = AREA.x0 - 20; x < AREA.x1 + 30; x += 28) { ring.push([x, AREA.z1 + 36 + R() * 10]); if (Math.abs(x) > 30) ring.push([x, AREA.z0 - 38 - R() * 10]); }
+  for (const [x, z] of ring) mountain(x, z, 30 + R() * 14, 90 + R() * 70, R() < 0.5 ? 0x4e6a48 : 0x5a6258);
+  // The big mountain over the cave (the tunnel and cavern are inside it).
+  mountain(0, -232, 70, 190, 0x505650);
+  // Far peaks behind, hazy.
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, d = 230 + R() * 60; mountain(Math.cos(a) * d, -70 + Math.sin(a) * d, 60 + R() * 30, 160 + R() * 110); }
+
+  // ---- THE DEEP CAVE: the mouth, the winding tunnel and the cavern at the bottom ----
+  const caveRock = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#5a5650'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { const v = 60 + Math.random() * 60; g.fillStyle = `rgb(${v},${v * 0.95},${v * 0.88})`; g.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 10, 2 + Math.random() * 6); } });
+  caveRock.repeat.set(30, 3);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(CAVE.curve, 140, CAVE.R + 0.4, 14, false), new THREE.MeshLambertMaterial({ map: caveRock, side: THREE.DoubleSide }));
+  root.add(tube);
+  { const hr = CAVE.hall.r, hallMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshLambertMaterial({ map: caveRock.clone(), side: THREE.BackSide }));
+    hallMesh.material.map.repeat.set(8, 4); hallMesh.scale.set(hr.x + 0.5, hr.y + 0.5, hr.z + 0.5); hallMesh.position.copy(CAVE.hall.c); root.add(hallMesh);
+    const fr = hr.x * Math.sqrt(1 - ((CAVE.hall.c.y - CAVE.hall.floor) / hr.y) ** 2) + 0.6;
+    const hf = new THREE.Mesh(new THREE.CircleGeometry(fr, 40), new THREE.MeshLambertMaterial({ map: sandTex, color: 0x8a8a90 })); hf.rotation.x = -Math.PI / 2; hf.position.set(CAVE.hall.c.x, CAVE.hall.floor, CAVE.hall.c.z); root.add(hf);
+    CAVE.hall.floorR = fr - 1.2; }
+  // Boulders heaped round the mouth, with old mine timbers holding it open and a sign.
+  { const f = floorY(0, -143), mouth = new THREE.Vector3(0, f + 3.2, -143);
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 1.15 - 0.07, rr = CAVE.R + 2.6 + R() * 2.2, s = 1.4 + R() * 1.4;
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); m.scale.set(s, s * (0.8 + R() * 0.5), s * 1.6); m.position.set(Math.cos(a) * rr, mouth.y - 2.2 + Math.sin(a) * rr, -145 - R() * 4); m.rotation.set(R(), R(), R()); root.add(m); }
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockM); const s = 6 + R() * 3; m.scale.set(s * 0.8, s * 1.2, s * 0.8); m.position.set((i < 3 ? -1 : 1) * (12 + (i % 3) * 8), f + 5 + R() * 5, -151 - R() * 4); root.add(m); }
+    const beam = L(0x5a3e22);
+    for (const x of [-2.4, 2.4]) { const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.2, 0.35), beam); p2.position.set(x, mouth.y - 1.0, -140); p2.rotation.z = x > 0 ? -0.08 : 0.08; root.add(p2); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.4, 0.4), beam); top.position.set(0, mouth.y + 1.6, -140); root.add(top);
+    const caveSign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.1), new THREE.MeshBasicMaterial({ map: canvasTex(512, 166, (g, w, h) => { g.fillStyle = '#1a120a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#ffb040'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = '#ffd070'; g.font = 'bold 56px sans-serif'; g.textAlign = 'center'; g.fillText('THE DEEP CAVE', w / 2, 72); g.fillStyle = '#ffe8c0'; g.font = '30px sans-serif'; g.fillText('deeper = better trash', w / 2, 128); }) }));
+    caveSign.position.set(0, mouth.y + 2.6, -139.6); root.add(caveSign); }
+  // Glowing crystals along the tunnel and all over the cavern (the only light down there).
+  const crystals = [];
+  { const cg = new THREE.OctahedronGeometry(0.35, 0); cg.scale(0.6, 1.8, 0.6);
+    const cm = [0x60f0ff, 0xb070ff, 0x60ffb0].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+    const put = (p, n) => { const m = new THREE.Mesh(cg, cm[Math.floor(R() * 3)]); m.position.copy(p); m.lookAt(n); m.rotateX(Math.PI / 2); m.scale.setScalar(0.6 + R() * 1.1); root.add(m); crystals.push(m); };
+    for (let i = 14; i < CAVE.samples.length; i += 5) { const c = CAVE.samples[i], a = R() * 6.28, d = new THREE.Vector3(Math.cos(a), Math.sin(a) * 0.9 - 0.2, (R() - 0.5) * 0.3).normalize(); put(c.clone().addScaledVector(d, CAVE.R + 0.3), c); }
+    const H = CAVE.hall; for (let i = 0; i < 60; i++) { const a = R() * 6.28, el = -0.5 + R() * 1.5, d = new THREE.Vector3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)); const p2 = H.c.clone().add(d.multiply(H.r)); if (p2.y < H.floor) p2.y = H.floor; put(p2, H.c); }
+    for (let i = 0; i < 18; i++) { const a = R() * 6.28, d = R() * H.floorR; const m = new THREE.Mesh(cg, cm[Math.floor(R() * 3)]); m.position.set(H.c.x + Math.cos(a) * d, H.floor + 0.3, H.c.z + Math.sin(a) * d); m.scale.setScalar(1 + R() * 1.6); m.rotation.set((R() - 0.5) * 0.6, R() * 6, (R() - 0.5) * 0.6); root.add(m); } }
 
   // ---- The water's surface (seen from below it shimmers; from above it's a blue sea) ----
   const waveTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#3aa8e0'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(255,255,255,${0.1 + Math.random() * 0.25})`; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); const x = Math.random() * w, y = Math.random() * h; g.ellipse(x, y, 8 + Math.random() * 20, 3 + Math.random() * 6, 0, 0, 7); g.stroke(); } });
@@ -171,7 +238,11 @@ export function buildOcean(scene) {
   const items = [];
   function placeItem(it) {
     let x, z, y, tier;
-    x = AREA.x0 + 3 + R() * (AREA.x1 - AREA.x0 - 6); z = AREA.z1 - 6 - R() * (AREA.z1 - AREA.z0 - 10); y = floorY(x, z);
+    if (it.cave) {   // build 156: in the deep cave, on the cavern floor or along the bottom of the tunnel
+      const H = CAVE.hall;
+      if (R() < 0.65) { const a = R() * 6.28, d = Math.sqrt(R()) * H.floorR; x = H.c.x + Math.cos(a) * d; z = H.c.z + Math.sin(a) * d; y = H.floor; }
+      else { const c = CAVE.samples[30 + Math.floor(R() * (CAVE.samples.length - 32))]; x = c.x + (R() - 0.5) * 2; z = c.z; y = c.y - CAVE.R + 0.9; }
+    } else { x = AREA.x0 + 3 + R() * (AREA.x1 - AREA.x0 - 6); z = AREA.z1 - 6 - R() * (AREA.z1 - AREA.z0 - 10); y = floorY(x, z); }
     tier = tierAt(-y, R());
     if (it.mesh) it.g.remove(it.mesh);
     const geo = shapes[Math.floor(R() * shapes.length)]();
@@ -184,6 +255,7 @@ export function buildOcean(scene) {
   const glowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const glowMats = TIERS.map((t) => new THREE.SpriteMaterial({ map: glowTex, color: t.col, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
   for (let i = 0; i < ITEM_COUNT; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const it = { g, glow }; placeItem(it); items.push(it); }
+  for (let i = 0; i < 22; i++) { const g = new THREE.Group(); root.add(g); const glow = new THREE.Sprite(glowMats[0]); glow.scale.setScalar(1.5); g.add(glow); const it = { g, glow, cave: true }; placeItem(it); items.push(it); }
 
   const W2 = (v) => v.clone().add(OCEAN_ORIGIN);
   return {
@@ -226,12 +298,26 @@ export class Ocean {
     if (this.fresh > 0) { this.fresh--; this.h.teleport(w.dropPoint); loco.velocity.set(0, -6, 0); return null; }
     w.tick(t);
     const lx = head.x - O.x, lz = head.z - O.z;
-    // The sea floor: you can't sink through it.
-    const body = loco.cfg.bodyLength ?? 0.75, fy = O.y + floorY(lx, lz);
-    if (head.y - body < fy + 0.05) { loco.rig.y += fy + 0.05 - (head.y - body); if (loco.velocity.y < 0) loco.velocity.y = 0; }
-    // The cliffs round the edge.
-    const cx = THREE.MathUtils.clamp(lx, AREA.x0, AREA.x1), cz = THREE.MathUtils.clamp(lz, AREA.z0, AREA.z1);
-    if (cx !== lx || cz !== lz) { loco.rig.x += cx - lx; loco.rig.z += cz - lz; loco.velocity.x *= 0.3; loco.velocity.z *= 0.3; }
+    const body = loco.cfg.bodyLength ?? 0.75;
+    const mid = _m.set(lx, head.y - O.y - body * 0.5, lz);   // the middle of your body (local)
+    const where = caveAt(mid); this.inCave = where;
+    const push = (dx, dy, dz) => { loco.rig.x += dx; loco.rig.y += dy; loco.rig.z += dz; const n = _n.set(dx, dy, dz); const l = n.length(); if (l > 1e-5) { n.divideScalar(l); const vn = loco.velocity.dot(n); if (vn < 0) loco.velocity.addScaledVector(n, -vn); } };
+    if (where === 'hall') {   // the cavern: a flat floor, the rock dome all round
+      const H = CAVE.hall;
+      if (head.y - O.y - body < H.floor + 0.05) push(0, H.floor + 0.05 - (head.y - O.y - body), 0);
+      const q = _c2.copy(mid).sub(H.c).divide(_r.copy(H.r).subScalar(0.6)); const L2 = q.length();
+      if (L2 > 1) { const tgt = q.divideScalar(L2).multiply(_r).add(H.c); push(tgt.x - mid.x, tgt.y - mid.y, tgt.z - mid.z); }
+    } else if (where === 'tunnel' && (lz < AREA.z0 + 2 || mid.y < floorY(lx, lz))) {   // in the tunnel: keep inside the rock tube
+      const c = nearestTunnel(mid), d = _c2.copy(mid).sub(c), L2 = d.length(), lim = CAVE.R - 0.7;
+      if (L2 > lim) { d.multiplyScalar(lim / L2 - 1); push(d.x, d.y, d.z); }
+    } else {
+      // The sea floor: you can't sink through it.
+      const fy = O.y + floorY(lx, lz);
+      if (head.y - body < fy + 0.05) { loco.rig.y += fy + 0.05 - (head.y - body); if (loco.velocity.y < 0) loco.velocity.y = 0; }
+      // The cliffs round the edge (the cave mouth is a gap in them: swim into it and you're in the tunnel).
+      const cx = THREE.MathUtils.clamp(lx, AREA.x0, AREA.x1), cz = THREE.MathUtils.clamp(lz, AREA.z0, AREA.z1);
+      if (cx !== lx || cz !== lz) { loco.rig.x += cx - lx; loco.rig.z += cz - lz; loco.velocity.x *= 0.3; loco.velocity.z *= 0.3; }
+    }
     // In and out of the water.
     const under = head.y < O.y - 0.1;
     if (under && !this.under) { this.h.splash(loco.velocity.y); loco.velocity.multiplyScalar(0.35); }
@@ -272,4 +358,4 @@ export class Ocean {
     return { coins: v, n };
   }
 }
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _m = new THREE.Vector3(), _n = new THREE.Vector3(), _c2 = new THREE.Vector3(), _r = new THREE.Vector3();

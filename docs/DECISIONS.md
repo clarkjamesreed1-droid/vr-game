@@ -698,3 +698,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Coral: 5 merged-geometry shapes as InstancedMeshes (about 1600 instances) in reef patches.
 - Exit = grip the rope at the raft -> goHub. Selling = walking within 2.2 m of hub.recycler (edge-triggered).
 - On entry the first 2 update frames re-teleport to the drop point: the frame you fall in can still move the rig (it came out ~100 m too high otherwise).
+
+## Build 156
+- Mountains: jittered low-poly ConeGeometry with vertex colours (snow above 78 %), a ring outside AREA plus one big mountain over the cave (0, -232) and far peaks. Bases at y -55, below the sea floor.
+- Cave: CAVE.curve (CatmullRom from the mouth at z -139 to z -204) as a DoubleSide TubeGeometry, radius 3.6; the cavern is an ellipsoid (centre (0,-82,-216), radii 19/10/19, BackSide sphere) with a flat floor at -89.
+- Collision: caveAt() says tunnel/hall/null. Hall: floor + ellipsoid clamp. Tunnel (outside AREA or below the sea floor): clamp to radius R-0.7 from the nearest of 161 curve samples. Otherwise the old floor + AREA clamp. The south cliff has a gap at |x| < 8 for the mouth.
+- Cave trash: 22 extra items with it.cave, placed on the hall floor (65 %) or the tunnel bottom. tierAt() has a new band below 60 m: 35 % gold, 65 % diamond.

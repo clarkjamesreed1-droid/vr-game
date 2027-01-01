@@ -585,3 +585,9 @@ The game modes room is rebuilt around **one huge trampoline** (12 x 10 m, with a
 - **Trash glows on the sea floor:** grab it to put it in your backpack. COPPER (2 coins), SILVER (5), GOLD (12), DIAMOND (30). **The deeper, the better:** the shallow reef is mostly copper, the deep end has the gold and diamonds. Picked-up trash comes back somewhere else later.
 - **Grab the rope on the raft to climb back up to the hub**, then walk up to the **RECYCLER** (the green machine by the item shop) to turn your trash into coins. Your backpack's contents are saved, so a reload doesn't lose your haul.
 - The caves (Mines) are no longer reachable from the hub for now.
+
+### Build 156 - Mountains and the deep cave
+- **The ocean is surrounded by mountains:** craggy peaks rise out of the sea all the way round, green-grey low down with snow on top, and hazy far-off peaks behind them.
+- **THE DEEP CAVE:** at the far (deep) end, about 50 m down, a cave mouth with old mine timbers and a sign leads into the big mountain. The rock tunnel winds down through the mountain to a **huge cavern about 85 m deep**, lit only by glowing crystals.
+- **The cave has the best trash:** 22 pieces along the tunnel and on the cavern floor, almost all gold and diamonds.
+- The tunnel and cavern walls are solid (you swim along inside them), and the rest of the ocean's edge is still the rocky cliffs, now with a gap for the cave mouth.
