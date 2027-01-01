@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [150, 'Lore walls and a balcony', 'Notes on the spawn walls tell what happened to the night shift. Floor 2 is now a balcony you can see from below.'],
   [149, 'Normal lights in the spawn', 'The warehouse spawn is brighter and steady: no flicker, no fake light beams, a grey roof and a clean floor.'],
   [148, 'New map: Haunted School', 'Be the Monster has a haunted school map: lockers, classrooms, a library, a science lab, a cafeteria and a gym.'],
   [147, 'Natural fur colours', 'Fur comes in normal animal colours now. Patterns are a darker shade of your fur so they blend in.'],

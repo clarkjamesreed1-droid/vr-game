@@ -545,3 +545,9 @@ A new **Be the Monster** map (it comes up in the random 3-map vote like the othe
 - The **warehouse spawn** (the hub) has normal lighting now: **brighter and steady**. It no longer flickers (the Backrooms' flicker was leaking into it), and the hanging lamps stay on.
 - The dusty **fake light beams are gone**, the **roof is light grey** instead of pitch black, the haze is soft grey, and the floor has **no dark oil-stain blotches**.
 - Rounds, the Backrooms and the other places keep their own spooky lighting.
+
+### Build 150 - Lore walls and the balcony
+- **Lore walls:** six cork boards with notes pinned up round the spawn hall tell the story of the warehouse: **SHIFT 3 LOG** (the night crew never clocked out), a **MISSING** poster, **RULES FOR NEW HIRES** ("Stay quiet. They hunt by SOUND."), **THE HOLE** in the floor, **LAB REPORT #7** (why the caught ones are full of cheese) and a **TORN PAGE** ("Every door we built opens into one of THEIR places."). Two on the left wall, two on the right wall and two on the front wall, at eye level.
+- **Floor 2 is a balcony:** instead of a closed room on top, floor 2 is a **U-shaped balcony inside the game modes room** (along the left wall, the right wall and over the tunnel), so **you can see the floor-2 portals from floor 1**.
+- **Real stairs** go up beside the left balcony to a landing. The old stair doorways still work as a shortcut. The balcony has **yellow railings** you can see (no invisible walls).
+- The modes room roof is light grey now, and the CHOOSE A GAME MODE sign moved above the blast door.

@@ -29,7 +29,7 @@ const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-wi
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
 const RW = 9, RH = 11, RZ = -46;          // modes room half-width, height, back wall
 // Build 79: the modes room has a FLOOR 2 on top (half the portals moved up there).
-export const F2 = RH + 0.3, H2 = 6, STAIR_Z = -42.5;
+export const F2 = 5.2, H2 = 5.8, STAIR_Z = -42.5;   // build 150: floor 2 is a BALCONY inside the modes room (was a closed room on top)
 const T = 0.4;                           // wall thickness
 // Build 93: the long hallway out of the hall's left wall to the abandoned school.
 export const SCHOOL_HALL = { z: 10, half: 2, len: 46, h: 4.5 };
@@ -332,6 +332,48 @@ export function buildHub(scene, portalDefs) {
   plane(3.0, 0.7, signTex('ITEM SHOP \u25bc', { fg: '#ffd040' }), SHOP_DOOR_X, 3.6, HZ1 - 0.04, Math.PI);
   plane(3.4, 0.7, signTex('MONSTER SELECT \u25b6', { bg: '#2a0a0a', fg: '#ff5040', border: '#ff5040' }), HW - 0.03, 3.9, MONSTER_DOOR_Z, -Math.PI / 2);
 
+  // ---- Build 150: LORE WALLS. Cork boards with notes pinned up round the spawn hall: what
+  // happened to the night shift at this warehouse. (Original story, made up for HUSH.)
+  const LORE = [
+    ['SHIFT 3 LOG', 'Night crew clocked in at 11:00 PM.\n\nNobody clocked out.\n\nAt 6 AM the machines were still running. Lunches still warm. Every locker still locked.', 'log'],
+    ['MISSING', 'HAVE YOU SEEN OUR NIGHT CREW?\n\n14 workers. Last seen near the loading bay, Warehouse 9.\n\nIf you hear them calling your name, DO NOT ANSWER.', 'missing'],
+    ['RULES FOR NEW HIRES', '1. Never go down the tunnel alone.\n2. If the lights flicker, stop talking.\n3. Stay quiet. They hunt by SOUND.\n4. Never open the blast door.\n5. Count your arms.', 'rules'],
+    ['THE HOLE', 'The floor split open on Tuesday.\n\nSomething down there is breathing. Slow. Big.\n\nForeman says ignore it. Foreman has not been seen since Wednesday.', 'note'],
+    ['LAB REPORT #7', 'The ones they catch are not bleeding.\n\nInside there is only warm yellow CHEESE. Stringy. Still moving.\n\nThey are not people any more. - Dr. M', 'lab'],
+    ['TORN PAGE', 'They were here first.\n\nEvery door we built opens into one of THEIR places. We only made the way in.\n\nKeep your voice down.\n\n            H U S H', 'torn'],
+  ];
+  const loreTex = ([title, body, kind]) => tex(512, 640, (g, w, h) => {
+    g.fillStyle = '#8a6238'; g.fillRect(0, 0, w, h);                        // cork
+    speckle(g, w, h, 2500, ['#6e4a26', '#a47a48', '#5a3a1c']);
+    g.strokeStyle = '#4a3018'; g.lineWidth = 18; g.strokeRect(9, 9, w - 18, h - 18);   // frame
+    const paper = kind === 'missing' ? '#e8e0c8' : kind === 'lab' ? '#dfe8e4' : kind === 'torn' ? '#d8cca8' : '#ece4cc';
+    g.save(); g.translate(w / 2, h / 2); g.rotate((Math.random() - 0.5) * 0.06);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(-196, -262, 400, 540);      // shadow
+    g.fillStyle = paper; g.beginPath();
+    if (kind === 'torn') { g.moveTo(-200, -270); g.lineTo(200, -270); g.lineTo(200, 200); for (let x = 200; x >= -200; x -= 20) g.lineTo(x, 236 + (Math.random() - 0.5) * 30); g.closePath(); }
+    else g.rect(-200, -270, 400, 540);
+    g.fill();
+    if (kind === 'log' || kind === 'rules') { g.strokeStyle = 'rgba(80,110,160,0.35)'; g.lineWidth = 1.5; for (let y = -190; y < 260; y += 30) { g.beginPath(); g.moveTo(-190, y); g.lineTo(190, y); g.stroke(); } }
+    for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(90,60,20,${0.05 + Math.random() * 0.08})`; g.beginPath(); g.arc((Math.random() - 0.5) * 360, (Math.random() - 0.5) * 480, 20 + Math.random() * 40, 0, 7); g.fill(); }   // stains
+    g.fillStyle = kind === 'missing' ? '#8a1010' : '#1c1a18'; g.textAlign = 'center';
+    g.font = `bold ${kind === 'missing' ? 64 : 40}px sans-serif`; g.fillText(title, 0, -205);
+    g.fillStyle = '#2a2420'; g.textAlign = 'left'; g.font = '25px sans-serif';
+    let y = -150;
+    for (const para of body.split('\n')) {
+      if (!para) { y += 16; continue; }
+      let line = '';
+      for (const word of para.split(' ')) { const t = line ? line + ' ' + word : word; if (g.measureText(t).width > 360) { g.fillText(line, -180, y); y += 31; line = word; } else line = t; }
+      g.fillText(line, -180, y); y += 31;
+    }
+    if (kind === 'missing') { g.strokeStyle = '#2a2420'; g.lineWidth = 3; for (let i = 0; i < 4; i++) { g.strokeRect(-170 + i * 88, 150, 72, 86); g.beginPath(); g.arc(-134 + i * 88, 180, 16, 0, 7); g.stroke(); g.beginPath(); g.arc(-134 + i * 88, 226, 26, Math.PI, 0); g.stroke(); } }
+    if (kind === 'lab') { g.fillStyle = '#e8b820'; g.beginPath(); g.ellipse(120, 190, 46, 26, 0.3, 0, 7); g.fill(); g.strokeStyle = '#e8b820'; g.lineWidth = 5; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(90 + i * 18, 205); g.quadraticCurveTo(95 + i * 18, 235, 85 + i * 20, 255); g.stroke(); } }
+    g.restore();
+    g.fillStyle = '#c02020'; g.beginPath(); g.arc(w / 2, 52, 11, 0, 7); g.fill(); g.fillStyle = '#ff8080'; g.beginPath(); g.arc(w / 2 - 3, 49, 4, 0, 7); g.fill();   // pin
+  }, [1, 1]);
+  // where they hang: [x, z, turn], on the left, right and front walls at eye level
+  [[-HW + 0.03, 22, Math.PI / 2], [-HW + 0.03, 28.5, Math.PI / 2], [HW - 0.03, 18, -Math.PI / 2], [HW - 0.03, 26, -Math.PI / 2], [-16, HZ1 - 0.03, Math.PI], [18, HZ1 - 0.03, Math.PI]]
+    .forEach(([x, z, ry], i) => plane(1.5, 1.875, loreTex(LORE[i]), x, 2.0, z, ry));
+
   // Computer near the front wall.
   const terminal = buildTerminal(group, new THREE.Vector3(3, 0, HZ1), Math.PI);
   colliders.push(terminal.deskCollider());
@@ -367,26 +409,60 @@ export function buildHub(scene, portalDefs) {
   // ---- Game modes room ------------------------------------------------------
   const roomWall = new THREE.MeshLambertMaterial({ map: corrugated([4, 2]) });
   box(-RW, -1, RZ, RW, 0, TZ, floorMat);
-  box(-RW, RH, RZ, RW, RH + 0.3, TZ, darkSteel);
+  box(-RW, RH, RZ, RW, RH + 0.3, TZ, L(0x8a8880));   // (build 150: a light grey roof, like the hall)
   box(-RW - T, 0, RZ - T, RW + T, RH, RZ, roomWall);                   // back (doors)
   box(-RW - T, 0, RZ, -RW, RH, TZ, roomWall);
   box(RW, 0, RZ, RW + T, RH, TZ, roomWall);
   box(-RW - T, 0, TZ, -TW, RH, TZ + T, roomWall);                      // front, left of tunnel
   box(TW, 0, TZ, RW + T, RH, TZ + T, roomWall);
   box(-TW, TH, TZ, TW, RH, TZ + T, roomWall);
-  plane(4.6, 0.85, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), -6.2, 6.6, RZ + 0.03);
+  plane(4.6, 0.85, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), 0, 10.2, RZ + 0.03);   // (build 150: above the blast door, over the balcony)
   const roomLight = new THREE.PointLight(0xffd8a0, 2.4, 26);
   roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
   group.add(roomLight);
 
-  // ---- Floor 2 (build 79): a second room stacked on top; you stand on the room's ceiling ----
-  { const fl = new THREE.PlaneGeometry(2 * RW, TZ - RZ); place(fl, floorMat, 0, F2 + 0.01, (RZ + TZ) / 2, -Math.PI / 2); }
-  box(-RW, F2 + H2, RZ, RW, F2 + H2 + 0.3, TZ, darkSteel);
-  box(-RW - T, F2, RZ - T, RW + T, F2 + H2, RZ, roomWall);
-  box(-RW - T, F2, RZ, -RW, F2 + H2, TZ, roomWall);
-  box(RW, F2, RZ, RW + T, F2 + H2, TZ, roomWall);
-  box(-RW - T, F2, TZ, RW + T, F2 + H2, TZ + T, roomWall);
-  plane(4.6, 0.85, signTex('FLOOR 2', { fg: '#f0e0b0' }), 0, F2 + 4.6, RZ + 0.03);
+  // ---- Floor 2 (build 150): a BALCONY round the modes room, open to the floor below, so you can
+  // see the floor-2 portals from floor 1. A U shape: along the left wall, the right wall and the
+  // front wall (over the tunnel). Real stairs go up beside the left balcony; the old stair
+  // doorways still work as a shortcut. Railings are real, visible rails (no invisible walls).
+  { const BD = 3.4, FD = 1.9, BX = RW - BD, FZ = TZ - FD, RAIL = 1.05;
+    const deck = L(0x4a4844), railM = yellow;
+    box(-RW, F2 - 0.3, RZ, -BX, F2, TZ, deck);                 // left balcony
+    box(BX, F2 - 0.3, RZ, RW, F2, TZ, deck);                   // right balcony
+    box(-BX, F2 - 0.3, FZ, BX, F2, TZ, deck);                  // front balcony, over the tunnel
+    // steel beams under the balconies, and posts down to the floor
+    for (const x of [-BX, BX]) { box(x - 0.12, F2 - 0.6, RZ, x + 0.12, F2 - 0.3, FZ, darkSteel, false);
+      for (const z of [RZ + 2, -38, FZ + 0.15]) box(x - 0.12, 0, z - 0.12, x + 0.12, F2 - 0.3, z + 0.12, steel); }
+    box(-BX, F2 - 0.6, FZ - 0.12, BX, F2 - 0.3, FZ + 0.12, darkSteel, false);
+    // railings: posts, a top rail and a middle rail (solid, so you can't fall off by accident)
+    const SZ = -40, SW = 1.7;                                  // the stairs come up at the front of the left balcony
+    const rail = (x0, z0, x1, z1) => {
+      box(x0 - 0.04, F2 + RAIL - 0.06, z0 - 0.04, x1 + 0.04, F2 + RAIL, z1 + 0.04, railM);
+      box(x0 - 0.03, F2 + 0.45, z0 - 0.03, x1 + 0.03, F2 + 0.5, z1 + 0.03, railM, false);
+      const L2 = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L2 / 1.2));
+      for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; box(x - 0.04, F2, z - 0.04, x + 0.04, F2 + RAIL, z + 0.04, railM, false); }
+    };
+    rail(-BX, RZ, -BX, SZ - 1.2);                               // left, behind the stair landing
+    rail(-BX, SZ, -BX, FZ);                                     // left, beside the stairs (the gap is the landing)
+    rail(BX, RZ, BX, FZ);                                       // right
+    rail(-BX, FZ, BX, FZ);                                      // front
+    // THE STAIRS: up beside the left balcony, from the front of the room (z -33) to the balcony at z -40
+    const N = 17, rise = F2 / N, run = (SZ - (-31.9 - 0.3)) / N;   // (run is negative: they climb towards the back)
+    for (let i = 0; i < N; i++) {
+      const z0 = -32.2 + run * i, z1 = z0 + run;
+      box(-BX, 0, Math.min(z0, z1), -BX + SW, rise * (i + 1), Math.max(z0, z1), i % 2 ? steel : darkSteel);
+    }
+    // a top landing joins the stairs to the balcony, and a rail on the stairs' open side
+    box(-BX, F2 - 0.3, SZ - 1.2, -BX + SW, F2, SZ, deck);
+    for (let i = 0; i <= 6; i++) { const z = -32.2 + (SZ - -32.2) * i / 6, y = F2 * i / 6; box(-BX + SW - 0.04, y, z - 0.04, -BX + SW + 0.04, y + RAIL, z + 0.04, railM, false); }
+    { const a = new THREE.Vector3(-BX + SW, RAIL, -32.2), b = new THREE.Vector3(-BX + SW, F2 + RAIL, SZ); const d = b.clone().sub(a);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, d.length()), railM); m.position.copy(a).add(b).multiplyScalar(0.5); m.rotation.x = Math.atan2(d.y, -d.z); group.add(m); }
+    rail(-BX + SW, SZ - 1.2, -BX + SW, SZ);
+    rail(-BX, SZ - 1.2, -BX + SW, SZ - 1.2);
+    // signs: FLOOR 2 on the front balcony, facing the room; STAIRS at the bottom of the steps
+    plane(3.2, 0.7, signTex('FLOOR 2 \u25b2 MORE GAME MODES', { fg: '#f0d070' }), 0, F2 - 0.9, FZ - 0.14, Math.PI);
+    plane(2.2, 0.6, signTex('STAIRS \u25b2 FLOOR 2', { fg: '#f0d070' }), -BX + SW / 2, 2.6, -31.7, Math.PI);
+  }
   const roomLight2 = new THREE.PointLight(0xffd8a0, 3.2, 26);
   roomLight2.position.set(0, F2 + H2 - 1.2, (RZ + TZ) / 2);
   group.add(roomLight2);
