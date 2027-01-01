@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [144, 'Plush fur, speckled faces', 'Survivors look like soft toys: thick fluffy fur with fuzzy edges, and pale speckled faces, chests and hands.'],
   [143, 'No more glowing players', 'Survivors don\'t glow any more: no glowing cracks and no floating sparkles. Your pattern stays as plain fur markings.'],
   [142, 'New faces: glassy eyes', 'Survivors have big glossy dark glass eyes with grey rims and a thin glow ring, and a calm closed mouth.'],
   [141, 'Smaller arms and heads', 'Survivors have thinner arms, smaller hands and slightly smaller heads, on your own body and everyone else\'s.'],

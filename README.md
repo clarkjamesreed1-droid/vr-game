@@ -511,3 +511,8 @@ It plays wherever the jump scare played before (Be The Monster and the other mod
 ### Build 143 - No glow on the players
 - Survivors **don't glow** any more. The glowing cracks and patterns no longer light up or pulse, and the floating sparkles (embers) round the body are gone. The eye rings don't glow either.
 - Your pattern (cracks, stripes, spots, patches) stays as plain **fur markings** in the colour you pick. The lobby computer's G key is now the **marking colour**.
+
+### Build 144 - Plush fur, speckled skin
+- **Plush fur:** survivors' fur is thicker and fluffier: more strands going every which way, deeper bumps and a matte finish. A soft, fuzzy, lighter edge shows where you look across the fur, like a soft toy.
+- **Speckled skin:** the pale face, chest, ears and hands are lighter, matte, and covered in little grey speckles and tiny pits, like felt or stone.
+- Inspired by a reference picture (the soft-toy look), in HUSH's own design, not a copy.

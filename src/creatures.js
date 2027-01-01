@@ -157,7 +157,7 @@ function skinMaterial() {
   const g = c.getContext('2d');
   const b = document.createElement('canvas'); b.width = b.height = S;
   const h = b.getContext('2d');
-  g.fillStyle = '#bdb5bd'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#d4cfcc'; g.fillRect(0, 0, S, S);   // (build 144: paler)
   h.fillStyle = '#808080'; h.fillRect(0, 0, S, S);
   for (let i = 0; i < 60; i++) { // blotches (warmer and cooler patches)
     const x = Math.random() * S, y = Math.random() * S, r = 10 + Math.random() * 30;
@@ -177,7 +177,14 @@ function skinMaterial() {
     h.beginPath(); h.moveTo(x, y); h.quadraticCurveTo(x + 6, y + (Math.random() - 0.5) * 4, x + 10 + Math.random() * 10, y + (Math.random() - 0.5) * 3); h.stroke();
   }
   const t = (cv, srgb) => { const x = new THREE.CanvasTexture(cv); if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
-  _skin = new THREE.MeshStandardMaterial({ map: t(c, true), bumpMap: t(b), bumpScale: 1.2, roughness: 0.55, metalness: 0 });
+  // build 144: SPECKLED, like felt or stone: lots of little grey speckles and tiny pits
+  for (let i = 0; i < 1100; i++) {
+    const x = Math.random() * S, y = Math.random() * S, r = 0.6 + Math.random() * (Math.random() < 0.15 ? 2.4 : 1.2);
+    g.fillStyle = `rgba(${70 + Math.random() * 40},${66 + Math.random() * 40},${72 + Math.random() * 40},${0.35 + Math.random() * 0.45})`;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    h.fillStyle = 'rgba(0,0,0,0.6)'; h.beginPath(); h.arc(x, y, r * 0.9, 0, 7); h.fill();
+  }
+  _skin = new THREE.MeshStandardMaterial({ map: t(c, true), bumpMap: t(b), bumpScale: 1.6, roughness: 0.85, metalness: 0 });
   return _skin;
 }
 
@@ -201,6 +208,18 @@ function irisMaterial(hex) {
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.1, fog: false });   // (build 143: no glow)
 }
 
+// Build 144: PLUSH FUR. A soft, fuzzy glow of lighter fur round the edges of the body, where
+// you look across the fur (like a soft toy), added in the shader (costs almost nothing).
+function plush(mat, furHex) {
+  const fuzz = new THREE.Color(furHex).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(0.55);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFuzz = { value: fuzz };
+    sh.fragmentShader = 'uniform vec3 uFuzz;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+      'float fz = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);\n outgoingLight += uFuzz * pow(fz, 1.8);\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'plush';
+  return mat;
+}
 export function monkeyMaterials(code = 0) {
   const L = lookParts(code), key = lookCode(L.color, L.glow, L.pattern), ci = L.color;
   if (_monkeyMats.has(key)) return _monkeyMats.get(key);
@@ -215,9 +234,9 @@ export function monkeyMaterials(code = 0) {
   bc.width = bc.height = 256;
   const bg = bc.getContext('2d');
   bg.fillStyle = '#808080'; bg.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 5200; i++) {
-    const x = Math.random() * 256, y = Math.random() * 256, len = 4 + Math.random() * 9;
-    const a = Math.PI / 2 + (Math.random() - 0.5) * 0.7, bend = (Math.random() - 0.5) * 3;
+  for (let i = 0; i < 9000; i++) {   // build 144: plush, fluffy fur: more strands, going every which way
+    const x = Math.random() * 256, y = Math.random() * 256, len = 3 + Math.random() * 8;
+    const a = Math.PI / 2 + (Math.random() - 0.5) * 2.2, bend = (Math.random() - 0.5) * 5;
     const light = Math.random() < 0.45;
     const ex = x + Math.cos(a) * len + bend, ey = y + Math.sin(a) * len;
     g.strokeStyle = `rgba(${light ? '255,255,255' : '0,0,0'},${0.04 + Math.random() * 0.14})`;
@@ -284,8 +303,8 @@ export function monkeyMaterials(code = 0) {
   }
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
   const mats = {
-    fur: new THREE.MeshStandardMaterial({ map: tex(c), bumpMap: tex(bc), bumpScale: 2.2, roughness: 0.92, metalness: 0,
-      emissive: 0x000000 }),   // build 143: no glow on the players (the cracks/patterns are plain markings now)
+    fur: plush(new THREE.MeshStandardMaterial({ map: tex(c), bumpMap: tex(bc), bumpScale: 3.2, roughness: 1, metalness: 0,
+      emissive: 0x000000 }), col.fur),   // build 143: no glow on the players (the cracks/patterns are plain markings now)
     mask: skinMaterial(),
     socket: new THREE.MeshBasicMaterial({ color: MONKEY.socket }),
     // build 142: glossy dark glass eyes that catch the light (our own look: a thin ring of your glow colour stays)

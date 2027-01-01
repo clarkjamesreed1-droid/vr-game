@@ -639,3 +639,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 
 ## Build 143
 - monkeyMaterials fur: no emissive map (emissive black). pulseMonkeyGlow is a no-op. The painted markings have no shadowBlur halo. The survivor aura is hidden (and not ticked). irisMaterial has no emissive. The look-code 'glow' index is now the marking colour; the network format is unchanged.
+
+## Build 144
+- plush(): an onBeforeCompile on the survivor fur (MeshStandard) that adds uFuzz * (1 - N.V)^1.8 before opaque_fragment. uFuzz = fur colour lightened. customProgramCacheKey 'plush' shares one program. Fur strands 5200 -> 9000 with wider angles, bumpScale 3.2, roughness 1.
+- skinMaterial: paler base, with 1100 speckles painted on the colour map and pitted into the bump map. Roughness 0.85.
