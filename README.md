@@ -534,3 +534,8 @@ The survivors are no longer monkeys: they're **lemurs** (picked from six concept
 - The 8 fur colours are now normal animal colours: **grey, charcoal, brown, russet, tan, ginger, cream and black**. The bright neon ones are gone.
 - **Patterns** (cracks, stripes, spots, patches) are now painted in a **darker shade of your own fur**, so they blend in like real markings instead of glowing bright.
 - The lobby computer's G key (marking colour) is turned off, since markings follow your fur now. COLOR still changes your fur and P still changes your pattern.
+
+### Build 148 - Normal lights in the spawn
+- The **warehouse spawn** (the hub) has normal lighting now: **brighter and steady**. It no longer flickers (the Backrooms' flicker was leaking into it), and the hanging lamps stay on.
+- The dusty **fake light beams are gone**, the **roof is light grey** instead of pitch black, the haze is soft grey, and the floor has **no dark oil-stain blotches**.
+- Rounds, the Backrooms and the other places keep their own spooky lighting.

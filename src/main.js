@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Natural fur colours - build 147';
+export const BUILD = 'Normal lights in the spawn - build 148';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -4340,6 +4340,13 @@ function frame(time) {
     scene.background.copy(scene.fog.color);
   }
   if (gameState === 'mine' && mine?.inWater) { scene.fog.color.setHex(waterWorld.def.fogColor); scene.background.copy(scene.fog.color); }   // build 125: blue-green murk
+  // Build 148: the spawn (the warehouse hub) has normal lights: steady (no flicker from the
+  // Backrooms lighting), brighter, and a soft grey haze instead of a pitch-black roof.
+  if (gameState === 'hub' && lighting) {
+    lighting.hemi.color.setHex(0xfff6e8); lighting.hemi.intensity = 2.6;
+    lighting.ambient.color.setHex(0xf0ece4); lighting.ambient.intensity = 0.9;
+    scene.fog.color.setHex(0x4a4842); scene.background.copy(scene.fog.color);
+  }
   if (gameState === 'pb') { scene.fog.color.setHex(0xa8d4f4); setFog(40, 130); scene.background.copy(scene.fog.color); }   // a sunny blue sky (build 80)
   if (gameState === 'carn') { scene.fog.color.setHex(0x1a0c26); setFog(1, 10); scene.background.copy(scene.fog.color); }
   if (gameState === 'granny') { scene.fog.color.setHex(0x0c0806); setFog(1, 12); scene.background.copy(scene.fog.color); }

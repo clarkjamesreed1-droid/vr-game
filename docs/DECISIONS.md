@@ -655,3 +655,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 147
 - MONKEY_COLORS replaced with natural fur tones. `crack` is kept as a light tint because name tags and the terminal still use it.
 - monkeyMaterials draws pattern strokes in `mark` = fur * 0.5 instead of the glow colour. The G key handler is disabled. The glow index is still packed in look codes for compatibility, but it no longer changes anything you can see on the fur.
+
+## Build 148
+- main loop: while gameState === 'hub', after world.tick the hemi (0xfff6e8, 2.6) and ambient (0xf0ece4, 0.9) are set to steady values, and the fog/background is 0x4a4842. This overrides the Backrooms world's flicker, which ran in the hub because `world` is still backrooms1 there.
+- hub.js: lamp and tunnel-lamp flicker removed, light shafts removed (empty list), roof is a light grey Standard material, and the concrete texture has no radial oil stains (they also showed up as squares where they were clipped).

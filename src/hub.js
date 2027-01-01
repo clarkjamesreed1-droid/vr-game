@@ -65,7 +65,7 @@ const concrete = (repeat) => tex(256, 256, (g, w, h) => {
     for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.5) * 50; g.lineTo(x, y); }
     g.stroke();
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 0; i++) {   // build 148: no oil stains (the spawn floor looked blotchy)
     const gr = g.createRadialGradient(0, 0, 2, 0, 0, 35);
     gr.addColorStop(0, 'rgba(10,10,8,0.5)'); gr.addColorStop(1, 'rgba(10,10,8,0)');
     g.save(); g.translate(Math.random() * w, Math.random() * h); g.fillStyle = gr; g.fillRect(-35, -35, 70, 70); g.restore();
@@ -185,7 +185,7 @@ export function buildHub(scene, portalDefs) {
   // Build 116: a huge jagged hole in the hall floor (where it goes: not decided yet).
   const hole = buildFloorHole(group, colliders, O, { x0: -HW, x1: HW, z0: -HD, z1: HZ1, mat: new THREE.MeshLambertMaterial({ map: concrete([12 / 32, 10 / 28]) }) },
     { x: 3.9, z: 0.4, rx: 3.3, rz: 2.7 });   // clear of the pillar at x 8
-  box(-HW, HH, -HD, HW, HH + 0.3, HZ1, darkSteel);
+  box(-HW, HH, -HD, HW, HH + 0.3, HZ1, new THREE.MeshStandardMaterial({ color: 0x8a8880, roughness: 0.9 }));   // build 148: a light grey roof, not pitch black
   // Front wall, with a doorway to the ITEM SHOP (see shop.js) and the secret door.
   box(-HW - T, 0, HZ1, SHOP_DOOR_X - 1.8, HH, HZ1 + T, wallMat);
   box(SHOP_DOOR_X + 1.8, 0, HZ1, DEV_DOOR_X - 0.8, HH, HZ1 + T, wallMat);
@@ -306,7 +306,7 @@ export function buildHub(scene, portalDefs) {
   }
 
   // Hanging lamps (glowing, no real light = cheap).
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd890 });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4dc });
   for (const x of [-24, -12, 0, 12, 24]) for (const z of [-9, 1, 13, 24, 31]) {
     place(new THREE.ConeGeometry(0.45, 0.35, 12, 1, true), steel, x, HH - 2.4, z);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lampMat);
@@ -316,7 +316,7 @@ export function buildHub(scene, portalDefs) {
   }
   // Dusty light shafts from broken skylights.
   const shaft = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  for (const [x, z] of [[-4, 2], [6, -3], [-1, -9], [-18, 18], [17, 12], [4, 26], [-22, -6]]) {
+  for (const [x, z] of []) {   // build 148: no fake light beams in the spawn
     const s = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.6, HH, 10, 1, true), shaft);
     s.position.set(x, HH / 2, z); s.rotation.z = 0.15;
     group.add(s);
@@ -487,8 +487,8 @@ export function buildHub(scene, portalDefs) {
       blast.tick(t);
       arches.forEach((a, i) => a.tick(t, i * 1.7));
       if (t > next) { flickerUntil = t + 0.8; next = t + 3 + Math.random() * 6; }
-      lampMat.color.setHex(t < flickerUntil && Math.random() > 0.5 ? 0x504030 : 0xffd890);
-      tLamp.color.setHex(Math.sin(t * 13) > 0.97 ? 0x302010 : 0xffc070);
+      // (build 148: the spawn's lamps stay on, no flicker)
+
       const f = 0.8 + 0.2 * Math.sin(t * 9) * Math.sin(t * 5.3);
       fire.color.setRGB(1, 0.42 * f, 0.06 * f);
       fireLight.intensity = 1.2 + 0.5 * f;
