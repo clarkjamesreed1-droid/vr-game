@@ -651,3 +651,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 146
 - makeSurvivor is now a lemur: lemurMats() (plush white fur, black, glossy nose), lemurIris() amber (ignores the marking colour), the eye 'hole' is a black patch, the face is white, the muzzle is a black snout with a noseTip, the ears are fur-coloured, and the belly patch is white fur with 0.012 m shells. shellMats is now keyed by material+length.
 - Tail: 14 nested joints on `lower`, capsules alternating fur/white, radius tapering. Rest rotation x: -2.1 at the root, then +0.19 per joint (curls up). update(): tailT advances by 1.6 + 6*moving, rotation.z = sin(tailT - k*0.45) * (0.05 + 0.2*moving). No fur shells on the tail (it would cost 84 extra draws).
+
+## Build 147
+- MONKEY_COLORS replaced with natural fur tones. `crack` is kept as a light tint because name tags and the terminal still use it.
+- monkeyMaterials draws pattern strokes in `mark` = fur * 0.5 instead of the glow colour. The G key handler is disabled. The glow index is still packed in look codes for compatibility, but it no longer changes anything you can see on the fur.

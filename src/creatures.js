@@ -120,16 +120,16 @@ export function makeClawHand(scale = 1, skinMat = null) {
 const MONKEY = { mask: 0xb9b3be, socket: 0x050407 };
 
 // Colours you can pick at the computer: fur colour + glowing crack colour.
-export const MONKEY_COLORS = [
-  { name: 'SHADOW', fur: '#16121c', crack: '#b45cff' },
-  { name: 'CRIMSON', fur: '#4a0c0c', crack: '#ff6a3a' },
-  { name: 'OCEAN', fur: '#0e2448', crack: '#4ae0ff' },
-  { name: 'TOXIC', fur: '#16380f', crack: '#b6ff3a' },
-  { name: 'GOLD', fur: '#5a3e0c', crack: '#fff07a' },
-  { name: 'BUBBLEGUM', fur: '#6a2050', crack: '#ff8ae0' },
-  { name: 'GHOST', fur: '#77778a', crack: '#ffffff' },
-  { name: 'EMBER', fur: '#2a1a12', crack: '#ff9a20' },
-];
+export const MONKEY_COLORS = [   // build 147: natural animal fur colours (crack = a light tint, used for name tags)
+  { name: 'GREY', fur: '#7d7a76', crack: '#d8d4ce' },
+  { name: 'CHARCOAL', fur: '#3a3735', crack: '#b8b2ac' },
+  { name: 'BROWN', fur: '#5e4632', crack: '#d8c0a4' },
+  { name: 'RUSSET', fur: '#7a4528', crack: '#e8b890' },
+  { name: 'TAN', fur: '#a08462', crack: '#f0dcc0' },
+  { name: 'GINGER', fur: '#84522c', crack: '#f4c490' },
+  { name: 'CREAM', fur: '#cdc2ac', crack: '#fff4de' },
+  { name: 'BLACK', fur: '#1f1d1c', crack: '#a8a4a0' },
+]
 export const colorIndex = (i) => ((Number(i) % MONKEY_COLORS.length) + MONKEY_COLORS.length) % MONKEY_COLORS.length || 0;
 // Build 137: LOBBY LOOKS. A glow colour (0 = your colour's own) and a fur pattern, picked for
 // free at the lobby computer. A "look code" packs them with the colour:
@@ -282,6 +282,8 @@ export function monkeyMaterials(code = 0) {
   const L = lookParts(code), key = lookCode(L.color, L.glow, L.pattern), ci = L.color;
   if (_monkeyMats.has(key)) return _monkeyMats.get(key);
   const base = MONKEY_COLORS[ci], col = { ...base, crack: GLOWS[L.glow].hex || base.crack };
+  // build 147: patterns are painted in a darker shade of your own fur, so they blend in
+  const mark = '#' + new THREE.Color(base.fur).multiplyScalar(0.5).getHexString();
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
@@ -323,7 +325,7 @@ export function monkeyMaterials(code = 0) {
       paths.push({ pts, w: 2 + Math.random() * 2.5 });
     }
     for (const ctx of [g, eg]) {
-      ctx.strokeStyle = col.crack; ctx.lineCap = 'round'; ctx.shadowBlur = 0;
+      ctx.strokeStyle = mark; ctx.lineCap = 'round'; ctx.shadowBlur = 0;
       for (const { pts, w } of paths) {
         ctx.lineWidth = w;
         ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
@@ -337,7 +339,7 @@ export function monkeyMaterials(code = 0) {
     }
   } else {
     // Build 137 patterns, glowing like the cracks (drawn on the colour and the glow map).
-    for (const ctx of [g, eg]) { ctx.strokeStyle = ctx.fillStyle = col.crack; ctx.shadowBlur = 0; ctx.lineCap = 'round'; }
+    for (const ctx of [g, eg]) { ctx.strokeStyle = ctx.fillStyle = mark; ctx.shadowBlur = 0; ctx.lineCap = 'round'; }
     if (L.pattern === 1) {   // STRIPES: jagged tiger stripes running round the body
       for (let i = 0; i < 9; i++) {
         const y0 = (i + Math.random() * 0.4) * 28, w = 3 + Math.random() * 4, pts = [];
@@ -354,7 +356,7 @@ export function monkeyMaterials(code = 0) {
         const x = Math.random() * 256, y = Math.random() * 256, r = 18 + Math.random() * 30, pts = [];
         for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, rr = r * (0.7 + Math.random() * 0.5); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
         const path = (ctx) => { ctx.beginPath(); pts.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); };
-        g.save(); g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.16)'; path(g); g.fill(); g.restore();
+        g.save(); g.shadowBlur = 0; g.fillStyle = 'rgba(0,0,0,0.16)'; path(g); g.fill(); g.restore();
         for (const ctx of [g, eg]) { ctx.lineWidth = 2; path(ctx); ctx.stroke(); }
       }
     }

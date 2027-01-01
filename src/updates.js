@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [147, 'Natural fur colours', 'Fur comes in normal animal colours now. Patterns are a darker shade of your fur so they blend in.'],
   [146, 'You are a lemur now!', 'Survivors are furry lemurs: white face and belly, amber eyes, big ears and a ringed tail that swings as you run.'],
   [145, 'Real 3D fur, little legs', 'Survivors have real fluffy 3D fur, a chunky plush body, a big head, thick arms, little legs and flatter eyes.'],
   [144, 'Plush fur, speckled faces', 'Survivors look like soft toys: thick fluffy fur with fuzzy edges, and pale speckled faces, chests and hands.'],

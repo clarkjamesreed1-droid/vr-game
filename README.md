@@ -529,3 +529,8 @@ The survivors are no longer monkeys: they're **lemurs** (picked from six concept
 - **Body:** white furry belly. Your chosen fur colour and pattern still cover the rest, with the 3D fur, little legs and chunky arms from build 145.
 - **Ringed tail:** a long tail in rings of your fur colour and white, curling up behind you. It sways gently when you stand still and **swings side to side when you run**, faster and wider the faster you go. It stays on the bottom half if you're torn in half.
 - Everything else (colours, patterns, hats, cheese insides, arms) works as before.
+
+### Build 147 - Natural fur colours
+- The 8 fur colours are now normal animal colours: **grey, charcoal, brown, russet, tan, ginger, cream and black**. The bright neon ones are gone.
+- **Patterns** (cracks, stripes, spots, patches) are now painted in a **darker shade of your own fur**, so they blend in like real markings instead of glowing bright.
+- The lobby computer's G key (marking colour) is turned off, since markings follow your fur now. COLOR still changes your fur and P still changes your pattern.
