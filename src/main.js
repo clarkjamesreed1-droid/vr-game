@@ -85,7 +85,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'Plush fur, speckled skin - build 144';
+export const BUILD = 'Real fur, plush body, little legs - build 145';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -1158,6 +1158,8 @@ function updateRemote(remote, dt) {
   _rootPos.copy(remote.shownHead).addScaledVector(_fwd, -off.z);
   _rootPos.y -= off.y;
   remote.model.update(dt, _rootPos, _fwd, remote.speed, 'walk');
+  const fs = remote.model.furShells;   // build 145: 3D fur only on monkeys within 7 m (it's a lot of drawing)
+  if (fs?.length) { const near = remote.shownHead.distanceToSquared(camera.getWorldPosition(_camW)) < 49; if (fs[0].visible !== near) for (const x of fs) x.visible = near; }
   tilt(remote.model.root, remote.ko ? -1.35 : 0);   // knocked down (build 104)
   showDamage(remote, remote.model, gameState === 'round' && !remote.dead ? remote.hb ?? 100 : 100, _V(remote.shownHead.x, remote.shownHead.y + (asMonster ? 0.45 : 0.27), remote.shownHead.z));   // build 105
   if (remote.model.setArm && !remote.ghost) {
@@ -1521,7 +1523,7 @@ const clawHands = [0, 1].map(() => {
   return c;
 });
 const armGeo = new THREE.CylinderGeometry(0.026, 0.033, 1, 10);
-const SURV_ARM = 0.72, SURV_HAND = 1.0;   // build 141: your own survivor arms are thinner and your hands smaller (were 1, 1.25)
+const SURV_ARM = 1.2, SURV_HAND = 1.35;   // build 145: thick plush arms and big soft hands (build 141: 0.72 / 1.0)
 armGeo.translate(0, 0.5, 0); // pivot at the shoulder end
 const armMeshes = [0, 1].map(() => {
   const m = new THREE.Mesh(armGeo, monsterArmMat);
@@ -3577,6 +3579,7 @@ function takePunch(m) {
 
 // Rip a survivor model apart (gore.js does the blood and organs).
 const _V = (x, y, z) => new THREE.Vector3(x, y, z);
+const _camW = new THREE.Vector3();
 function tearApart(m, part) {
   sound.rip();
   return gore.tear(m, part);

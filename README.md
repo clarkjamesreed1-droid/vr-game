@@ -516,3 +516,9 @@ It plays wherever the jump scare played before (Be The Monster and the other mod
 - **Plush fur:** survivors' fur is thicker and fluffier: more strands going every which way, deeper bumps and a matte finish. A soft, fuzzy, lighter edge shows where you look across the fur, like a soft toy.
 - **Speckled skin:** the pale face, chest, ears and hands are lighter, matte, and covered in little grey speckles and tiny pits, like felt or stone.
 - Inspired by a reference picture (the soft-toy look), in HUSH's own design, not a copy.
+
+### Build 145 - Real 3D fur, plush body, little legs
+- **Real 3D fur:** every furry part of a survivor (body, head, arms, shoulders, legs) has 6 layers of fur drawn just outside it. You see thousands of little strands standing up, thinning towards the tips, darker at the roots. To keep the Quest smooth, the fur layers are only drawn on monkeys within 7 m of you.
+- **Chunky plush body:** a plumper body, a big round head (head scale 0.92), thick soft arms and big hands (your own first-person arms too), and a bigger belly patch. This undoes build 141's smaller arms and heads. Reach is unchanged.
+- **Little legs:** two short, stubby furry legs with pale feet under the body.
+- **The open mouth is back**, and **the eyes pop out less** (flatter glass domes set into the face).

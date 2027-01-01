@@ -643,3 +643,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 144
 - plush(): an onBeforeCompile on the survivor fur (MeshStandard) that adds uFuzz * (1 - N.V)^1.8 before opaque_fragment. uFuzz = fur colour lightened. customProgramCacheKey 'plush' shares one program. Fur strands 5200 -> 9000 with wider angles, bumpScale 3.2, roughness 1.
 - skinMaterial: paler base, with 1100 speckles painted on the colour map and pitted into the bump map. Roughness 0.85.
+
+## Build 145
+- Shell fur: addFur(mesh) adds FUR_LAYERS child meshes sharing the geometry. Each uses a MeshStandard with the fur map, pushed out in view space along transformedNormal * FUR_LEN * layer (plus a little droop), and discarded where a nearest-filtered noise texture (uv*18) is below the layer height. One shared program ('furshell'). When arms swap, the arm shells take the new colour's shell materials. model.furShells is exposed; main.js hides them on remote models more than 7 m away.
+- Proportions: BODY_R 0.19 x 0.3 x 0.17, SH_X 0.205, arms roundLimb 0.078/0.062, hands 1.95, head 0.92. First person: SURV_ARM 1.2, SURV_HAND 1.35. Legs are roundLimbs on the lower half (they go with it when torn). Eyes are 0.016 deep instead of 0.034.

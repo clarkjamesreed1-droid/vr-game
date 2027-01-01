@@ -220,6 +220,45 @@ function plush(mat, furHex) {
   mat.customProgramCacheKey = () => 'plush';
   return mat;
 }
+// Build 145: REAL 3D FUR. Each furry part gets FUR_LAYERS see-through "shells" drawn just outside
+// it, each pushed a little further out along the surface. A noise texture cuts each shell to dots
+// that get sparser towards the tips, so you see thousands of little fur strands standing up.
+// Only drawn on monkeys near you (see furShellsNear in main.js).
+export const FUR_LAYERS = 6, FUR_LEN = 0.022;
+let _furNoise = null;
+function furNoise() {
+  if (_furNoise) return _furNoise;
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), im = g.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) { const v = Math.random() ** 0.8 * 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  return (_furNoise = t);
+}
+const _shellMats = new Map();
+function shellMats(fur) {
+  if (_shellMats.has(fur)) return _shellMats.get(fur);
+  const list = [];
+  for (let k = 1; k <= FUR_LAYERS; k++) {
+    const h = k / FUR_LAYERS;
+    const m = new THREE.MeshStandardMaterial({ map: fur.map, roughness: 1, metalness: 0 });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uLayer = { value: h }; sh.uniforms.uLen = { value: FUR_LEN }; sh.uniforms.uNoise = { value: furNoise() };
+      sh.vertexShader = 'uniform float uLayer; uniform float uLen;\n' + sh.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n mvPosition.xyz += normalize(transformedNormal) * uLen * uLayer; mvPosition.y -= uLen * uLayer * uLayer * 0.35;\n gl_Position = projectionMatrix * mvPosition;');
+      sh.fragmentShader = 'uniform float uLayer; uniform sampler2D uNoise;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n float fn = texture2D(uNoise, vMapUv * vec2(18.0, 18.0)).r / 255.0 * 255.0;\n if (fn < uLayer * 0.92 + 0.05) discard;\n diffuseColor.rgb *= 0.55 + 0.6 * uLayer;');
+    };
+    m.customProgramCacheKey = () => 'furshell';
+    list.push(m);
+  }
+  _shellMats.set(fur, list);
+  return list;
+}
+// Give a furry mesh its fur shells (children, so they follow every move and stretch it makes).
+function addFur(mesh, fur, shells) {
+  for (const m of shellMats(fur)) { const s = new THREE.Mesh(mesh.geometry, m); s.userData.furShell = true; mesh.add(s); shells.push(s); }
+}
 export function monkeyMaterials(code = 0) {
   const L = lookParts(code), key = lookCode(L.color, L.glow, L.pattern), ci = L.color;
   if (_monkeyMats.has(key)) return _monkeyMats.get(key);
@@ -837,18 +876,18 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   // One round body (no separate bottom), split at the waist so it can still
   // be torn in half: the top cap is part of `upper`, the bottom cap of `lower`.
-  const BODY_C = V(0, 0.75, 0), BODY_R = V(0.15, 0.3, 0.13);   // build 109: slimmer (was 0.21 x 0.28 x 0.175)
+  const BODY_C = V(0, 0.75, 0), BODY_R = V(0.19, 0.3, 0.17);   // build 145: plump and cuddly again (build 109 was 0.15 x 0.3 x 0.13)
   // (Build 80 fix: the body faces +z, so its LEFT is +x. Arm `side` -1 is the left arm
   //  (hand 0) and sits at x = +SH_X; it used to sit on the right, so the arms crossed.)
-  const SH_X = 0.175; // shoulder joints, just outside the body
+  const SH_X = 0.205; // shoulder joints, just outside the body (build 145: wider body)
   const split = Math.acos((0.71 - BODY_C.y) / BODY_R.y);
   const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 22, 0, Math.PI * 2, 0, split), fur);
   chest.scale.copy(BODY_R); chest.position.copy(BODY_C);
   upper.add(chest);
   // Pale oval chest patch.
   const patch = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
-  patch.scale.set(0.1, 0.13, 0.035);   // a big grey belly patch
-  patch.position.set(0, 0.76, 0.112);
+  patch.scale.set(0.135, 0.165, 0.04);   // a big grey belly patch (build 145: bigger)
+  patch.position.set(0, 0.74, 0.168);   // (in front of the 3D fur)
   patch.rotation.x = 0;
   upper.add(patch);
   const neck = limb(fur, 0.15, 0.135, 18);   // build 140: a thick neck (was 0.09 / 0.08)
@@ -861,6 +900,15 @@ export function makeSurvivor(ci = 0, size = 1) {
   const bottom = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, split, Math.PI - split), fur);
   bottom.scale.copy(BODY_R); bottom.position.copy(BODY_C);
   lower.add(bottom);
+  // Build 145: LITTLE LEGS. Two short, stubby legs with pale feet under the round body.
+  const legs = [-1, 1].map((x) => {
+    const leg = roundLimb(fur, 0.07, 0.062);
+    leg.span(V(x * 0.085, 0.52, 0.0), V(x * 0.1, 0.34, 0.03));
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), pale);
+    foot.scale.set(0.062, 0.036, 0.095); foot.position.set(x * 0.1, 0.325, 0.065);
+    lower.add(leg, foot);
+    return leg;
+  });
 
   // Head: a round ball with a pale round face plate and two big eyes.
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 40, 28), fur);
@@ -875,20 +923,20 @@ export function makeSurvivor(ci = 0, size = 1) {
     // Two big eyes: a dark socket, a wet white eyeball, a coloured iris with
     // fibres, a black pupil, a bright wet highlight and a heavy upper lid.
     const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), M.rim);   // build 142: a soft grey rim round each eye
-    hole.scale.set(0.068, 0.073, 0.024);
-    hole.position.set(x * 0.066, 0.035, 0.176);
+    hole.scale.set(0.068, 0.073, 0.014);   // build 146: flatter, the eyes pop out less
+    hole.position.set(x * 0.066, 0.035, 0.172);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.eye);
-    eye.scale.set(0.058, 0.062, 0.034);   // big round glassy domes (build 142)
-    eye.position.set(x * 0.066, 0.035, 0.18);
+    eye.scale.set(0.058, 0.062, 0.016);   // big round glassy domes, set into the face (build 146: was 0.034 deep)
+    eye.position.set(x * 0.066, 0.035, 0.176);
     const iris = new THREE.Mesh(new THREE.CircleGeometry(1, 24), M.iris);
     iris.scale.set(0.05, 0.054, 1);
-    iris.position.set(x * 0.066, 0.035, 0.2135);
+    iris.position.set(x * 0.066, 0.035, 0.1925);
     const pupil = new THREE.Mesh(new THREE.CircleGeometry(1, 16), M.socket);
     pupil.scale.set(0.046, 0.05, 1);   // dark glass, with a very thin glowing ring
-    pupil.position.set(x * 0.066, 0.035, 0.2145);
+    pupil.position.set(x * 0.066, 0.035, 0.1935);
     const shine = new THREE.Mesh(new THREE.CircleGeometry(1, 10), M.shine);
     shine.scale.set(0.016, 0.01, 1); shine.rotation.z = 0.5;   // a wide window-like reflection
-    shine.position.set(x * 0.066 + 0.016, 0.055, 0.2155);
+    shine.position.set(x * 0.066 + 0.016, 0.055, 0.1945);
     const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), pale);
     lid.scale.set(0.046, 0.053, 0.023);
     lid.position.set(x * 0.058, 0.036, 0.183);
@@ -896,7 +944,7 @@ export function makeSurvivor(ci = 0, size = 1) {
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), M.fur);
     brow.rotation.z = Math.PI / 2 + x * 0.22;
     brow.position.set(x * 0.06, 0.088, 0.178);
-    const shine2 = shine.clone(); shine2.scale.setScalar(0.005); shine2.position.set(x * 0.066 - 0.02, 0.02, 0.2155);
+    const shine2 = shine.clone(); shine2.scale.setScalar(0.005); shine2.position.set(x * 0.066 - 0.02, 0.02, 0.1945);
     head.add(iris, pupil, shine, shine2);   // no heavy lids or brows: wide-eyed
     // Nostrils.
     const nostril = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), M.socket);
@@ -916,37 +964,39 @@ export function makeSurvivor(ci = 0, size = 1) {
   }
   // A big open mouth, with a tongue inside (build 110).
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), M.socket);
-  mouth.scale.set(0.04, 0.0055, 0.01);   // build 142: a calm closed mouth, a short flat line
-  mouth.position.set(0, -0.092, 0.218);
+  mouth.scale.set(0.074, 0.054, 0.026);   // build 145: the big expressive open mouth is back
+  mouth.position.set(0, -0.098, 0.198);
   const lowerLip = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), M.lip);   // the tongue
   lowerLip.scale.set(0.032, 0.013, 0.008);
   lowerLip.position.set(0, -0.122, 0.22);
-  lowerLip.visible = false;   // (no tongue with a closed mouth)
   head.add(mouth, lowerLip);
   head.position.copy(HEAD);
-  head.scale.setScalar(0.72);   // build 111: a smaller head (hats scale with it); build 141: a tad smaller again (was 0.8)
+  head.scale.setScalar(0.92);   // build 145: a big round plush head (build 141 had made it 0.72)
 
   // Hands are built in the grip frame (fingers along -Y, palm sideways);
   // turn them so the palm faces down and the fingers point forward.
   const handTurn = (side) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
     V(0, side, 0), V(0, 0, -1), V(-side, 0, 0)));
   const arms = [-1, 1].map((side) => {
-    const a = roundLimb(fur, 0.046, 0.036);   // build 141: thinner arms (were 0.064 / 0.05)
-    const hand = makeMonkeyHand(1.45, ci, side);   // and smaller hands (was 1.8)
+    const a = roundLimb(fur, 0.078, 0.062);   // build 145: thick, soft plush arms (build 141: 0.046 / 0.036)
+    const hand = makeMonkeyHand(1.95, ci, side);   // and big soft hands
     // A round shoulder so the arm grows smoothly out of the body.
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 14), fur);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 14), fur);
     ball.position.set(-side * SH_X, 0.97, 0.04);
     a.userData.ball = ball;
     upper.add(a, hand, ball);
     // Bloody shoulder stump, shown when the arm is ripped off.
     const stump = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), gore);
-    stump.scale.set(0.052, 0.052, 0.052);
+    stump.scale.set(0.085, 0.085, 0.085);
     stump.position.set(-side * SH_X, 0.97, 0.04);
     stump.visible = false;
     upper.add(stump);
     return { side, a, hand, turn: handTurn(side), color: ci, handColor: ci, stump };
   });
   const _tilt = new THREE.Quaternion();
+  // Build 145: real 3D fur on every furry part.
+  const furShells = [];
+  for (const m of [chest, bottom, skull, ...legs, ...arms.flatMap((A) => [A.a, A.a.userData.ball])]) addFur(m, fur, furShells);
 
   // Gore stumps, shown once a part is torn off.
   const furHex = new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex();
@@ -981,6 +1031,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const self = {
     root,
     slots: { head, hc: V(0, 0, 0), hr: 0.18, body: upper, neck: V(0, 1.0, 0.0), sw: 0.18 },
+    furShells,   // build 145: the 3D fur layers (main.js hides them on monkeys far away)
     radius: 0.35 * size,
     size,
     torn,
@@ -1120,10 +1171,11 @@ export function makeSurvivor(ci = 0, size = 1) {
     setArm(k, c) {
       const A = arms[k];
       if (c >= 0 && c !== A.handColor) { // an arm of another colour
-        const hand = makeMonkeyHand(1.45, c, A.side);
+        const hand = makeMonkeyHand(1.95, c, A.side);
         hand.position.copy(A.hand.position); hand.quaternion.copy(A.hand.quaternion);
         upper.remove(A.hand); upper.add(hand); A.hand = hand; A.handColor = c;
         A.a.material = A.a.userData.ball.material = c === ci ? fur : monkeyMaterials(c).fur;
+        for (const m of [A.a, A.a.userData.ball]) { const sm = shellMats(m.material); m.children.filter((k) => k.userData.furShell).forEach((k, i) => { k.material = sm[i]; }); }   // (fur follows the new colour)
       }
       A.color = c;
       A.a.visible = A.hand.visible = A.a.userData.ball.visible = c >= 0;
@@ -1150,12 +1202,12 @@ export function makeSurvivor(ci = 0, size = 1) {
 export function makeLooseArm(ci = 0, size = 1) {
   const g = new THREE.Group();
   const M = monkeyMaterials(ci);
-  const a = limb(M.fur, 0.054, 0.04, 8);
+  const a = limb(M.fur, 0.085, 0.066, 10);
   a.span(V(0, 0.42, 0), V(0, -0.36, 0));
-  const hand = makeMonkeyHand(1.45, ci, 1);
+  const hand = makeMonkeyHand(1.95, ci, 1);
   hand.position.set(0, -0.38, 0);
   const flesh = organMats();
-  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.054, 16), crossSectionMat('cheese-arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
+  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.085, 16), crossSectionMat('cheese-arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
   stump.rotation.x = -Math.PI / 2; stump.position.y = 0.425;
   const bone = stringCheese(0.6, 2);   // (build 140) a glob of cheese where the bone was
   bone.position.y = 0.44;
