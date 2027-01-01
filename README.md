@@ -630,3 +630,12 @@ The warehouse spawn is gone. The new lobby is built from the player's drawing: a
 - **Back wall: THE GAUNTLET**, a new obstacle course over pink goo: stepping stones, a balance beam with two swinging heart hammers, bobbing platforms, then a climbing wall up to the finish. It has checkpoints and a timer; finishing pays 3 coins (8 for a new best time). A pad at the top takes you back.
 - **Gone:** the press, the furnace, the conveyor belts, the crates and catwalk, the zipline and the vents.
 - **The Be The Monster lobby** is Valentine's too: red walls, tiles, hearts, balloons, roses, lights.
+
+### Build 163 - All in the lobby
+Everything is out in the lobby now, not in separate rooms (except the developer room, which stays a little building). The octagon is much bigger to fit it all:
+- **The Gauntlet** runs right behind the trampoline tower, in a trench of pink goo in the floor, with a heart arch over the start.
+- **The item shop** (left) is open: mannequins on shelves either side and the magic mirror at the back.
+- **Head basketball** (the head hoops, target range and lava race) and **the monkey cannon** (right) have no walls or roof, just a low red wall behind the hoop and the red target wall.
+- **Monster select** (right) is open too, with the monsters in front of a red backdrop.
+- Standing signs point to each area.
+- **A CELLO you can play** (front left, by the lounge): grab the bow off its stand and rub it across the strings. Bow faster to play louder. How high up you bow picks the string (C, G, D, A), and touching the neck with your other hand makes the note higher (up to an octave). With no bow, flick a hand through the strings to pluck them.

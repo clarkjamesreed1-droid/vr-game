@@ -19,10 +19,11 @@ export function buildGauntlet(group, O, colliders, host) {
   const wall = new THREE.MeshLambertMaterial({ map: wallpaper([8, 1.6]) });
   const stone = lam(0xffffff), stoneTop = lam(RED), beamM = lam(HOT), dark = lam(0x5a2a3a);
   // ---- Room ----
-  box(G.x0 - 0.3, 0, G.z0, G.x0, G.h, G.z1, wall);
-  box(G.x1, 0, G.z0, G.x1 + 0.3, G.h, G.z1, wall);
-  box(G.x0 - 0.3, 0, G.z0 - 0.3, G.x1 + 0.3, G.h, G.z0, wall);
-  box(G.x0, G.h, G.z0, G.x1, G.h + 0.3, G.z1, lam(0xfbe4ee));
+  // (build 163: it's OPEN, right on the lobby floor: no walls or roof, just a trench of goo with
+  // red sides that you look down into from the lobby floor either side)
+  box(G.x0 - 0.3, -3.6, G.z0, G.x0, 0, START_Z, wall); box(G.x1, -3.6, G.z0, G.x1 + 0.3, 0, START_Z, wall);
+  box(G.x0 - 0.3, -3.6, G.z0 - 0.3, G.x1 + 0.3, 0, G.z0, wall);
+  for (const x of [G.x0 - 0.15, G.x1 + 0.15]) box(x - 0.15, 0, G.z0, x + 0.15, 0.5, START_Z, lam(0xffffff));   // a low white rim to stop you walking in by accident
   // the goo pit under everything, and a floor under the goo to land on
   box(G.x0, -3.6, G.z0, G.x1, -3.0, START_Z, dark);
   const goo = new THREE.Mesh(new THREE.PlaneGeometry(G.x1 - G.x0, START_Z - G.z0), new THREE.MeshPhongMaterial({ color: 0xff5aa8, emissive: 0x501030, shininess: 90, transparent: true, opacity: 0.92 }));
@@ -31,7 +32,8 @@ export function buildGauntlet(group, O, colliders, host) {
   box(G.x0, -1, START_Z, G.x1, 0, G.z1, lam(0xfff0f4));
   box(G.x0, 0, START_Z - 0.01, G.x1, 0.02, START_Z + 0.35, glow(0xffffff), false);                  // start line
   for (let x = G.x0; x < G.x1; x += 0.7) box(x, 0.021, START_Z, x + 0.35, 0.025, START_Z + 0.35, glow(0x1a1a1a), false);
-  D.sign('THE GAUNTLET', 7, 1.4, 0, 9.5, G.z1 - 0.3, Math.PI, { fg: '#ffffff', bg: '#d01838', border: '#ffd0e0' });
+  D.arch(0, G.z1 + 0.5, 10, 7.5);
+  D.sign('THE GAUNTLET', 7, 1.4, 0, 8.6, G.z1 + 0.5, 0, { fg: '#ffffff', bg: '#d01838', border: '#ffd0e0' });
   const platform = (z0, z1, x0 = -3.5, x1 = 3.5, y = 0) => { box(x0, y - 3, z1, x1, y - 0.2, z0, stone); box(x0, y - 0.2, z1, x1, y, z0, stoneTop); };
   // ---- 1: stepping stones ----
   const stones = [[-1.5, -71.6], [1.2, -74.3], [-0.9, -77.0], [1.6, -79.7], [-1.3, -82.4], [0.4, -85.0]];
@@ -74,19 +76,20 @@ export function buildGauntlet(group, O, colliders, host) {
   mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.06, 24), glow(0xff80b0), PAD.x, TOP + 0.03, PAD.z);
   D.sign('BACK TO LOBBY', 2, 0.45, 0, TOP + 0.9, -136.95, 0, { fg: '#d01838' });
   // signs for each part
-  D.sign('1  STEPPING STONES', 3, 0.5, G.x0 + 0.02, 3, -78, Math.PI / 2);
-  D.sign('2  DODGE THE HAMMERS', 3, 0.5, G.x0 + 0.02, 3, -96, Math.PI / 2);
-  D.sign('3  BOUNCY HOPS', 3, 0.5, G.x0 + 0.02, 3, -112, Math.PI / 2);
-  D.sign('4  CLIMB!', 3, 0.5, G.x0 + 0.02, 3, -123, Math.PI / 2);
+  D.sign('1  STEPPING STONES', 3, 0.5, G.x0 - 0.35, 1.2, -78, Math.PI / 2);
+  D.sign('2  DODGE THE HAMMERS', 3, 0.5, G.x0 - 0.35, 1.2, -96, Math.PI / 2);
+  D.sign('3  BOUNCY HOPS', 3, 0.5, G.x0 - 0.35, 1.2, -112, Math.PI / 2);
+  D.sign('4  CLIMB!', 3, 0.5, G.x0 - 0.35, 1.2, -123, Math.PI / 2);
   for (const [, z0] of CHECKPOINTS.slice(1)) D.sign('CHECKPOINT', 1.8, 0.4, G.x1 - 0.02, 1.5, z0 - 2, -Math.PI / 2, { fg: '#ffffff', bg: '#e8407a', border: '#ffffff' });
   // decorations
   for (let z = -66; z > -136; z -= 7) { D.balloon(G.x0 + 0.8, 5 + (z % 3), z, z % 2 ? RED : HOT); D.balloon(G.x1 - 0.8, 5.5 - (z % 3), z - 3, z % 2 ? PINK : RED); }
-  for (let z = -64; z > -136; z -= 10) D.lights(new THREE.Vector3(G.x0, 11, z), new THREE.Vector3(G.x1, 11, z - 4), 18, 1.2);
+  for (let z = -64; z > -136; z -= 10) D.lights(new THREE.Vector3(G.x0, 13.6, z), new THREE.Vector3(G.x1, 13.6, z - 4), 18, 1.2);
   for (const z of [-75, -100, -125]) { const l = new THREE.PointLight(0xffc8dc, 2.2, 30, 1.2); l.position.set(0, 10, z); group.add(l); }
   // the timer board by the start
   const bc = document.createElement('canvas'); bc.width = 512; bc.height = 256;
   const btex = new THREE.CanvasTexture(bc); btex.colorSpace = THREE.SRGBColorSpace;
-  const board = mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({ map: btex }), G.x1 - 0.03, 2.4, -66); board.rotation.y = -Math.PI / 2;
+  const board = mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({ map: btex }), G.x1 - 0.6, 2.4, -66); board.rotation.y = -Math.PI / 2;
+  box(G.x1 - 0.55, 0, -66.1, G.x1 - 0.45, 3.2, -65.9, lam(0xffffff));   // its post
   let best = parseFloat(localStorage.getItem('hush-gauntlet-best')) || 0;
   const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
   const draw = (time) => {

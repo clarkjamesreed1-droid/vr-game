@@ -21,19 +21,19 @@ export { HALL };
 
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
 export const MONSTER_DOOR_Z = 7.5; // doorway in the right wall of the hall
-export const MONSTER_ROOM = { at: new THREE.Vector3(HALL.x1 + 0.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2 };
+export const MONSTER_ROOM = { at: new THREE.Vector3(30.4, 0, MONSTER_DOOR_Z), rotY: Math.PI / 2, open: true };   // build 163: an open area in the lobby
 export const PLAY_DOOR_Z = -9;     // doorway in the right wall (the play warehouse)
 export const SHOP_DOOR_X = -5.5;   // doorway in the front wall of the hall
 export const DEV_DOOR_X = 9;       // the SECRET door in the front wall (build 66, devroom.js): a 1.6 m gap the door panel fills
 // Build 162: the new octagon lobby (see "THE NEW LOBBY" below). HALL (hall.js) is its bounding box.
-export const OCT_CHAMFER = 18;                                   // how much the 4 corners are cut off
+export const OCT_CHAMFER = 26;                                   // how much the 4 corners are cut off
 export const HOLE = { x: 0, z: 8, rx: 4.2, rz: 3.6 };              // the hole in the floor: down to the ocean
 export const HALLWAY = { half: 6, len: 24, h: 9 };                 // the spawn hallway, off the front wall
 export const SHOP_Z = 4;                                           // the item shop's door, in the left wall
 export const DEV_FRAME = { x: -34, z: -54 };                       // the developer room's frame (devroom.js coords + this)
 export const CANNON_FRAME = { x: -14.2, z: 40 };                   // the free cannon's frame: in the hallway, on the left
 export const FUN_FRAME = { x: -4, z: 21 };                         // the bouncy-ball bin's frame
-export const SHOP_ROOM = { at: new THREE.Vector3(HALL.x0 - 0.4, 0, SHOP_Z), rotY: -Math.PI / 2 };
+export const SHOP_ROOM = { at: new THREE.Vector3(-30.4, 0, SHOP_Z), rotY: -Math.PI / 2, open: true };   // build 163: an open area in the lobby
 const HW = HALL.x1, HD = -HALL.z0, HZ1 = HALL.z1, HH = HALL.h;   // hall half-width, back wall (z = -HD), front wall (z = HZ1), height
 const TW = 2, TH = 4, TZ = -30;          // tunnel half-width, height, far end
 const RW = 9, RH = 58, RZ = -46;   // (build 161: much taller: the floors are twice as high)          // (build 151: tall, for the trampoline and the portal ledges; build 152: 23 m for level 5)          // modes room half-width, height, back wall
@@ -200,29 +200,45 @@ export function buildHub(scene, portalDefs) {
   // hole in the floor drops you into the ocean; the item shop and the developer room are on
   // the left, head basketball (the play warehouse) and monster select on the right, and the
   // GAUNTLET obstacle course through the door at the back.
-  const OW = HALL.x1, ON = HALL.z0, OS = HALL.z1, OC = OCT_CHAMFER;
+  // Build 163: everything is IN the lobby now (no separate rooms but the developer room): the octagon
+  // grew to hold the gauntlet (behind the tower), head basketball and the monkey cannon (right), the
+  // monster select and the item shop as open areas.
+  const X0 = HALL.x0, X1 = HALL.x1, ON = HALL.z0, OS = HALL.z1, OC = OCT_CHAMFER, OW = X1;
   const V = (c) => new THREE.MeshLambertMaterial({ color: c });
   const tileMat = (w, d) => new THREE.MeshLambertMaterial({ map: vtiles([w / 2, d / 2]) });
-  // floor: the hole's floor (metre UVs) at the front, plain slabs round the tower at the back
-  const hole = buildFloorHole(group, colliders, O, { x0: -OW, x1: OW, z0: TZ, z1: OS, mat: new THREE.MeshLambertMaterial({ map: vtiles([0.5, 0.5]) }) }, HOLE, 30);
-  for (const [x0, z0, x1, z1] of [[-OW, ON, -RW - T, TZ], [RW + T, ON, OW, TZ], [-RW - T, ON, RW + T, RZ - T]]) box(x0, -1, z0, x1, 0, z1, tileMat(x1 - x0, z1 - z0));
+  const OUT = [[X0 + OC, ON], [X1 - OC, ON], [X1, ON + OC], [X1, OS - OC], [X1 - OC, OS], [X0 + OC, OS], [X0, OS - OC], [X0, ON + OC]];
+  const inOct = (x, z) => { let c = false; for (let i = 0, j = OUT.length - 1; i < OUT.length; j = i++) { const [xi, zi] = OUT[i], [xj, zj] = OUT[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+  // floor: the hole's own floor at the front; the rest one big tiled shape, with gaps where the areas
+  // have floors of their own (the tower, the gauntlet's goo trench, the play area, the monster select, the shop, the dev room)
+  const HOLE_R = [-12, -20, 12, OS - 0.05];
+  const hole = buildFloorHole(group, colliders, O, { x0: HOLE_R[0], x1: HOLE_R[2], z0: HOLE_R[1], z1: HOLE_R[3], mat: new THREE.MeshLambertMaterial({ map: vtiles([0.5, 0.5]) }) }, HOLE, 30);
+  const GAPS = [HOLE_R, [-RW - T, RZ - T, RW + T, TZ + T], [-9.3, -137.6, 9.3, -62.4], [30.1, -36.3, 64.6, -2.3], [30.1, -66.3, 54.3, -36.3], [30.4, 2.25, 37.1, 12.75], [-43.0, -1.7, -30.4, 9.7], [-30.2, -40, -19.8, -31]];
+  { const V2 = (x, z) => new THREE.Vector2(x, -z);
+    const shape = new THREE.Shape(OUT.map(([x, z]) => V2(x, z)));
+    const rectPath = ([x0, z0, x1, z1]) => new THREE.Path([V2(x0, z0), V2(x0, z1), V2(x1, z1), V2(x1, z0)]);
+    for (const g of GAPS) if (g[0] !== 30.1) shape.holes.push(rectPath(g));
+    shape.holes.push(new THREE.Path([[30.1, -2.3], [30.1, -66.3], [54.3, -66.3], [54.3, -36.3], [64.6, -36.3], [64.6, -2.3]].map(([x, z]) => V2(x, z))));
+    const fl = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ map: vtiles([0.5, 0.5]) }));
+    fl.rotation.x = -Math.PI / 2; group.add(fl);
+    // collision: a grid cut at every edge (over the whole box; outside the octagon is behind its walls), cells outside every gap, joined into runs
+    const xs = [...new Set([X0, X1, ...GAPS.flatMap((g) => [g[0], g[2]]), X0 + OC, X1 - OC])].sort((a, b) => a - b);
+    const zs = [...new Set([ON, OS, ...GAPS.flatMap((g) => [g[1], g[3]]), ON + OC, OS - OC])].sort((a, b) => a - b);
+    const keep = (x, z) => !GAPS.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+    for (let j = 0; j < zs.length - 1; j++) { let run = -1; const zc = (zs[j] + zs[j + 1]) / 2;
+      for (let i = 0; i <= xs.length - 1; i++) { const ok = i < xs.length - 1 && keep((xs[i] + xs[i + 1]) / 2, zc);
+        if (ok && run < 0) run = i; if (!ok && run >= 0) { solid(xs[run], -1, zs[j], xs[i], 0, zs[j + 1]); run = -1; } } }
+  }
   // roof, with the tower going up through it
   const roofM = V(0xfbe4ee);
-  for (const [x0, z0, x1, z1] of [[-OW, ON, OW, RZ - T], [-OW, TZ + T, OW, OS], [-OW, RZ - T, -RW - T, TZ + T], [RW + T, RZ - T, OW, TZ + T]]) box(x0, HH, z0, x1, HH + 0.3, z1, roofM);
-  // the 4 straight walls, with their doorways
-  const gapWall = (axis, at, a0, a1, gaps, t0, t1) => {   // axis 'x': wall along x at z in [t0,t1]; gaps: [{c, w, h}]
-    let a = a0;
-    const seg = (b0, b1, y0, y1) => (axis === 'x' ? box(b0, y0, t0, b1, y1, t1, wallMat) : box(t0, y0, b0, t1, y1, b1, wallMat));
-    for (const g of [...gaps].sort((p, q) => p.c - q.c)) { seg(a, g.c - g.w, 0, HH); seg(g.c - g.w, g.c + g.w, g.h, HH); a = g.c + g.w; }
-    seg(a, a1, 0, HH);
-  };
-  gapWall('z', 0, ON + OC, OS - OC, [{ c: SHOP_Z, w: 1.8, h: 3.0 }], -OW - T, -OW);                                           // left: the shop
-  gapWall('z', 0, ON + OC, OS - OC, [{ c: PLAY_DOOR_Z, w: 1.6, h: 3.0 }, { c: MONSTER_DOOR_Z, w: 1.8, h: 3.3 }], OW - 0.06, OW + T);  // right (just in front of the play warehouse's own wall)
-  gapWall('x', 0, -OW + OC, OW - OC, [{ c: 0, w: 2.6, h: 4.6 }], ON - T, ON);                                                  // back: the gauntlet
-  gapWall('x', 0, -OW + OC, OW - OC, [{ c: 0, w: HALLWAY.half, h: HALLWAY.h }], OS, OS + T);                                    // front: the hallway
+  for (const [x0, z0, x1, z1] of [[X0, ON, X1, RZ - T], [X0, TZ + T, X1, OS], [X0, RZ - T, -RW - T, TZ + T], [RW + T, RZ - T, X1, TZ + T]]) box(x0, HH, z0, x1, HH + 0.3, z1, roofM);
+  // the 4 straight walls (only the front one has a doorway: the hallway)
+  box(X0 - T, 0, ON + OC, X0, HH, OS - OC, wallMat); box(X1, 0, ON + OC, X1 + T, HH, OS - OC, wallMat);
+  box(X0 + OC, 0, ON - T, X1 - OC, HH, ON, wallMat);
+  box(X0 + OC, 0, OS, -HALLWAY.half, HH, OS + T, wallMat); box(HALLWAY.half, 0, OS, X1 - OC, HH, OS + T, wallMat); box(-HALLWAY.half, HALLWAY.h, OS, HALLWAY.half, HH, OS + T, wallMat);
   // the 4 diagonal walls: a turned slab to look at, and small steps of collision along its inside face
-  for (const [ax, az, bx, bz] of [[-OW, ON + OC, -OW + OC, ON], [OW - OC, ON, OW, ON + OC], [OW, OS - OC, OW - OC, OS], [-OW + OC, OS, -OW, OS - OC]]) {
-    const len = Math.hypot(bx - ax, bz - az), mx0 = (ax + bx) / 2, mz0 = (az + bz) / 2, nx = Math.sign(mx0) * Math.SQRT1_2, nz = Math.sign(mz0 - (ON + OS) / 2) * Math.SQRT1_2;
+  const CX = (X0 + X1) / 2, CZ = (ON + OS) / 2;
+  for (const [ax, az, bx, bz] of [[X0, ON + OC, X0 + OC, ON], [X1 - OC, ON, X1, ON + OC], [X1, OS - OC, X1 - OC, OS], [X0 + OC, OS, X0, OS - OC]]) {
+    const len = Math.hypot(bx - ax, bz - az), mx0 = (ax + bx) / 2, mz0 = (az + bz) / 2, nx = Math.sign(mx0 - CX) * Math.SQRT1_2, nz = Math.sign(mz0 - CZ) * Math.SQRT1_2;
     const slab = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, HH, 0.5), new THREE.MeshLambertMaterial({ map: vwallpaper([len / 4, 1]) }));
     slab.position.set(mx0 + nx * 0.25, HH / 2, mz0 + nz * 0.25); slab.rotation.y = -Math.atan2(bz - az, bx - ax); group.add(slab);
     for (let k = 0; k <= len; k += 0.4) { const px = ax + (bx - ax) * k / len + nx * 0.42, pz = az + (bz - az) * k / len + nz * 0.42; solid(px - 0.3, 0, pz - 0.3, px + 0.3, HH, pz + 0.3); }
@@ -245,12 +261,12 @@ export function buildHub(scene, portalDefs) {
   // a heart arch where the hallway opens into the octagon, and the big sign
   VD.arch(0, OS - 0.3, HALLWAY.half * 2 - 1, HALLWAY.h - 0.5, 0);
   plane(12, 3, vsign('H U S H', { w: 1024, h: 256, fg: '#d01838', bg: '#fff0f4' }), 0, 11, OS - 0.05, Math.PI);
-  // ---- signs over the doorways ----
-  plane(3.0, 0.7, vsign('ITEM SHOP'), -OW + 0.04, 3.7, SHOP_Z, Math.PI / 2);
-  plane(3.6, 0.7, vsign('HEAD BASKETBALL'), OW - 0.04, 3.6, PLAY_DOOR_Z, -Math.PI / 2);
-  plane(3.4, 0.7, vsign('MONSTER SELECT'), OW - 0.04, 3.9, MONSTER_DOOR_Z, -Math.PI / 2);
-  plane(5, 1.1, vsign('THE GAUNTLET', { fg: '#ffffff', bg: '#d01838', border: '#ffd0e0' }), 0, 5.6, ON + 0.05, 0);
-  VD.arch(0, ON + 0.3, 5.6, 4.9, 0);
+  // ---- standing signs for the areas ----
+  const post = (text, x, z, ry, w = 3.4) => { cyl(0.06, 3.4, x, 1.7, z, V(0xffffff), 8); plane(w, 0.75, vsign(text), x + Math.sin(ry) * 0.08, 3.5, z + Math.cos(ry) * 0.08, ry); plane(w, 0.75, vsign(text), x - Math.sin(ry) * 0.08, 3.5, z - Math.cos(ry) * 0.08, ry + Math.PI); };
+  post('ITEM SHOP', -28.5, -3, Math.PI / 2);
+  post('HEAD BASKETBALL', 27.5, -8, -Math.PI / 2, 3.8);
+  post('MONSTER SELECT', 27.5, 1, -Math.PI / 2);
+  post('MONKEY CANNON', 27.5, -40, -Math.PI / 2);
   // ---- the developer room: a little building by the left wall (devroom.js builds its inside) ----
   { const x0 = DEV_FRAME.x + 4 - 0.2, x1 = DEV_FRAME.x + 14 + 0.2, z0 = DEV_FRAME.z + 14.0, z1 = DEV_FRAME.z + 14.4, dx = DEV_FRAME.x + DEV_DOOR_X, top = 4.4;
     box(x0, 0, z0, dx - 0.8, top, z1, wallMat); box(dx + 0.8, 0, z0, x1, top, z1, wallMat); box(dx - 0.8, 2.5, z0, dx + 0.8, top, z1, wallMat);
@@ -293,18 +309,20 @@ export function buildHub(scene, portalDefs) {
   VD.heart(0, 11, TZ + T + 0.5, 1.6, VRED, 0, 0x600010);
   for (const x of [-7.5, -5, 5, 7.5]) VD.roses(x, TZ + T + 1.2);
   // plants and rose bushes round the walls
-  for (const [x, z] of [[-OW + 0.8, -40], [-OW + 0.8, -20], [-OW + 0.8, -2], [-OW + 0.8, 11], [OW - 0.8, -40], [OW - 0.8, -24], [OW - 0.8, 1], [OW - 0.8, 14],
-    [-9, ON + 0.8], [9, ON + 0.8], [-HALLWAY.half - 2, OS - 0.8], [HALLWAY.half + 0.8, OS - 0.8], [-14, -28], [14, -28], [-14, 8], [14, -4]]) VD.plant(x, z, 1.4 + ((x * 7 + z) % 5 + 5) % 5 * 0.15);
-  for (const [x, z] of [[-11, OS - 0.8], [-24, 26], [24, 26], [-20, -50], [20, -50], [-24, -8], [24, -16]]) VD.roses(x, z, 0.5);
+  const plants = [[-HALLWAY.half - 2, OS - 0.8], [HALLWAY.half + 0.8, OS - 0.8], [-14, -28], [14, -28], [-14, 8], [14, -4]];
+  for (let z = ON + OC + 4; z < OS - OC; z += 12) { plants.push([X0 + 0.8, z]); if (z > 14 || z < -70) plants.push([X1 - 0.8, z]); }
+  for (let x = X0 + OC + 4; x < X1 - OC; x += 12) if (Math.abs(x) > 12) plants.push([x, ON + 0.8]);
+  for (const [x, z] of plants) VD.plant(x, z, 1.4 + ((x * 7 + z) % 5 + 5) % 5 * 0.15);
+  for (const [x, z] of [[-11, OS - 0.8], [-24, 26], [24, 26], [-20, -50], [20, -50], [-24, -8], [-14, -60], [14, -60], [-14, -100], [14, -100], [-14, -130], [14, -130], [-35, -80], [35, -90]]) VD.roses(x, z, 0.5);
   // balloon bunches
-  for (const [x, z] of [[-HALLWAY.half - 1, OS - 2], [HALLWAY.half + 4, OS - 2], [-24, 24], [24, 24], [-12, -30], [12, -30], [-20, -52], [20, -52], [-OW + 2, -12], [OW - 2, -16], [0, ON + 2]])
+  for (const [x, z] of [[-HALLWAY.half - 1, OS - 2], [HALLWAY.half + 4, OS - 2], [-24, 24], [24, 24], [-12, -30], [12, -30], [-20, -52], [20, -52], [X0 + 2, -12], [X0 + 2, -60], [-30, -110], [30, -110], [20, -80], [-20, -140 + 4], [40, 20]])
     for (let k = 0; k < 3; k++) VD.balloon(x + (k - 1) * 0.35, 2.6 + k * 0.3 + (k % 2) * 0.2, z + (k % 2) * 0.3, [VRED, VHOT, VPINK][k]);
   // fairy lights across the roof, and some glowing hearts on the walls
-  for (let z = ON + 6; z < OS; z += 9) VD.lights(new THREE.Vector3(-OW + 2, HH - 0.4, z), new THREE.Vector3(OW - 2, HH - 0.4, z + 3), 28, 1.6);
-  for (const [x, z, ry] of [[-OW + 0.08, -30, Math.PI / 2], [-OW + 0.08, -8, Math.PI / 2], [OW - 0.08, -30, -Math.PI / 2], [OW - 0.08, -1, -Math.PI / 2], [-6, ON + 0.08, 0], [6, ON + 0.08, 0]])
+  for (let z = ON + 6; z < OS; z += 12) VD.lights(new THREE.Vector3(X0 + 2, HH - 0.4, z), new THREE.Vector3(X1 - 2, HH - 0.4, z + 3), 40, 1.8);
+  for (const [x, z, ry] of [[X0 + 0.08, -30, Math.PI / 2], [X0 + 0.08, -8, Math.PI / 2], [X0 + 0.08, -80, Math.PI / 2], [X1 - 0.08, -90, -Math.PI / 2], [X1 - 0.08, -20, -Math.PI / 2], [-6, ON + 0.08, 0], [6, ON + 0.08, 0]])
     VD.heart(x, 7.5, z, 0.9, VHOT, ry, 0x500020);
   // a few real lights (soft pink-white)
-  for (const [x, z] of [[0, 14], [0, -54], [-20, -14], [20, -14]]) { const l = new THREE.PointLight(0xffe0ec, 2.0, 34, 1.1); l.position.set(x, HH - 2, z); group.add(l); }
+  for (const [x, z] of [[0, 14], [-28, -20], [-28, -95], [25, -100]]) { const l = new THREE.PointLight(0xffe0ec, 2.2, 44, 1.1); l.position.set(x, HH - 2, z); group.add(l); }
   // ---- Build 150: LORE WALLS. Cork boards with notes pinned up round the spawn hall: what
   // happened to the night shift at this warehouse. (Original story, made up for HUSH.)
   const LORE = [

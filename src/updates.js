@@ -5,6 +5,7 @@ import * as THREE from '../lib/three/three.module.js';
 
 // [build, title, what changed]. NEWEST FIRST. Add new builds at the top.
 export const UPDATES = [
+  [163, 'All in the lobby', 'The Gauntlet, item shop, head basketball and monster select are all out in the lobby now. And a cello you can play!'],
   [162, 'The new lobby', 'A big red Valentine octagon! Trampoline tower, a hole to the ocean, the Gauntlet obstacle course and cosy lounges.'],
   [161, 'The shark', 'A shark hunts the deep ocean! Swimming now works like arm-walking. The trampoline floors are twice as high.'],
   [160, 'Swim + raft recycler', 'Pull the water to swim forward (reaching back barely slows you). Big raft with a RECYCLER. BTM lobby: see everyone.'],

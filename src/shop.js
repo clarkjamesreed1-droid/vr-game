@@ -23,7 +23,8 @@ function canvasPlane(w, h, px = 512) {
   return { m, c, tex };
 }
 
-export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeModel }) {
+export function buildShop(parent, parentOrigin, colliders, { at, rotY, open = false }, { makeModel }) {
+  const c0 = colliders.length;
   const group = new THREE.Group();
   group.position.copy(at);
   group.rotation.y = rotY;
@@ -56,7 +57,14 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
   box(-HW - T, 0, 0, -DOOR, H, 0.2, wall);
   box(DOOR, 0, 0, HW + T, H, 0.2, wall);
   box(-DOOR, DOOR_H, 0, DOOR, H, 0.2, wall);
-  const SHELL = group.children.length;   // walls/floor/ceiling so far; the rest is 'content'
+  let SHELL = group.children.length;   // walls/floor/ceiling so far; the rest is 'content'
+  // Build 163: an OPEN shop (no ceiling, side or front walls: it stands right in the lobby). The back
+  // wall with the magic mirror stays; the dark 'reflection' room behind it is made solid.
+  if (open) {
+    for (const i of [10, 9, 8, 7, 6, 1]) { group.remove(group.children[i]); colliders.splice(c0 + i, 1); }
+    SHELL -= 6;
+    solid(-HW - 0.1, 0, D, HW + 0.1, H + 0.2, 2 * D + 0.1);
+  }
   // Gold frame around the mirror; invisible glass you can't walk through.
   box(-MIRROR_W - 0.12, MIRROR_Y0 - 0.1, D - 0.06, -MIRROR_W, MIRROR_Y1 + 0.12, D, trim, false);
   box(MIRROR_W, MIRROR_Y0 - 0.1, D - 0.06, MIRROR_W + 0.12, MIRROR_Y1 + 0.12, D, trim, false);
@@ -217,7 +225,7 @@ export function buildShop(parent, parentOrigin, colliders, { at, rotY }, { makeM
       const inside = this.contains(me.head);
       // Mannequins are only drawn when you are in the shop or near its door (build 58).
       toLocal(me.head, _l);
-      const near = inside || (_l.z > -9 && Math.abs(_l.x) < HW + 8);
+      const near = inside || (_l.z > -22 && _l.z < D + 4 && Math.abs(_l.x) < HW + 18);   // (build 163: the shop is open: seen from further)
       this.near = near;
       content.visible = near;
       for (const d of displays) { d.down = false; d.man.visible = near; }

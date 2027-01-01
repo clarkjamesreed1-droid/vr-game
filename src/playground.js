@@ -128,18 +128,21 @@ export function buildPlayground(group, O, colliders, opts) {
   box(LAVA.x0, -1, Z0, X1, -0.02, Z1, null);                                   // under the lava
   place(new THREE.BoxGeometry(LAVA.x1 - LAVA.x0, 0.04, LAVA.z1 - LAVA.z0), lavaMat, (LAVA.x0 + LAVA.x1) / 2, 0.0, (LAVA.z0 + LAVA.z1) / 2);
   box(LAVA.x0, -1, Z0, X1, 0, LAVA.z0, floorMat);
-  box(X0, H, Z0, X1, H + 0.3, Z1, steel);
-  box(X1, 0, Z0, X1 + T, H, Z1, wallMat);
-  box(X0, 0, Z1, X1, H, Z1 + T, wallMat);
+  const open = !!opts.open;
+  if (open) wallMat.color.setHex(0xc41a34);   // the lobby's red   // build 163: OPEN (right in the lobby): no roof or walls, just a low wall behind the hoop
+  if (!open) { box(X0, H, Z0, X1, H + 0.3, Z1, steel); box(X1, 0, Z0, X1 + T, H, Z1, wallMat); }
+  box(X0, 0, Z1, X1, open ? 4 : H, Z1 + T, wallMat);
   // back wall, with a narrow doorway to the MONKEY CANNON hall (cannon.js) at the end of the walkway beside the range
+  if (!open) {
   box(X0, 0, Z0 - T, 25.8, H, Z0, wallMat);
   box(27.0, 0, Z0 - T, X1, H, Z0, wallMat);
   box(25.8, 3, Z0 - T, 27.0, H, Z0, wallMat);
   box(16.0, 0, Z0, X0, H, -14, wallMat);                                       // west wall past the hall
   box(16.0, 9, -14, X0, H, Z1, wallMat);                                       // above the hall's wall
+  }
   // Lamps along the ceiling (glowing strips) + two lights.
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff2d0 });
-  for (const x of [21, 30, 39, 47]) for (const z of [-8, -20, -31]) place(new THREE.BoxGeometry(1.6, 0.08, 0.3), lampMat, x, H - 0.1, z);
+  if (!open) for (const x of [21, 30, 39, 47]) for (const z of [-8, -20, -31]) place(new THREE.BoxGeometry(1.6, 0.08, 0.3), lampMat, x, H - 0.1, z);
   for (const [x, z] of [[22, -12], [38, -18]]) { const l = new THREE.PointLight(0xfff0d8, 3.2, 30, 1.2); l.position.set(x, H - 1.5, z); group.add(l); }
   const lavaLight = new THREE.PointLight(0xff5010, 2.2, 16, 1.5);
   lavaLight.position.set(38, 1.2, -18); group.add(lavaLight);

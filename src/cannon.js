@@ -79,16 +79,20 @@ export function buildCannon(group, O, colliders, opts) {
 
   // Shell (the south wall is the warehouse's north wall, which has the doorway).
   box(x0, -1, z0, x1, 0, z1, floor);
+  const open = !!opts.open;
+  if (open) wall.color.setHex(0xc41a34);   // the lobby's red   // build 163: OPEN (in the lobby): only the far wall with the target
+  box(x0, 0, z0 - T, x1, h, z0, wall);
+  if (!open) {
   box(x0, h, z0, x1, h + 0.3, z1, steel);
   box(x0 - T, 0, z0, x0, h, z1, wall);
   box(x1, 0, z0, x1 + T, h, z1, wall);
-  box(x0, 0, z0 - T, x1, h, z0, wall);
   box(x0, 10, z1, x1, h, z1 + T, wall);                                       // above the warehouse (10 m tall)
   box(x0, 0, z1, CANNON_DOOR.x0, 10, z1 + T, wall);
   box(CANNON_DOOR.x1, 0, z1, x1, 10, z1 + T, wall);
   box(CANNON_DOOR.x0, CANNON_DOOR.h, z1, CANNON_DOOR.x1, 10, z1 + T, wall);
+  }
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff2d0 });
-  for (const z of [-40, -48, -56, -63]) for (const x of [21, 28, 35]) place(new THREE.BoxGeometry(1.6, 0.08, 0.3), lampMat, x, h - 0.1, z);
+  if (!open) for (const z of [-40, -48, -56, -63]) for (const x of [21, 28, 35]) place(new THREE.BoxGeometry(1.6, 0.08, 0.3), lampMat, x, h - 0.1, z);
   for (const z of [-40, -51, -61]) { const l = new THREE.PointLight(0xfff0d8, 6, 32, 1.1); l.position.set(26.4, h - 1.5, z); group.add(l); }
   // Foam mats under the target (soft landing, just for looks).
   for (let i = 0; i < 18; i++) place(new THREE.BoxGeometry(0.9, 0.35, 0.9), foam, BULL.x - 4 + (i % 9) * 1, 0.175, z0 + 0.5 + Math.floor(i / 9) * 1, 0, (i * 0.37) % 0.3, 0);

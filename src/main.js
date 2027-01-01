@@ -74,6 +74,7 @@ import { VoteCycle, PHASES } from './vote.js';
 import { Net, MAX_PLAYERS } from './net.js';
 import { buildHub, HUB_ORIGIN, MONSTER_ROOM as HUB_MONSTER_ROOM, SHOP_ROOM, DEV_FRAME, CANNON_FRAME, FUN_FRAME } from './hub.js';
 import { buildGauntlet } from './gauntlet.js';
+import { buildCello } from './cello.js';
 import { HALL, GROW } from './hall.js';
 import { buildShop } from './shop.js';
 import { buildZipline } from './zipline.js';
@@ -88,7 +89,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'The new lobby - build 162';
+export const BUILD = 'All in the lobby - build 163';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -411,7 +412,7 @@ const hubFun = hub ? buildHubFun(FUN_AT.g, FUN_AT.O, hub.colliders, { sound, pul
 // The play warehouse (head hoops, target range, obstacle race), through the
 // door in the hall's right wall.
 const play = hub && !TEST_ROOM ? buildPlayground(WING.g, WING.O, hub.colliders, {
-  scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
+  open: true, scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
   makeHead: (i) => { const s = makeSurvivor([0, 3, 5, 7][i] % MONKEY_COLORS.length, 1); s.root.updateMatrixWorld(true); return s.detach('head', scene); },
   earn: (n, why) => earnCoins(n, why),
   announce: (lines, secs, color) => hud.announce(lines, secs, color),
@@ -420,7 +421,7 @@ const play = hub && !TEST_ROOM ? buildPlayground(WING.g, WING.O, hub.colliders, 
 }) : null;
 // The monkey cannon (a hall behind the play warehouse).
 const cannon = hub && !TEST_ROOM ? buildCannon(WING.g, WING.O, hub.colliders, {
-  scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
+  open: true, scene, sound, pulse: (i, s, ms) => pulse(i, s, ms),
   earn: (n, why) => earnCoins(n, why),
   announce: (lines, secs, color) => hud.announce(lines, secs, color),
   onBest: (game, score) => { if (boardOnline()) submitScore(game, myName, score).then(() => refreshBoard()).catch(() => {}); else play?.drawBoard(); },
@@ -435,6 +436,8 @@ const gauntlet = hub && !TEST_ROOM ? buildGauntlet(hub.group, HUB_ORIGIN, hub.co
   announce: (lines, secs, color) => hud.announce(lines, secs, color),
   teleport: (p) => { loco.setSpawn(new THREE.Vector3(p.x, p.y + SPAWN_DROP + 0.15, p.z)); loco.spawn.copy(hub.spawn).setY(SPAWN_DROP); loco.velocity.set(0, 0, 0); rig.position.copy(loco.rig); },
 }) : null;
+// Build 163: a cello you can play, in the lobby (front left, by the lounge).
+const cello = hub && !TEST_ROOM ? buildCello(hub.group, HUB_ORIGIN, { sound, pulse: (i, s, ms) => pulse(i, s, ms), at: { x: -12, z: 26.5 }, ry: 0 }) : null;
 // Party mode (a developer power): disco in the hall for everyone in the hub.
 const party = hub && !TEST_ROOM ? buildParty(hub.group, HUB_ORIGIN, { scene, sound }) : null;
 // The online high-score board (once Firebase is set up in scores.js).
@@ -1573,9 +1576,9 @@ function updateZoneLights(head) {
   }
   const lx = head.x - HUB_ORIGIN.x;
   const hubRoom = monsterRooms.find((m) => m.place === 'hub')?.room;
-  for (const l of zoneLights.wing) l.visible = lx > HALL.x1 - 5;
+  for (const l of zoneLights.wing) l.visible = lx > 22;   // (build 163: the play area is open, on the right of the lobby)
   // The warehouse's heads are lots of little meshes: only drawn from near the warehouse (or if one is out in the hall).
-  if (play) for (const hd of play.heads) hd.obj.visible = lx > HALL.x1 - 5 || hd.held >= 0 || hd.obj.position.x - HUB_ORIGIN.x < HALL.x1 + 0.3;
+  if (play) for (const hd of play.heads) hd.obj.visible = true;
   for (const l of zoneLights.shop) l.visible = !!shop?.near;
   for (const l of zoneLights.mroom) l.visible = hubRoom?.near !== false;
 }
@@ -1728,7 +1731,7 @@ function goHub(quiet = false) {
   useMap(null);
   loco.boxes = hub.colliders; // only bump into what's around you (faster)
   showPlace('hub');
-  setFog(30, 150);   // (build 162: the new lobby is much bigger)
+  setFog(50, 240);   // (build 162/163: the new lobby is very big)
   if (!quiet) hud.announce(['HUSH', 'The trampoline tower takes you to the portals', 'Computer on your right: friends, name, colour'], 5);
 }
 
@@ -4015,6 +4018,7 @@ function frame(time) {
       else if (z?.release) loco.velocity.copy(z.release);
     }
     hubFun?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, trigger: pressed(i, BTN.trigger) } : null)));
+    cello?.update(dt, [0, 1].map((i) => (handLocals[i] ? { pos: loco.hands[i].visual, quat: aimQuat(i), grip: grabPressed(i) } : null)));
     gauntlet?.update(dt, performance.now() / 1000, headWorld, [0, 1].map((i) => (handLocals[i] ? loco.hands[i].visual : null)));   // build 162
     if (play) {
       const pr = play.update({
@@ -4450,8 +4454,8 @@ function frame(time) {
     scene.fog.color.setHex(0x9a7a88); scene.background.copy(scene.fog.color);
   }
   // Build 162: the new lobby is big (and the gauntlet is long): see further there.
-  if (gameState === 'hub' && camera.far !== 190) { camera.far = 190; camera.updateProjectionMatrix(); }
-  else if (gameState !== 'hub' && gameState !== 'ocean' && gameState !== 'hotel' && camera.far === 190) { camera.far = 80; camera.updateProjectionMatrix(); }
+  if (gameState === 'hub' && camera.far !== 260) { camera.far = 260; camera.updateProjectionMatrix(); }
+  else if (gameState !== 'hub' && gameState !== 'ocean' && gameState !== 'hotel' && camera.far === 260) { camera.far = 80; camera.updateProjectionMatrix(); }
   if (gameState === 'ocean' && ocean && lighting) {   // build 155: blue water, darker the deeper you go; a blue sky above it
     const depth = Math.max(0, ocean.w.surfaceY - headWorld.y), k = Math.min(1, depth / 45);
     // Build 157: it's NIGHT (dark sky, moonlight), and the X-ray goggles turn everything green and let you see further.
@@ -4511,4 +4515,4 @@ document.getElementById('joinBtn')?.addEventListener('click', () => {
 });
 
 // Debug hooks (used by automated checks; harmless for players).
-window.__hush = { gauntlet, ocean, oceanWorld, goOcean, replay, lastS, nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };
+window.__hush = { cello, gauntlet, ocean, oceanWorld, goOcean, replay, lastS, nv, goNv, renderer, voice, hotel, hotelWorld, goHotel, lab, labWorld, goLab, mvm, mvmWorld, goMvm, elev, elevWorld, goElev, grav, gravWorld, goGrav, pb, pbWorld, goPb, carn, carnWorld, goCarn, granny, grannyWorld, goGranny, escQ, escRoom, goEscRoom, devRoom, devButton, updateBoard, get tinyNow() { return tinyNow; }, survival, station, itemRoom, goSurvival, mic, forest, forestWorld, goForest, setDebugInput(d) { debugInput = d; }, grab, gore, updateGrab, get role() { return role; }, get monsters() { return monsters; }, get bot() { return bot; }, get myHp() { return myHp; }, get koT() { return koT; }, get mySaw() { return mySaw; }, get myTrident() { return myTrident; }, takePunch, sawCut, tridentStab, loco, scene, BUILD, round, scrolls, lobby, vote, goHub, goLobby, hub, startRound, handleEvents, get state() { return gameState; }, scare, jumpScare(after, skin) { scare.done = false; if (skin) scareSkin = skin; jumpScare(after); }, get world() { return world; }, get grid() { return grid; }, worlds, useMap, markers, terminalKey, get myName() { return myName; }, get isDev() { return isDev; }, set isDev(v) { isDev = v; }, get playerSize() { return playerSize; }, play, devPowers, cannon, freeCannon, party, get myColor() { return myColor; }, get termPage() { return termPage; }, get typedCode() { return typedCode; }, net, remotes, get remote() { return [...remotes.values()][0]; }, get beingHeld() { return !!beingHeldBy; }, get roundPlayers() { return roundPlayers; }, get myDead() { return myDead; }, daily, challenge, dailyBoard, get disguise() { return disguise; }, get mimic() { return mimic; }, get mimicOf() { return mimicOf; }, get mimicCool() { return mimicCool; }, get decoys() { return decoys; }, get hideMode() { return hideMode; }, get mySpeed() { return mySpeed; }, get infection() { return infection; }, onInfected, ghostPowers, get flickerAt() { return flickerAt; }, isGhost, get myOut() { return myOut; }, iEscaped, lobbyFun, hubFun, monsterRooms, refreshMonsterRooms, monsterSkins: { MONSTER_SKINS, escapes, setEscapes, mySkin, selectSkin }, get blackoutNow() { return blackoutNow; }, get stunT() { return stunT; }, get screamCooldown() { return screamCooldown; }, get shadowT() { return shadowT; }, get blurT() { return blurT; }, shop, vents, hazards, get hubDeath() { return hubDeath; }, zip, coinsApi: { coins, setCoins, wearing, buy, toggleWear }, earnCoins, get frozen() { return !!frozenAt; }, arms, setMyColor, get myShoulders() { return arms.lastShoulders; }, radio, hallu, mirrors, mine, mineWorld, waterWorld, goMine, mineSave, swimStroke, SWIM, progress, get sanity() { return sanity; }, set sanity(v) { sanity = v; }, get radioNoiseList() { return radioNoiseList; } };

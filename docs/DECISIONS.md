@@ -741,3 +741,12 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - camera.far is 190 in the hub, set back to 80 elsewhere (the ocean and the hotel set their own).
 - valentine.js: a kit of decoration helpers. Walls are one plain red colour (WALL_RED), as the player asked.
 - gauntlet.js: the obstacle course. Bobbing-platform colliders move each frame. Head below -1.3, or a hammer within 0.95 m of your head or hands, sends you to the last checkpoint.
+
+## Build 163
+- HALL = x -48..68, z -142..34 (OCT_CHAMFER 26). No doorways except the hallway.
+- buildShop / buildMonsterRoom take `open`: their ceiling, side and front walls (meshes and colliders) are removed, and the back wall stays. The shop's reflection room behind the mirror is made solid. The shop's mannequins show from about 20 m away.
+- buildPlayground / buildCannon take `opts.open`: no roof or walls, except the playground's south wall (4 m tall, behind the hoop) and the cannon's far wall (the target). Both are painted red.
+- Gauntlet: no walls or roof; the goo pit is a trench in the lobby floor, with a white rim and red sides.
+- Lobby floor: one ShapeGeometry (the octagon with holes where the areas have their own floors). Its collision is a grid of boxes over the whole bounding box, minus the same holes.
+- Wing lights are on when x > 22; the heads are always visible.
+- cello.js: Web Audio, with one bowed voice per string (2 detuned saws, vibrato, lowpass, a body peak) through a PositionalAudio on the cello. Bowing level = the hand's sideways speed in the bow zone. The string is picked by height band. A fingered semitone (0-12) comes from the other hand's height on the neck. Plucks are short triangle notes. The cello has no collider, so your hands never push you off it.
