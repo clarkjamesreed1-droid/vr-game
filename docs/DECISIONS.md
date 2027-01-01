@@ -626,3 +626,7 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 ## Build 139
 - Last survivor: world.setLast(k) blends the hemisphere, ambient, panel and fog colours towards the alarm red, with a slow pulse. k eases in over about 2 s. sound.setLast() is a detuned D drone, a 0.9 s tick-tock and a sparse high note. Only after setLast(0) does it stop, 3 s later.
 - Death replay: recordReplay samples every 0.05 s (head, view yaw, hand positions, nearest monster's eyes within 18 m) into a 2.5 s ring buffer, only while you're alive in play. On death it's frozen (needs 10+ frames that had a monster). It plays after the scare at 0.65x into a 640x400 render target. The camera is at the monster's eyes looking at your head, FOV = 2*atan(1/d), clamped to 22..70. Monster models and the replay body are toggled around that render, so neither shows in your own view. The round's endTimer is stretched to 9 s so there's time to watch, and the results board waits for it.
+
+## Build 140
+- organs.js: cheeseMats() (yellow, glossy Phong, streaks and bubbles), stringCheese (a lumpy glob with drooping strings and drips), cheeseDangle, cheeseCoil, cheeseBundle, cheeseString (has userData.tip, like hangingSpine, so the head still drips from its end). crossSectionMat('cheese-*') draws a fur ring filled with cheese.
+- creatures.js makeSurvivor and makeLooseArm use the cheese versions. gore.spill/burst make stringCheese globs (they stay pickable organs, p.organ). gore.tether uses the cheese material. Blood splashes are unchanged.

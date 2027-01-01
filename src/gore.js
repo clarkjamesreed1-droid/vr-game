@@ -7,7 +7,7 @@
 //  - Tethers: a stretchy string of intestines between two torn halves that
 //    sags, then snaps with a spray when pulled too far.
 import * as THREE from '../lib/three/three.module.js';
-import { organMats, makeOrgan } from './organs.js';
+import { organMats, makeOrgan, stringCheese, cheeseMats } from './organs.js';
 
 // Everything stays until the round is over (clear()); these caps are only
 // a safety net far beyond what one round makes.
@@ -197,7 +197,7 @@ export class Gore {
   // Spill organs out of a wound at a world point, thrown along `dir`.
   spill(at, dir, kinds) {
     for (const kind of kinds) {
-      const o = makeOrgan(kind, 0.9 + Math.random() * 0.3);
+      const o = stringCheese(kind === 'meat' ? 0.7 + Math.random() * 0.3 : 1 + Math.random() * 0.4, 3);   // (build 140: players are full of melted cheese)
       o.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.12));
       o.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       this.scene.add(o);
@@ -238,7 +238,7 @@ export class Gore {
     this.splash(at, 150, 3.4, null);                                    // everywhere
     this.splash(at, 40, 1.6, new THREE.Vector3(0, -1, 0), 0.9);        // pouring out of your fist
     for (let i = 0; i < 3; i++) {
-      const o = makeOrgan('meat', 0.35 + Math.random() * 0.25);
+      const o = stringCheese(0.4 + Math.random() * 0.25, 1);
       o.position.copy(at); o.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       this.scene.add(o);
       const p = this.drop(o, new THREE.Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3), 0.015, true);
@@ -256,7 +256,7 @@ export class Gore {
   // A stretchy string of guts between two objects (offsets in their local
   // space). It sags, and snaps with a spray when longer than maxLen.
   tether(a, offA, b, offB, maxLen = 1.1) {
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), organMats().gut);
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), cheeseMats().cheese);   // (build 140) a stretchy string of melted cheese
     mesh.frustumCulled = false;
     this.scene.add(mesh);
     this.tethers.push({ a, offA: offA.clone(), b, offB: offB.clone(), maxLen, mesh, wob: Math.random() * 6 });

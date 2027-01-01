@@ -144,6 +144,12 @@ export function crossSectionMat(kind, furHex = 0x111018) {
     const c = S / 2;
     const ring = (r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(c, c, r, 0, 6.3); g.fill(); };
     const at = (x, y, r, fill, stroke = null, w = 0) => { g.fillStyle = fill; g.beginPath(); g.arc(c + x * c, c + y * c, r * c, 0, 6.3); g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = w * c; g.stroke(); } };
+    if (kind.startsWith('cheese')) {   // build 140: the cut face of a survivor is solid string cheese
+      ring(c, fur); ring(c * 0.93, '#f5b322'); mottle(g, S, 40, [255, 220, 100], 0.5, 6, 30); mottle(g, S, 25, [200, 110, 0], 0.35, 6, 22);
+      for (let i = 0; i < 160; i++) { const r = rnd(0.05, 0.9) * c, a0 = rnd(0, 6.3); g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,235,150,0.6)' : 'rgba(190,105,0,0.35)'; g.lineWidth = rnd(0.6, 2); g.beginPath(); g.arc(c, c, r, a0, a0 + rnd(0.3, 1.6)); g.stroke(); }
+      for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(255,245,190,0.5)'; g.fillRect(c + rnd(-0.8, 0.8) * c, c + rnd(-0.8, 0.8) * c, 2, 2); }
+      return;
+    }
     ring(c, fur);                         // skin + fur
     ring(c * 0.93, '#d9b56a');            // fat
     ring(c * 0.85, '#7a1012');            // muscle
@@ -179,7 +185,7 @@ export function crossSectionMat(kind, furHex = 0x111018) {
     mottle(g, S, 14, [110, 0, 0], 0.6, 6, 26);              // smeared blood
   });
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
-  _sections[key] = new THREE.MeshPhongMaterial({ map, bumpMap: map, bumpScale: 1.5, specular: 0x886666, shininess: 90 });
+  _sections[key] = kind.startsWith('cheese') ? new THREE.MeshPhongMaterial({ map, bumpMap: map, bumpScale: 0.6, specular: 0xfff0c0, shininess: 110 }) : new THREE.MeshPhongMaterial({ map, bumpMap: map, bumpScale: 1.5, specular: 0x886666, shininess: 90 });
   return _sections[key];
 }
 
@@ -439,5 +445,82 @@ export function hangingSpine(n = 20, size = 1) {
   g.add(tube([V(0.0, 0, 0.012), V(-0.004, -0.05, 0.015), V(0.004, -0.08, 0.02)], 0.008, m.gut));
   for (const s of [-1, 1]) g.add(tube([V(s * 0.03, 0, 0.025), V(s * 0.035, -0.035, 0.03), V(s * 0.03, -0.06, 0.03)], 0.006, m.artery));
   g.scale.setScalar(size);
+  return g;
+}
+
+// ---- Build 140: STRING CHEESE insides for the players ---------------------------------
+// Survivors aren't full of organs any more: they're full of stringy, slimy, melted yellow cheese.
+// Globs of it, gooey strings dangling out of torn halves, a long stretched string out of a torn-off head.
+let CM = null;
+export function cheeseMats() {
+  if (CM) return CM;
+  // melted yellow cheese: glossy, slimy, with darker orange streaks and little bubbles
+  const t = canvasTex(256, (g, S) => {
+    g.fillStyle = '#f7b928'; g.fillRect(0, 0, S, S);
+    mottle(g, S, 60, [255, 214, 90], 0.5, 8, 34);
+    mottle(g, S, 40, [214, 120, 10], 0.35, 6, 26);
+    for (let i = 0; i < 220; i++) { const x = Math.random() * S; g.strokeStyle = Math.random() < 0.5 ? rgba(255, 230, 130, rnd(0.2, 0.5)) : rgba(190, 110, 0, rnd(0.15, 0.35)); g.lineWidth = rnd(0.6, 2.4); g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd(-8, 8), S * 0.33, x + rnd(-8, 8), S * 0.66, x + rnd(-6, 6), S); g.stroke(); }
+    for (let i = 0; i < 90; i++) { const x = Math.random() * S, y = Math.random() * S, r = rnd(1, 4); g.fillStyle = rgba(255, 245, 190, 0.5); g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); }
+  }, 1);
+  CM = {
+    cheese: new THREE.MeshPhongMaterial({ map: t, bumpMap: t, bumpScale: 0.6, color: 0xffffff, specular: 0xfff0c0, shininess: 110, emissive: 0x2a1200 }),
+  };
+  return CM;
+}
+// A slimy glob of melted cheese with gooey strings drooping off it.
+export function stringCheese(size = 1, peel = 3) {
+  const m = cheeseMats(), g = new THREE.Group();
+  const R = 0.03 * size;
+  g.add(lumpy(m.cheese, R * 1.3, R, R * 1.1, 0.3));
+  for (let i = 0; i < peel + 1; i++) {   // strings of goo stretching down and out
+    const a = Math.random() * Math.PI * 2, out = V(Math.cos(a), 0, Math.sin(a));
+    const top = out.clone().multiplyScalar(R * 0.9), len = rnd(0.05, 0.14) * size;
+    const mid = top.clone().addScaledVector(out, len * 0.35).add(V(0, -len * 0.4, 0));
+    const end = top.clone().addScaledVector(out, len * 0.45).add(V(0, -len, 0));
+    g.add(tube([top, mid, end], R * rnd(0.12, 0.22), m.cheese));
+    const drop = lumpy(m.cheese, R * 0.25, R * 0.35, R * 0.25, 0.2); drop.position.copy(end); g.add(drop);   // a drip at the end
+  }
+  g.userData.cheese = true;
+  return g;
+}
+// A pulled string of cheese hanging down, splitting into thinner strings at the end.
+export function cheeseDangle(length = 0.4, size = 1) {
+  const m = cheeseMats(), g = new THREE.Group();
+  const pts = []; let x = 0, z = 0;
+  for (let i = 0; i <= 6; i++) { pts.push(V(x, -length * i / 6, z)); x += rnd(-0.015, 0.015) * size; z += rnd(-0.015, 0.015) * size; }
+  g.add(tube(pts, 0.011 * size, m.cheese, null, 0.25));
+  const e = pts[pts.length - 1];
+  for (let k = 0; k < 3; k++) g.add(tube([e.clone().add(V(0, 0.02, 0)), e.clone().add(V(rnd(-0.02, 0.02), -0.03, rnd(-0.02, 0.02))), e.clone().add(V(rnd(-0.03, 0.03), -rnd(0.05, 0.09), rnd(-0.03, 0.03)))], 0.003 * size, m.cheese));
+  return g;
+}
+// A tangle of peeled cheese strings bulging out of a torn lower half.
+export function cheeseCoil(size = 1, loops = 3) {
+  const g = new THREE.Group(), m = cheeseMats();
+  for (let s = 0; s < 3; s++) {
+    const pts = []; let a = Math.random() * 6;
+    for (let i = 0; i <= loops * 6; i++) { a += 0.9 + Math.random() * 0.5; const r = (0.04 + Math.random() * 0.03) * size; pts.push(V(Math.cos(a) * r, (Math.random() - 0.2) * 0.05 * size, Math.sin(a) * r)); }
+    g.add(tube(pts, 0.009 * size, m.cheese, null, 0.2));
+  }
+  for (let i = 0; i < 3; i++) { const st = stringCheese(0.8 * size, 2); st.position.set(rnd(-0.04, 0.04) * size, 0.02, rnd(-0.04, 0.04) * size); st.rotation.set(rnd(-0.5, 0.5), rnd(0, 6), rnd(-0.5, 0.5)); g.add(st); }
+  return g;
+}
+// The inside of a torn upper half: packed with cheese globs.
+export function cheeseBundle(radius = 0.16) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2, r = i ? radius * 0.45 : 0;
+    const st = stringCheese(1.1, i % 2 ? 2 : 1);
+    st.position.set(Math.cos(a) * r, -0.02, Math.sin(a) * r); st.rotation.set(rnd(-0.15, 0.15), rnd(0, 6), rnd(-0.15, 0.15));
+    g.add(st);
+  }
+  return g;
+}
+// Out of a torn-off head: one long pulled string of cheese with a blob on the end (userData.tip, like hangingSpine).
+export function cheeseString(size = 1) {
+  const m = cheeseMats(), g = new THREE.Group();
+  const d = cheeseDangle(0.55 * size, size); g.add(d);
+  const tip = new THREE.Group(); tip.position.y = -0.55 * size; g.add(tip);
+  const blob = lumpy(m.cheese, 0.018, 0.024, 0.018, 0.3); tip.add(blob);
+  g.userData.tip = tip;
   return g;
 }

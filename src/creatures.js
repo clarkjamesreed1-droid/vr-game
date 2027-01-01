@@ -8,7 +8,7 @@ import { makeTrident } from './trident.js';
 import { lifelike } from './lifelike.js';
 import * as THREE from '../lib/three/three.module.js';
 import { mergeGeometries } from '../lib/three/BufferGeometryUtils.js';
-import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil, crossSectionMat } from './organs.js';
+import { organMats, ribsAndSpine, hangingSpine, gutDangle, gutCoil, crossSectionMat, stringCheese, cheeseMats, cheeseDangle, cheeseCoil, cheeseBundle, cheeseString } from './organs.js';
 import { makeMinotaur } from './minotaur.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -804,7 +804,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   const fur = M.fur;
   const pale = M.mask;
   const blob = (detail = 1) => new THREE.IcosahedronGeometry(1, detail);
-  const gore = organMats().flesh;
+  const gore = cheeseMats().cheese;   // (build 140) torn survivors show melted cheese, not flesh
 
   // Rest positions (root space).
   const HEAD = V(0, 1.1, 0.06), CHEST = V(0, 0.84, 0), HIPS = V(0, 0.6, 0), NECK = V(0, 1.0, 0.03);
@@ -830,7 +830,7 @@ export function makeSurvivor(ci = 0, size = 1) {
   patch.position.set(0, 0.76, 0.112);
   patch.rotation.x = 0;
   upper.add(patch);
-  const neck = limb(fur, 0.09, 0.08, 16);
+  const neck = limb(fur, 0.15, 0.135, 18);   // build 140: a thick neck (was 0.09 / 0.08)
   upper.add(neck);
   const aura = makeAura(40, 0.34, 1.0, 0.35, M.crack);
   upper.add(aura);
@@ -926,18 +926,18 @@ export function makeSurvivor(ci = 0, size = 1) {
 
   // Gore stumps, shown once a part is torn off.
   const furHex = new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex();
-  const neckStump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 20), crossSectionMat('neck', furHex));
+  const neckStump = new THREE.Mesh(new THREE.CircleGeometry(0.15, 24), crossSectionMat('cheese-neck', furHex));
   neckStump.rotation.set(-Math.PI / 2, 0, Math.PI); // front of the neck at the top of the picture
   neckStump.position.copy(NECK).add(V(0, 0.02, 0)); neckStump.visible = false;
   upper.add(neckStump);
-  const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), crossSectionMat('neck', furHex));
+  const headStump = new THREE.Mesh(new THREE.CircleGeometry(0.135, 24), crossSectionMat('cheese-neck', furHex));
   headStump.rotation.x = Math.PI / 2; headStump.position.set(0, -0.15, 0); headStump.visible = false;
   head.add(headStump);
-  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(1, 24), crossSectionMat('waist', furHex));
+  const waistTop = new THREE.Mesh(new THREE.CircleGeometry(1, 24), crossSectionMat('cheese-waist', furHex));
   waistTop.scale.set(BODY_R.x * 0.99, BODY_R.z * 0.99, 1);
   waistTop.rotation.x = Math.PI / 2; waistTop.position.set(0, 0.71, 0); waistTop.visible = false;
   upper.add(waistTop);
-  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(1, 24), crossSectionMat('waist', furHex));
+  const waistBottom = new THREE.Mesh(new THREE.CircleGeometry(1, 24), crossSectionMat('cheese-waist', furHex));
   waistBottom.scale.copy(waistTop.scale);
   waistBottom.rotation.set(-Math.PI / 2, 0, Math.PI); waistBottom.position.set(0, 0.71, 0); waistBottom.visible = false;
   lower.add(waistBottom);
@@ -1062,11 +1062,11 @@ export function makeSurvivor(ci = 0, size = 1) {
         torn.head = true;
         neckStump.visible = headStump.visible = true;
         // A long spine and windpipe hanging out of the head; a bone stub and shreds at the neck.
-        const spine = hangingSpine(20, 1);
+        const spine = cheeseString(1);   // (build 140: a long string of melted cheese, not a spine)
         addInside(head, spine, V(0, -0.14, -0.01));
         head.userData.spineTip = spine.userData.tip;
-        const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.05, 7), organMats().bone);
-        addInside(upper, stub, NECK.clone().add(V(0, 0.03, -0.01)));
+        const stub = stringCheese(0.7, 2);
+        addInside(upper, stub, NECK.clone().add(V(0, 0.02, 0)));
         for (let i = 0; i < 4; i++) {
           const shred = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), gore);
           shred.scale.set(0.02, 0.035, 0.02);
@@ -1079,13 +1079,13 @@ export function makeSurvivor(ci = 0, size = 1) {
       waistTop.visible = waistBottom.visible = true;
       waistFlesh.visible = false;
       // Upper half: ribs and spine showing, guts hanging out.
-      addInside(upper, ribsAndSpine(0.16), V(0, 0.705, 0));
-      addInside(upper, gutDangle(0.38), V(0.05, 0.7, 0.06));
-      addInside(upper, gutDangle(0.26), V(-0.07, 0.7, 0.02));
+      addInside(upper, cheeseBundle(0.16), V(0, 0.705, 0));   // (build 140: gooey cheese instead of organs)
+      addInside(upper, cheeseDangle(0.38), V(0.05, 0.7, 0.06));
+      addInside(upper, cheeseDangle(0.26), V(-0.07, 0.7, 0.02));
       // Lower half: a coil of guts bulging out of the top, one loop spilling over the edge.
-      const coil = gutCoil(1.4, 3);
+      const coil = cheeseCoil(1.4, 3);
       addInside(lower, coil, V(0, 0.73, 0));
-      addInside(lower, gutDangle(0.2), V(0.2, 0.73, 0.06)); // spilling over the edge
+      addInside(lower, cheeseDangle(0.2), V(0.2, 0.73, 0.06)); // spilling over the edge
       scene.attach(lower);
       return lower;
     },
@@ -1131,10 +1131,10 @@ export function makeLooseArm(ci = 0, size = 1) {
   const hand = makeMonkeyHand(1.8, ci, 1);
   hand.position.set(0, -0.38, 0);
   const flesh = organMats();
-  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), crossSectionMat('arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
+  const stump = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), crossSectionMat('cheese-arm', new THREE.Color(MONKEY_COLORS[colorIndex(ci)].fur).getHex()));
   stump.rotation.x = -Math.PI / 2; stump.position.y = 0.425;
-  const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.06, 7), flesh.bone);
-  bone.position.y = 0.45;
+  const bone = stringCheese(0.6, 2);   // (build 140) a glob of cheese where the bone was
+  bone.position.y = 0.44;
   g.add(a, hand, stump, bone);
   g.scale.setScalar(size);
   g.userData.color = ci;
