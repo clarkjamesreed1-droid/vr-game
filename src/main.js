@@ -89,7 +89,7 @@ import { makePaleMonster, makeMonsterModel, makeSurvivor, makeClawHand, makeMonk
 import { Gore } from './gore.js';
 import { Arms } from './arms.js';
 
-export const BUILD = 'All in the lobby - build 163';
+export const BUILD = 'Gallery lobby - build 164';
 { const el = document.getElementById('intro'); if (el) el.insertAdjacentHTML('beforeend', `<div id="buildTag" style="margin-top:10px;opacity:.7">${BUILD}</div>`); }   // check the page isn't an old cached copy
 
 const params = new URLSearchParams(location.search);
@@ -4449,9 +4449,9 @@ function frame(time) {
   // Build 148: the spawn (the warehouse hub) has normal lights: steady (no flicker from the
   // Backrooms lighting), brighter, and a soft grey haze instead of a pitch-black roof.
   if (gameState === 'hub' && lighting) {
-    lighting.hemi.color.setHex(0xfff0f4); lighting.hemi.intensity = 2.5;   // (build 162: a soft pink Valentine's glow)
-    lighting.ambient.color.setHex(0xffe4ee); lighting.ambient.intensity = 0.9;
-    scene.fog.color.setHex(0x9a7a88); scene.background.copy(scene.fog.color);
+    lighting.hemi.color.setHex(0xffffff); lighting.hemi.intensity = 2.4;   // (build 164: plain white light)
+    lighting.ambient.color.setHex(0xffffff); lighting.ambient.intensity = 0.9;
+    scene.fog.color.setHex(0x8a8a8a); scene.background.copy(scene.fog.color);
   }
   // Build 162: the new lobby is big (and the gauntlet is long): see further there.
   if (gameState === 'hub' && camera.far !== 260) { camera.far = 260; camera.updateProjectionMatrix(); }

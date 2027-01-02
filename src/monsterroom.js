@@ -62,7 +62,7 @@ export function buildMonsterRoom(parent, parentOrigin, colliders, { at, rotY, op
   box(DOOR, 0, 0, HW + T, H, 0.2, wall);
   let SHELL = group.children.length;   // walls/floor/ceiling so far; the rest is 'content'
   // Build 163: OPEN (in the lobby): no ceiling, side or front walls; the back wall stays behind the monsters.
-  if (open) wall.color.setHex(0xc41a34);   // the lobby's red
+  if (open) wall.color.setHex(0x151515);   // build 164: the lobby's black
   if (open) { for (const i of [6, 5, 4, 3, 1]) { group.remove(group.children[i]); colliders.splice(c0 + i, 1); } SHELL -= 5; }
   else box(-DOOR, DOOR_H, 0, DOOR, H, 0.2, wall);
   box(-HW, 0, DEPTH - 0.02, HW, 0.15, DEPTH, trim, false);  // skirting

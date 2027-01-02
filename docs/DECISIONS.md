@@ -750,3 +750,9 @@ The creator asked not to stick to walls. Hands now only grip surfaces that face 
 - Lobby floor: one ShapeGeometry (the octagon with holes where the areas have their own floors). Its collision is a grid of boxes over the whole bounding box, minus the same holes.
 - Wing lights are on when x > 22; the heads are always visible.
 - cello.js: Web Audio, with one bowed voice per string (2 detuned saws, vibrato, lowpass, a body peak) through a PositionalAudio on the cello. Bowing level = the hand's sideways speed in the bow zone. The string is picked by height band. A fingered semitone (0-12) comes from the other hand's height on the neck. Plucks are short triangle notes. The cello has no collider, so your hands never push you off it.
+
+## Build 164
+- hub.js: floorMat is plain white (0xf2f2f0), wallMat is black (0x151515), and signs are black on white (a vsign wrapper). The decorator now builds into decoG, and mergeByMaterial(decoG, group) merges it at the end (hub meshes 3521 -> 1980). There are no balloons, fairy lights, roses, hearts or pink point lights. Paintings are 10 canvas textures (PAINTINGS) on the straight and diagonal walls (diags[] keeps each diagonal wall's ends and normal).
+- Open rooms (monster select, playground, cannon) paint their leftover walls black. The gauntlet has black trench walls, a plain black sign on posts, and none of its 3 point lights.
+- Hub lighting is white (hemi 2.4, ambient 0.9), with grey fog 0x8a8a8a.
+- portalAt: the fallback (back-wall) portal test now also needs z > pz - 1.5 and |dx| < scale.

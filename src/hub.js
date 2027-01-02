@@ -16,7 +16,12 @@ import { cutWall, addView } from './hangout.js';
 import { placeProps } from './map.js';
 import { buildFloorHole } from './floorhole.js';
 import { HALL, moveX, moveZ } from './hall.js';
-import { decorator, tiles as vtiles, wallpaper as vwallpaper, signTex as vsign, RED as VRED, HOT as VHOT, PINK as VPINK } from './valentine.js';
+import { decorator, signTex as vsignRaw } from './valentine.js';
+import { mergeByMaterial } from './map.js';
+// Build 164: the lobby is plain now: a white floor, black walls with paintings, black-on-white signs.
+const vsign = (text, o = {}) => vsignRaw(text, { bg: '#ffffff', fg: '#111111', border: '#111111', hearts: false, ...o });
+const whiteFloor = () => new THREE.MeshLambertMaterial({ color: 0xf2f2f0 });
+const blackWall = () => new THREE.MeshLambertMaterial({ color: 0x151515 });
 export { HALL };
 
 export const HUB_ORIGIN = new THREE.Vector3(-200, 0, 0);
@@ -126,6 +131,22 @@ function signTex(text, { bg = '#111', fg = '#f0e0b0', border = '#9a8020', w = 51
   });
 }
 
+// Build 164: the lobby's paintings, drawn here (all made up for HUSH).
+const sky = (g, w, h, a, b) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.fillRect(0, 0, w, h); };
+const PAINTINGS = [
+  (g, w, h) => {
+    sky(g, w, h * 0.58, '#ff8a3a', '#ffd27a'); g.fillStyle = '#fff0a0'; g.beginPath(); g.arc(w / 2, h * 0.56, 46, 0, 7); g.fill(); g.fillStyle = '#1e4f8e'; g.fillRect(0, h * 0.58, w, h); g.strokeStyle = '#ffd27a'; g.lineWidth = 3; for (let y = h * 0.62; y < h; y += 14) { g.beginPath(); g.moveTo(w / 2 - 60 + (y % 30), y); g.lineTo(w / 2 + 60 - (y % 30), y); g.stroke(); } },   // sunset over the sea
+  (g, w, h) => { sky(g, w, h, '#0a0f2a', '#2a3a6a'); g.fillStyle = '#fff'; for (let i = 0; i < 70; i++) g.fillRect((i * 97) % w, (i * 53) % (h * 0.6), 2, 2); g.fillStyle = '#3a4a6a'; g.beginPath(); g.moveTo(0, h); g.lineTo(70, 150); g.lineTo(130, 230); g.lineTo(190, 120); g.lineTo(w, 220); g.lineTo(w, h); g.fill(); g.fillStyle = '#f0f4ff'; g.beginPath(); g.moveTo(70, 150); g.lineTo(55, 175); g.lineTo(88, 172); g.fill(); g.beginPath(); g.moveTo(190, 120); g.lineTo(170, 150); g.lineTo(212, 148); g.fill(); },   // mountains under the stars
+  (g, w, h) => { g.fillStyle = '#f4f0e6'; g.fillRect(0, 0, w, h); const c = ['#d42a2a', '#2a5ad4', '#f4c82a', '#111']; [[20, 20, 120, 140], [150, 20, 86, 80], [150, 110, 86, 190], [20, 170, 120, 130]].forEach(([x, y, ww, hh], i) => { g.fillStyle = c[i]; g.fillRect(x, y, ww, hh); }); g.fillStyle = '#111'; g.fillRect(140, 0, 10, h); g.fillRect(0, 160, w, 10); },   // blocks of colour
+  (g, w, h) => { sky(g, w, h * 0.7, '#8ad0ff', '#d8f0ff'); g.fillStyle = '#5aa040'; g.fillRect(0, h * 0.7, w, h); g.fillStyle = '#5a3a1a'; g.fillRect(w / 2 - 12, 140, 24, 110); g.fillStyle = '#2e7a2e'; for (const [x, y, r] of [[128, 110, 60], [85, 135, 42], [170, 135, 42], [128, 70, 40]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } },   // a big tree in a field
+  (g, w, h) => { g.fillStyle = '#2a2230'; g.fillRect(0, 0, w, h); g.fillStyle = '#8ab0c8'; g.beginPath(); g.moveTo(95, 300); g.lineTo(80, 200); g.lineTo(176, 200); g.lineTo(161, 300); g.fill(); g.strokeStyle = '#3a7a3a'; g.lineWidth = 4; const fl = [[90, 110, '#e84a6a'], [128, 80, '#f4d04a'], [166, 105, '#f08a3a'], [110, 140, '#c060e0'], [150, 140, '#f4f4f4']]; for (const [x, y] of fl) { g.beginPath(); g.moveTo(128, 200); g.lineTo(x, y); g.stroke(); } for (const [x, y, c] of fl) { g.fillStyle = c; for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + Math.cos(k) * 11, y + Math.sin(k) * 11, 9, 0, 7); g.fill(); } g.fillStyle = '#f4c020'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); } },   // flowers in a vase
+  (g, w, h) => { g.fillStyle = '#c8b090'; g.fillRect(0, 0, w, h); g.fillStyle = '#5a3a22'; g.beginPath(); g.ellipse(128, 150, 80, 90, 0, 0, 7); g.fill(); g.beginPath(); g.arc(52, 120, 26, 0, 7); g.arc(204, 120, 26, 0, 7); g.fill(); g.fillStyle = '#e8c8a0'; g.beginPath(); g.ellipse(128, 175, 52, 50, 0, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(104, 140, 9, 0, 7); g.arc(152, 140, 9, 0, 7); g.fill(); g.strokeStyle = '#3a2010'; g.lineWidth = 4; g.beginPath(); g.arc(128, 190, 20, 0.2, Math.PI - 0.2); g.stroke(); g.fillStyle = '#3a2a1a'; g.fillRect(0, 270, w, 50); },   // a monkey's portrait
+  (g, w, h) => { sky(g, w, h, '#2a7ab0', '#0a2a4a'); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3; for (let y = 40; y < h; y += 26) { g.beginPath(); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x / 20 + y) * 5); g.stroke(); } g.fillStyle = '#4a5a68'; g.beginPath(); g.moveTo(110, 170); g.lineTo(150, 170); g.lineTo(138, 110); g.fill(); },   // a shark fin in the sea
+  (g, w, h) => { sky(g, w, h, '#1a1030', '#3a2a50'); g.fillStyle = '#f0f0d0'; g.beginPath(); g.arc(196, 60, 30, 0, 7); g.fill(); g.fillStyle = '#0a0810'; g.fillRect(50, 160, 150, 160); g.beginPath(); g.moveTo(40, 160); g.lineTo(125, 90); g.lineTo(210, 160); g.fill(); g.fillRect(160, 100, 18, 40); g.fillStyle = '#f0c040'; for (const [x, y] of [[80, 190], [150, 190], [80, 250]]) g.fillRect(x, y, 22, 28); },   // a house at night
+  (g, w, h) => { sky(g, w, h, '#0a1a4a', '#1a3a8a'); g.strokeStyle = '#f4d860'; g.lineWidth = 5; for (let k = 0; k < 7; k++) { g.beginPath(); for (let a = 0; a < 12; a += 0.2) { const r = 6 + a * 4; g.lineTo(40 + k * 30 + Math.cos(a + k) * r * 0.4, 60 + (k % 3) * 60 + Math.sin(a + k) * r * 0.4); } g.stroke(); } g.fillStyle = '#0a0a18'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 260); g.lineTo(w, 230); g.lineTo(w, h); g.fill(); },   // swirly night sky
+  (g, w, h) => { g.fillStyle = '#5ab0e8'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; for (const [x, y] of [[50, 60], [190, 100], [90, 240]]) { g.beginPath(); g.arc(x, y, 22, 0, 7); g.arc(x + 22, y + 4, 18, 0, 7); g.arc(x - 20, y + 6, 16, 0, 7); g.fill(); } g.fillStyle = '#e02a2a'; g.beginPath(); g.ellipse(140, 150, 40, 50, 0, 0, 7); g.fill(); g.strokeStyle = '#333'; g.lineWidth = 2; g.beginPath(); g.moveTo(140, 200); g.quadraticCurveTo(120, 250, 145, 310); g.stroke(); },   // a red balloon in the sky
+];
+
 export function buildHub(scene, portalDefs) {
   const O = HUB_ORIGIN;
   const colliders = [];
@@ -153,9 +174,9 @@ export function buildHub(scene, portalDefs) {
   };
 
   const L = (c) => new THREE.MeshLambertMaterial({ color: c });
-  const floorMat = new THREE.MeshLambertMaterial({ map: vtiles([9, 8]) });          // (build 162: pink and cream tiles)
-  const wallMat = new THREE.MeshLambertMaterial({ map: vwallpaper([6, 1]) });        // (build 162: Valentine wallpaper)
-  const VD = decorator(group, O, colliders);
+  const floorMat = whiteFloor(), wallMat = blackWall();   // (build 164: plain white floor, black walls)
+  const decoG = new THREE.Group();                          // small decorations, merged into a few meshes at the end (build 164: much faster)
+  const VD = decorator(decoG, O, colliders);
   const tunnelMat = new THREE.MeshLambertMaterial({ map: concrete([2, 8]) });
   const steel = L(0x3a3c3d), darkSteel = L(0x1c1d1e), rust = L(0x6b3a1c), yellow = L(0x9a8020);
   const wood = L(0x5a4020), green = L(0x2a4a2a), red = L(0x5a1a14), rubber = L(0x151515);
@@ -205,20 +226,20 @@ export function buildHub(scene, portalDefs) {
   // monster select and the item shop as open areas.
   const X0 = HALL.x0, X1 = HALL.x1, ON = HALL.z0, OS = HALL.z1, OC = OCT_CHAMFER, OW = X1;
   const V = (c) => new THREE.MeshLambertMaterial({ color: c });
-  const tileMat = (w, d) => new THREE.MeshLambertMaterial({ map: vtiles([w / 2, d / 2]) });
+  const tileMat = () => floorMat;
   const OUT = [[X0 + OC, ON], [X1 - OC, ON], [X1, ON + OC], [X1, OS - OC], [X1 - OC, OS], [X0 + OC, OS], [X0, OS - OC], [X0, ON + OC]];
   const inOct = (x, z) => { let c = false; for (let i = 0, j = OUT.length - 1; i < OUT.length; j = i++) { const [xi, zi] = OUT[i], [xj, zj] = OUT[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
   // floor: the hole's own floor at the front; the rest one big tiled shape, with gaps where the areas
   // have floors of their own (the tower, the gauntlet's goo trench, the play area, the monster select, the shop, the dev room)
   const HOLE_R = [-12, -20, 12, OS - 0.05];
-  const hole = buildFloorHole(group, colliders, O, { x0: HOLE_R[0], x1: HOLE_R[2], z0: HOLE_R[1], z1: HOLE_R[3], mat: new THREE.MeshLambertMaterial({ map: vtiles([0.5, 0.5]) }) }, HOLE, 30);
+  const hole = buildFloorHole(group, colliders, O, { x0: HOLE_R[0], x1: HOLE_R[2], z0: HOLE_R[1], z1: HOLE_R[3], mat: floorMat }, HOLE, 30);
   const GAPS = [HOLE_R, [-RW - T, RZ - T, RW + T, TZ + T], [-9.3, -137.6, 9.3, -62.4], [30.1, -36.3, 64.6, -2.3], [30.1, -66.3, 54.3, -36.3], [30.4, 2.25, 37.1, 12.75], [-43.0, -1.7, -30.4, 9.7], [-30.2, -40, -19.8, -31]];
   { const V2 = (x, z) => new THREE.Vector2(x, -z);
     const shape = new THREE.Shape(OUT.map(([x, z]) => V2(x, z)));
     const rectPath = ([x0, z0, x1, z1]) => new THREE.Path([V2(x0, z0), V2(x0, z1), V2(x1, z1), V2(x1, z0)]);
     for (const g of GAPS) if (g[0] !== 30.1) shape.holes.push(rectPath(g));
     shape.holes.push(new THREE.Path([[30.1, -2.3], [30.1, -66.3], [54.3, -66.3], [54.3, -36.3], [64.6, -36.3], [64.6, -2.3]].map(([x, z]) => V2(x, z))));
-    const fl = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshLambertMaterial({ map: vtiles([0.5, 0.5]) }));
+    const fl = new THREE.Mesh(new THREE.ShapeGeometry(shape), floorMat);
     fl.rotation.x = -Math.PI / 2; group.add(fl);
     // collision: a grid cut at every edge (over the whole box; outside the octagon is behind its walls), cells outside every gap, joined into runs
     const xs = [...new Set([X0, X1, ...GAPS.flatMap((g) => [g[0], g[2]]), X0 + OC, X1 - OC])].sort((a, b) => a - b);
@@ -229,38 +250,33 @@ export function buildHub(scene, portalDefs) {
         if (ok && run < 0) run = i; if (!ok && run >= 0) { solid(xs[run], -1, zs[j], xs[i], 0, zs[j + 1]); run = -1; } } }
   }
   // roof, with the tower going up through it
-  const roofM = V(0xfbe4ee);
+  const roofM = V(0xdedede);
   for (const [x0, z0, x1, z1] of [[X0, ON, X1, RZ - T], [X0, TZ + T, X1, OS], [X0, RZ - T, -RW - T, TZ + T], [RW + T, RZ - T, X1, TZ + T]]) box(x0, HH, z0, x1, HH + 0.3, z1, roofM);
   // the 4 straight walls (only the front one has a doorway: the hallway)
   box(X0 - T, 0, ON + OC, X0, HH, OS - OC, wallMat); box(X1, 0, ON + OC, X1 + T, HH, OS - OC, wallMat);
   box(X0 + OC, 0, ON - T, X1 - OC, HH, ON, wallMat);
   box(X0 + OC, 0, OS, -HALLWAY.half, HH, OS + T, wallMat); box(HALLWAY.half, 0, OS, X1 - OC, HH, OS + T, wallMat); box(-HALLWAY.half, HALLWAY.h, OS, HALLWAY.half, HH, OS + T, wallMat);
   // the 4 diagonal walls: a turned slab to look at, and small steps of collision along its inside face
-  const CX = (X0 + X1) / 2, CZ = (ON + OS) / 2;
+  const CX = (X0 + X1) / 2, CZ = (ON + OS) / 2, diags = [];
   for (const [ax, az, bx, bz] of [[X0, ON + OC, X0 + OC, ON], [X1 - OC, ON, X1, ON + OC], [X1, OS - OC, X1 - OC, OS], [X0 + OC, OS, X0, OS - OC]]) {
     const len = Math.hypot(bx - ax, bz - az), mx0 = (ax + bx) / 2, mz0 = (az + bz) / 2, nx = Math.sign(mx0 - CX) * Math.SQRT1_2, nz = Math.sign(mz0 - CZ) * Math.SQRT1_2;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, HH, 0.5), new THREE.MeshLambertMaterial({ map: vwallpaper([len / 4, 1]) }));
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(len + 0.6, HH, 0.5), wallMat);
+    diags.push({ ax, az, bx, bz, len, nx, nz });
     slab.position.set(mx0 + nx * 0.25, HH / 2, mz0 + nz * 0.25); slab.rotation.y = -Math.atan2(bz - az, bx - ax); group.add(slab);
     for (let k = 0; k <= len; k += 0.4) { const px = ax + (bx - ax) * k / len + nx * 0.42, pz = az + (bz - az) * k / len + nz * 0.42; solid(px - 0.3, 0, pz - 0.3, px + 0.3, HH, pz + 0.3); }
   }
   // ---- the spawn hallway ----
   { const { half, len, h } = HALLWAY, z1 = OS + len;
-    box(-half, -1, OS, half, 0, z1, tileMat(2 * half, len));
+    box(-half, -1, OS, half, 0, z1, floorMat);
     box(-half, h, OS, half, h + 0.3, z1, roofM);
     box(-half - T, 0, OS, -half, h, z1, wallMat); box(half, 0, OS, half + T, h, z1, wallMat);
     box(-half - T, 0, z1, half + T, h, z1 + T, wallMat);
-    plane(7, 1.6, vsign("HAPPY VALENTINE'S DAY", { w: 1024, h: 234 }), 0, 4.2, z1 - 0.03, Math.PI);
-    VD.rug(0, z1 - 6, 2.2, VRED); VD.rug(0, OS + 8, 1.6, VHOT);
-    for (const z of [OS + 4, OS + 12, OS + 20]) VD.lights(new THREE.Vector3(-half, h - 0.3, z), new THREE.Vector3(half, h - 0.3, z + 2), 14, 0.7);
+    plane(6, 1.5, vsign('WELCOME TO HUSH', { w: 1024, h: 256 }), 0, 4.2, z1 - 0.03, Math.PI);
     for (const z of [OS + 3, z1 - 2]) { VD.plant(-half + 0.6, z); VD.plant(half - 0.6, z); }
-    VD.balloon(-half + 1, 3, z1 - 1, VRED); VD.balloon(-half + 1.4, 3.3, z1 - 1.5, VHOT); VD.balloon(half - 1, 3.2, z1 - 1.2, VPINK);
-    const hl = new THREE.PointLight(0xffd6e6, 2.0, 26, 1.1); hl.position.set(0, h - 1, OS + len / 2); group.add(hl);
   }
   // the lore boards (build 150) hang in the hallway now
   const LORE_AT = [[-HALLWAY.half + 0.03, OS + 6, Math.PI / 2], [-HALLWAY.half + 0.03, OS + 17, Math.PI / 2], [HALLWAY.half - 0.03, OS + 6, -Math.PI / 2], [HALLWAY.half - 0.03, OS + 12, -Math.PI / 2], [HALLWAY.half - 0.03, OS + 18, -Math.PI / 2], [-HALLWAY.half + 0.03, OS + 22, Math.PI / 2]];
-  // a heart arch where the hallway opens into the octagon, and the big sign
-  VD.arch(0, OS - 0.3, HALLWAY.half * 2 - 1, HALLWAY.h - 0.5, 0);
-  plane(12, 3, vsign('H U S H', { w: 1024, h: 256, fg: '#d01838', bg: '#fff0f4' }), 0, 11, OS - 0.05, Math.PI);
+  plane(12, 3, vsign('H U S H', { w: 1024, h: 256, fg: '#ffffff', bg: '#151515', border: null }), 0, 11, OS - 0.05, Math.PI);
   // ---- standing signs for the areas ----
   const post = (text, x, z, ry, w = 3.4) => { cyl(0.06, 3.4, x, 1.7, z, V(0xffffff), 8); plane(w, 0.75, vsign(text), x + Math.sin(ry) * 0.08, 3.5, z + Math.cos(ry) * 0.08, ry); plane(w, 0.75, vsign(text), x - Math.sin(ry) * 0.08, 3.5, z - Math.cos(ry) * 0.08, ry + Math.PI); };
   post('ITEM SHOP', -28.5, -3, Math.PI / 2);
@@ -270,10 +286,10 @@ export function buildHub(scene, portalDefs) {
   // ---- the developer room: a little building by the left wall (devroom.js builds its inside) ----
   { const x0 = DEV_FRAME.x + 4 - 0.2, x1 = DEV_FRAME.x + 14 + 0.2, z0 = DEV_FRAME.z + 14.0, z1 = DEV_FRAME.z + 14.4, dx = DEV_FRAME.x + DEV_DOOR_X, top = 4.4;
     box(x0, 0, z0, dx - 0.8, top, z1, wallMat); box(dx + 0.8, 0, z0, x1, top, z1, wallMat); box(dx - 0.8, 2.5, z0, dx + 0.8, top, z1, wallMat);
-    box(x0, top - 0.2, z0 - 0.15, x1, top + 0.25, DEV_FRAME.z + 23.2, V(0xb8285a), false);                  // a raspberry roof trim
+    box(x0, top - 0.2, z0 - 0.15, x1, top + 0.25, DEV_FRAME.z + 23.2, V(0x2a2a2a), false);                  // a dark roof trim
     plane(3.4, 0.62, vsign('DEVELOPER ROOM', { fg: '#ffd040', bg: '#2a1030', border: '#ffd040' }), dx, 3.45, z0 - 0.02, Math.PI);
     // pink wallpaper on its outside (the back and the open side face the lobby), and a sign round the back
-    const zb = DEV_FRAME.z + 23.2, skin = new THREE.MeshLambertMaterial({ map: vwallpaper([2.5, 1]) });
+    const zb = DEV_FRAME.z + 23.2, skin = V(0xf2f2f0);   // (build 164: a white building on the white floor... with black trim)
     box(x0, 0, zb, x1, top, zb + 0.05, skin, false); box(x1, 0, z0, x1 + 0.05, top, zb + 0.05, skin, false);
     plane(3.6, 0.62, vsign('DEVELOPER ROOM (door round the back)', { fg: '#ffd040', bg: '#2a1030', border: '#ffd040' }), (x0 + x1) / 2, 3.2, zb + 0.07, 0);
   }
@@ -295,34 +311,32 @@ export function buildHub(scene, portalDefs) {
   { const n = 14;
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; if (Math.abs(Math.sin(a) + 1) < 0.5) continue;   // open on the near (spawn) side
       const x = HOLE.x + Math.cos(a) * (HOLE.rx + 1.4), z = HOLE.z + Math.sin(a) * (HOLE.rz + 1.4);
-      cyl(0.05, 0.9, x, 0.45, z, V(0xffffff), 6); VD.heart(x, 1.05, z, 0.16, VRED, -a + Math.PI / 2); }
+      cyl(0.05, 0.9, x, 0.45, z, V(0x222222), 6); }
     const s = plane(2.4, 0.9, vsign('THE OCEAN\nJUMP IN!', { fg: '#1a60c0', border: '#40a0ff' }), HOLE.x, 1.6, HOLE.z + HOLE.rz + 1.6, Math.PI);
     cyl(0.05, 1.2, HOLE.x, 0.6, HOLE.z + HOLE.rz + 1.62, V(0xffffff), 6);
   }
-  // ---- cosy corners, plants, roses, balloons and lights (casual, and Valentine's) ----
-  // the lounge (front right) and a second one (front left, by the shop)
-  VD.rug(19, 21, 3.2, VHOT); VD.couch(19, 17.2, 0, VRED, 3); VD.couch(15.2, 21.5, Math.PI / 2, VPINK, 2.4); VD.couch(22.8, 21.5, -Math.PI / 2, VPINK, 2.4); VD.table(19, 21.3);
-  VD.teddy(18.2, 0.45, 17.3, 0, 1.2); VD.teddy(20, 0.45, 17.3, 0.3, 0.9);
-  VD.rug(-19, 20, 3, 0xc8a0e8); VD.couch(-19, 16.5, 0, 0xc8a0e8, 3); VD.couch(-19, 24, Math.PI, VHOT, 3); VD.table(-19, 20.3);
-  VD.teddy(-19.5, 0.45, 16.6, 0, 1.1);
-  // a giant glowing heart and roses at the tower's door
-  VD.heart(0, 11, TZ + T + 0.5, 1.6, VRED, 0, 0x600010);
-  for (const x of [-7.5, -5, 5, 7.5]) VD.roses(x, TZ + T + 1.2);
-  // plants and rose bushes round the walls
-  const plants = [[-HALLWAY.half - 2, OS - 0.8], [HALLWAY.half + 0.8, OS - 0.8], [-14, -28], [14, -28], [-14, 8], [14, -4]];
+  // ---- lounges and plants (build 164: plain, no Valentine's things) ----
+  VD.couch(19, 17.2, 0, 0x3a3a40, 3); VD.couch(15.2, 21.5, Math.PI / 2, 0x5a5a62, 2.4); VD.couch(22.8, 21.5, -Math.PI / 2, 0x5a5a62, 2.4); VD.table(19, 21.3);
+  VD.couch(-19, 16.5, 0, 0x3a3a40, 3); VD.couch(-19, 24, Math.PI, 0x5a5a62, 3); VD.table(-19, 20.3);
+  const plants = [[-HALLWAY.half - 2, OS - 0.8], [HALLWAY.half + 0.8, OS - 0.8], [-14, -28], [14, -28], [-14, 8], [14, -4], [-7.5, TZ + T + 1.2], [7.5, TZ + T + 1.2]];
   for (let z = ON + OC + 4; z < OS - OC; z += 12) { plants.push([X0 + 0.8, z]); if (z > 14 || z < -70) plants.push([X1 - 0.8, z]); }
   for (let x = X0 + OC + 4; x < X1 - OC; x += 12) if (Math.abs(x) > 12) plants.push([x, ON + 0.8]);
   for (const [x, z] of plants) VD.plant(x, z, 1.4 + ((x * 7 + z) % 5 + 5) % 5 * 0.15);
-  for (const [x, z] of [[-11, OS - 0.8], [-24, 26], [24, 26], [-20, -50], [20, -50], [-24, -8], [-14, -60], [14, -60], [-14, -100], [14, -100], [-14, -130], [14, -130], [-35, -80], [35, -90]]) VD.roses(x, z, 0.5);
-  // balloon bunches
-  for (const [x, z] of [[-HALLWAY.half - 1, OS - 2], [HALLWAY.half + 4, OS - 2], [-24, 24], [24, 24], [-12, -30], [12, -30], [-20, -52], [20, -52], [X0 + 2, -12], [X0 + 2, -60], [-30, -110], [30, -110], [20, -80], [-20, -140 + 4], [40, 20]])
-    for (let k = 0; k < 3; k++) VD.balloon(x + (k - 1) * 0.35, 2.6 + k * 0.3 + (k % 2) * 0.2, z + (k % 2) * 0.3, [VRED, VHOT, VPINK][k]);
-  // fairy lights across the roof, and some glowing hearts on the walls
-  for (let z = ON + 6; z < OS; z += 12) VD.lights(new THREE.Vector3(X0 + 2, HH - 0.4, z), new THREE.Vector3(X1 - 2, HH - 0.4, z + 3), 40, 1.8);
-  for (const [x, z, ry] of [[X0 + 0.08, -30, Math.PI / 2], [X0 + 0.08, -8, Math.PI / 2], [X0 + 0.08, -80, Math.PI / 2], [X1 - 0.08, -90, -Math.PI / 2], [X1 - 0.08, -20, -Math.PI / 2], [-6, ON + 0.08, 0], [6, ON + 0.08, 0]])
-    VD.heart(x, 7.5, z, 0.9, VHOT, ry, 0x500020);
-  // a few real lights (soft pink-white)
-  for (const [x, z] of [[0, 14], [-28, -20], [-28, -95], [25, -100]]) { const l = new THREE.PointLight(0xffe0ec, 2.2, 44, 1.1); l.position.set(x, HH - 2, z); group.add(l); }
+  // ---- PAINTINGS on the black walls (made up here: landscapes, a shark, a monkey, modern art...) ----
+  const arts = PAINTINGS.map((draw) => { const c = document.createElement('canvas'); c.width = 256; c.height = 320; draw(c.getContext('2d'), 256, 320); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshLambertMaterial({ map: t }); });
+  const frameM = V(0xb8902a); let artK = 0;
+  const painting = (x, z, ry, s = 1) => {   // (x, z) on a wall face, ry = the way it faces
+    const w = 2.4 * s, h = 3.0 * s, y = 4.2, dx = Math.sin(ry), dz = Math.cos(ry);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.08), frameM); fr.position.set(x + dx * 0.04, y, z + dz * 0.04); fr.rotation.y = ry; decoG.add(fr);
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), arts[artK++ % arts.length]); pic.position.set(x + dx * 0.09, y, z + dz * 0.09); pic.rotation.y = ry; group.add(pic);
+    const lbl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.02), V(0xe8e0c8)); lbl.position.set(x + dx * 0.06, y - h / 2 - 0.45, z + dz * 0.06); lbl.rotation.y = ry; decoG.add(lbl);
+  };
+  for (let z = ON + OC + 8; z < OS - OC - 4; z += 14) painting(X0, z, Math.PI / 2, 1.2);
+  for (let z = ON + OC + 8; z < OS - OC - 4; z += 14) painting(X1, z, -Math.PI / 2, 1.2);
+  for (let x = X0 + OC + 6; x < X1 - OC - 4; x += 13) painting(x, ON, 0, 1.2);
+  for (const x of [-17, 20, 32]) painting(x, OS, Math.PI, 1);
+  for (const d of diags) for (const k of [0.3, 0.7]) painting(d.ax + (d.bx - d.ax) * k, d.az + (d.bz - d.az) * k, Math.atan2(-d.nx, -d.nz), 1.2);
+  mergeByMaterial(decoG, group);
   // ---- Build 150: LORE WALLS. Cork boards with notes pinned up round the spawn hall: what
   // happened to the night shift at this warehouse. (Original story, made up for HUSH.)
   const LORE = [
@@ -365,7 +379,7 @@ export function buildHub(scene, portalDefs) {
   LORE_AT.forEach(([x, z, ry], i) => plane(1.5, 1.875, loreTex(LORE[i]), x, 2.0, z, ry));
 
   // ---- Game modes room ------------------------------------------------------
-  const roomWall = new THREE.MeshLambertMaterial({ map: vwallpaper([3, 6]) });
+  const roomWall = blackWall();   // (build 164)
   box(-RW, -1, RZ, RW, 0, TZ, floorMat);
   box(-RW, RH, RZ, RW, RH + 0.3, TZ, L(0x8a8880));   // (build 150: a light grey roof, like the hall)
   box(-RW - T, 0, RZ - T, RW + T, RH, RZ, roomWall);                   // back (doors)
@@ -376,7 +390,6 @@ export function buildHub(scene, portalDefs) {
   box(EW, 0, TZ, RW + T, RH, TZ + T, roomWall);
   box(-EW, EH, TZ, EW, RH, TZ + T, roomWall);
   plane(6.5, 1.3, vsign('TRAMPOLINE TO PORTALS', { w: 1024, h: 205 }), 0, EH + 1.2, TZ + T + 0.03, 0);
-  VD.arch(0, TZ + T + 0.25, 2 * EW - 0.6, EH - 0.3, 0);
   plane(4.6, 0.85, signTex('CHOOSE A GAME MODE', { fg: '#f0e0b0' }), 0, 10.2, RZ + 0.03);   // (build 150: above the blast door, over the balcony)
   const roomLight = new THREE.PointLight(0xffd8a0, 2.4, 26);
   roomLight.position.set(-2, RH - 1.5, (RZ + TZ) / 2);
@@ -530,7 +543,7 @@ export function buildHub(scene, portalDefs) {
         if (headWorld.y < py - 0.2 || headWorld.y > py + 3.2 * (p.scale || 1)) continue;
         if (p.front) { if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z > p.world.z - 0.6 && headWorld.z < p.world.z + 0.6) return p; continue; }
         if (p.side) { if (Math.abs(headWorld.z - p.world.z) < 1.0 * (p.scale || 1) && (p.right ? headWorld.x > p.world.x - 0.6 && headWorld.x < p.world.x + 1.5 : headWorld.x < p.world.x + 0.6 && headWorld.x > p.world.x - 1.5)) return p; continue; }   // (build 154: not from behind the wall, e.g. the dark shaft)
-        if (Math.abs(headWorld.x - p.world.x) < 1.0 && headWorld.z < p.world.z + 0.6) return p;
+        if (Math.abs(headWorld.x - p.world.x) < 1.0 * (p.scale || 1) && headWorld.z < p.world.z + 0.6 && headWorld.z > p.world.z - 1.5) return p;   // (build 164: it had no far end, so walking anywhere behind it at that height sent you in)
       }
       return null;
     },

@@ -129,7 +129,7 @@ export function buildPlayground(group, O, colliders, opts) {
   place(new THREE.BoxGeometry(LAVA.x1 - LAVA.x0, 0.04, LAVA.z1 - LAVA.z0), lavaMat, (LAVA.x0 + LAVA.x1) / 2, 0.0, (LAVA.z0 + LAVA.z1) / 2);
   box(LAVA.x0, -1, Z0, X1, 0, LAVA.z0, floorMat);
   const open = !!opts.open;
-  if (open) wallMat.color.setHex(0xc41a34);   // the lobby's red   // build 163: OPEN (right in the lobby): no roof or walls, just a low wall behind the hoop
+  if (open) wallMat.color.setHex(0x151515);   // build 164: the lobby's black   // build 163: OPEN (right in the lobby): no roof or walls, just a low wall behind the hoop
   if (!open) { box(X0, H, Z0, X1, H + 0.3, Z1, steel); box(X1, 0, Z0, X1 + T, H, Z1, wallMat); }
   box(X0, 0, Z1, X1, open ? 4 : H, Z1 + T, wallMat);
   // back wall, with a narrow doorway to the MONKEY CANNON hall (cannon.js) at the end of the walkway beside the range

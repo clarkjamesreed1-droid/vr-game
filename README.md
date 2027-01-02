@@ -639,3 +639,7 @@ Everything is out in the lobby now, not in separate rooms (except the developer 
 - **Monster select** (right) is open too, with the monsters in front of a red backdrop.
 - Standing signs point to each area.
 - **A CELLO you can play** (front left, by the lounge): grab the bow off its stand and rub it across the strings. Bow faster to play louder. How high up you bow picks the string (C, G, D, A), and touching the neck with your other hand makes the note higher (up to an octave). With no bow, flick a hand through the strings to pluck them.
+
+### Build 164 - Gallery lobby
+- The lobby is plain now: a **white floor and black walls**, with **paintings** in gold frames all round (sunsets, mountains, a tree, a monkey, a shark fin, flowers, a house at night and more, all drawn for HUSH). The Valentine's things are gone from the main lobby (the Be The Monster lobby still has them). The cello stays.
+- **Less glitchy:** the lobby draws about 45% fewer things (small decorations are merged together) and has fewer lights. It's also fixed a bug: one portal's trigger had no far end, so walking anywhere behind it at the right height sent you into the monster lobby.

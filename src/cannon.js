@@ -80,7 +80,7 @@ export function buildCannon(group, O, colliders, opts) {
   // Shell (the south wall is the warehouse's north wall, which has the doorway).
   box(x0, -1, z0, x1, 0, z1, floor);
   const open = !!opts.open;
-  if (open) wall.color.setHex(0xc41a34);   // the lobby's red   // build 163: OPEN (in the lobby): only the far wall with the target
+  if (open) wall.color.setHex(0x151515);   // build 164: the lobby's black   // build 163: OPEN (in the lobby): only the far wall with the target
   box(x0, 0, z0 - T, x1, h, z0, wall);
   if (!open) {
   box(x0, h, z0, x1, h + 0.3, z1, steel);

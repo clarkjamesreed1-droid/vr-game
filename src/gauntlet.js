@@ -16,7 +16,7 @@ export const GAUNTLET_COINS = 3, GAUNTLET_BEST_COINS = 5;
 export function buildGauntlet(group, O, colliders, host) {
   const D = decorator(group, O, colliders);
   const { box, mesh } = D;
-  const wall = new THREE.MeshLambertMaterial({ map: wallpaper([8, 1.6]) });
+  const wall = lam(0x151515);   // (build 164: black, like the lobby walls)
   const stone = lam(0xffffff), stoneTop = lam(RED), beamM = lam(HOT), dark = lam(0x5a2a3a);
   // ---- Room ----
   // (build 163: it's OPEN, right on the lobby floor: no walls or roof, just a trench of goo with
@@ -32,8 +32,8 @@ export function buildGauntlet(group, O, colliders, host) {
   box(G.x0, -1, START_Z, G.x1, 0, G.z1, lam(0xfff0f4));
   box(G.x0, 0, START_Z - 0.01, G.x1, 0.02, START_Z + 0.35, glow(0xffffff), false);                  // start line
   for (let x = G.x0; x < G.x1; x += 0.7) box(x, 0.021, START_Z, x + 0.35, 0.025, START_Z + 0.35, glow(0x1a1a1a), false);
-  D.arch(0, G.z1 + 0.5, 10, 7.5);
-  D.sign('THE GAUNTLET', 7, 1.4, 0, 8.6, G.z1 + 0.5, 0, { fg: '#ffffff', bg: '#d01838', border: '#ffd0e0' });
+  for (const x of [-4.2, 4.2]) box(x - 0.08, 0, G.z1 + 0.42, x + 0.08, 9.3, G.z1 + 0.58, lam(0x222222));   // posts for the sign
+  D.sign('THE GAUNTLET', 8.6, 1.4, 0, 8.6, G.z1 + 0.6, 0, { fg: '#ffffff', bg: '#151515', border: '#ffffff', hearts: false });
   const platform = (z0, z1, x0 = -3.5, x1 = 3.5, y = 0) => { box(x0, y - 3, z1, x1, y - 0.2, z0, stone); box(x0, y - 0.2, z1, x1, y, z0, stoneTop); };
   // ---- 1: stepping stones ----
   const stones = [[-1.5, -71.6], [1.2, -74.3], [-0.9, -77.0], [1.6, -79.7], [-1.3, -82.4], [0.4, -85.0]];
@@ -81,10 +81,6 @@ export function buildGauntlet(group, O, colliders, host) {
   D.sign('3  BOUNCY HOPS', 3, 0.5, G.x0 - 0.35, 1.2, -112, Math.PI / 2);
   D.sign('4  CLIMB!', 3, 0.5, G.x0 - 0.35, 1.2, -123, Math.PI / 2);
   for (const [, z0] of CHECKPOINTS.slice(1)) D.sign('CHECKPOINT', 1.8, 0.4, G.x1 - 0.02, 1.5, z0 - 2, -Math.PI / 2, { fg: '#ffffff', bg: '#e8407a', border: '#ffffff' });
-  // decorations
-  for (let z = -66; z > -136; z -= 7) { D.balloon(G.x0 + 0.8, 5 + (z % 3), z, z % 2 ? RED : HOT); D.balloon(G.x1 - 0.8, 5.5 - (z % 3), z - 3, z % 2 ? PINK : RED); }
-  for (let z = -64; z > -136; z -= 10) D.lights(new THREE.Vector3(G.x0, 13.6, z), new THREE.Vector3(G.x1, 13.6, z - 4), 18, 1.2);
-  for (const z of [-75, -100, -125]) { const l = new THREE.PointLight(0xffc8dc, 2.2, 30, 1.2); l.position.set(0, 10, z); group.add(l); }
   // the timer board by the start
   const bc = document.createElement('canvas'); bc.width = 512; bc.height = 256;
   const btex = new THREE.CanvasTexture(bc); btex.colorSpace = THREE.SRGBColorSpace;
